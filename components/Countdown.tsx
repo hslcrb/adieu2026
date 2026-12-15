@@ -18,9 +18,9 @@ function useNow() {
     let timer: number
     function sync() {
       window.clearTimeout(timer)
-      if (document.hidden) return
       const current = Date.now()
       setNow(current)
+      if (document.hidden) return
       timer = window.setTimeout(sync, 1000 - current % 1000)
     }
     sync()

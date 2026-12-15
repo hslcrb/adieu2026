@@ -1,3 +1,4 @@
+import Art from './Art'
 import { ArrowRight, ChevronLeft, CalendarDays, Sparkles } from 'lucide-react'
 import { questions, type Editor } from '../lib/diary'
 
@@ -27,9 +28,9 @@ export default function Review({ diary: d, change, finish }: Editor & { finish: 
         <h2>{q.title}</h2>
         {q.options && (
           <div className="pills">
-            {q.options.map((m) => (
+            {q.options.map((m,j) => (
               <button key={m} className="pill" aria-pressed={answer === m} onClick={() => update(m)}>
-                {m}
+                {i===3&&<Art id={['flower','wave','clover','planet','star','heart'][j]} size={23} decorative/>}{m}
               </button>
             ))}
           </div>

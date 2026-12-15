@@ -1,0 +1,136 @@
+.export {
+  --quiet: var(--muted, #716b7e);
+  --wash: color-mix(in srgb, var(--iris) 7%, transparent);
+  --accent: color-mix(in srgb, var(--iris) 72%, var(--ink));
+  container-type: inline-size;
+  padding: clamp(20px, 4.4vw, 36px);
+  background: var(--paper, white);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -.023em;
+}
+.export p, .export h2 { margin: 0 }
+.intro {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 8cqi, 52px);
+  padding: 10px 0 32px;
+}
+.intro h2 {
+  font-size: clamp(26px, 5.8cqi, 38px);
+  font-weight: 770;
+  line-height: 1.21;
+  letter-spacing: -.059em;
+}
+.intro p { color: var(--quiet); font-size: 14px; margin-top: 11px; font-weight: 540 }
+.book {
+  flex: none;
+  width: clamp(85px, 18.5cqi, 120px);
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: .775;
+  border-radius: 4px 10px 10px 4px;
+  padding: 9px 8px 8px 16px;
+  color: #312241;
+  transform: rotate(-8deg);
+  box-shadow: 1px 1px #38244550, 2px 3px #fffcf4, 3px 4px #38244566, 4px 5px #fffcf4, 5px 6px #38244544, 5px 16px 26px -6px #3019513f;
+}
+.book::before {
+  position: absolute;
+  content: '';
+  inset: 0 auto 0 0;
+  width: 9px;
+  background: linear-gradient(90deg, #41313c24, #ffffff80, #2b183719);
+  border-right: 1px solid #3824451a;
+}
+.book strong { display: block; font-weight: 850; line-height: .92; font-size: clamp(16px, 3.65cqi, 25px); letter-spacing: -.06em }
+.photo, .backdrop {
+  position: absolute;
+  width: 72%;
+  height: 48%;
+  bottom: 10%;
+  right: 11%;
+  border: 3px solid #fff;
+  border-bottom-width: 8px;
+  transform: rotate(6deg);
+  object-fit: cover;
+  box-shadow: 0 4px 8px #1d112634;
+}
+.backdrop { background-image: url(/year.webp); background-size: 408% 408% }
+.mark { width: 39%; aspect-ratio: 1; object-fit: contain; position: absolute; right: -10%; top: 22%; transform: rotate(13deg) }
+
+.choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(5px, 1.5cqi, 10px) }
+.choices button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 16px 13px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -.012em;
+  line-height: 1.2;
+  transition: border-color .18s, transform .32s cubic-bezier(.2, 1.5, .5, 1);
+}
+.choices button[aria-pressed='true'] { background: var(--wash); color: var(--accent); border-color: var(--iris); box-shadow: inset 0 0 0 .5px var(--iris) }
+.choices button span { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; color: var(--paper); background: var(--iris); width: 16px; height: 16px; border-radius: 50% }
+.choices button:enabled:hover { transform: translateY(-2px); border-color: var(--iris) }
+.choices button:enabled:active, .save:enabled:active { transform: scale(.96) }
+.export .detail { padding: 14px 0 20px; font-size: 14px; color: var(--quiet) }
+.detail strong { font-weight: 700; margin-right: 9px; color: var(--ink) }
+.mail, .mail label, .privacy, .actions, .actions button, .warning button { display: flex; align-items: center; gap: 9px }
+.mail { justify-content: space-between; border-top: 1px solid var(--line); min-height: 55px }
+.mail label { cursor: pointer; font-size: 15px; font-weight: 640; min-height: 42px }
+.mail input { width: 17px; height: 17px; margin: 0 3px 0 0; accent-color: var(--iris) }
+.mail span { color: var(--quiet); font-variant-numeric: tabular-nums; font-weight: 600 }
+.privacy {
+  align-items: flex-start;
+  gap: 12px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--quiet);
+  padding: 15px 17px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.privacy svg { flex: none; margin-top: 2px; color: var(--ink) }
+.privacy strong { display: block; color: var(--ink); line-height: 1.5; margin-bottom: 3px; font-size: 14px; font-weight: 690 }
+.actions { margin-top: 18px }
+.actions button {
+  font-size: 16px;
+  font-weight: 670;
+  letter-spacing: -.03em;
+  height: 52px;
+  border-radius: 15px;
+  justify-content: center;
+  transition: transform .2s, filter .2s;
+}
+.save { flex: 1; background: var(--ink); color: var(--paper, white) }
+.save:enabled:hover { filter: brightness(1.22) }
+.cancel { width: 48px; background: var(--wash); color: var(--accent) }
+.export .success, .export .warning { font-size: 13px; color: var(--quiet); margin-top: 10px; text-align: center }
+.export .warning { color: var(--accent); margin: 0 0 14px; text-align: left }
+.warning button, .success a { font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
+.warning button { margin-top: 6px }
+.spin { animation: turn 1s linear infinite }
+@keyframes turn { to { transform: rotate(360deg) } }
+@container (max-width: 430px) {
+  .intro { justify-content: start; padding-left: 6px; gap: 26px; padding-bottom: 25px }
+  .intro p { font-size: 12px; margin-top: 8px }
+  .choices button { border-radius: 12px; font-size: 12px; padding-top: 17px }
+  .choices button span { width: 13px; height: 13px; top: 3px; right: 3px }
+  .detail strong { display: block; margin-bottom: 3px }
+  .export .detail { font-size: 13px; padding-bottom: 14px }
+  .privacy { padding: 12px; gap: 8px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none }
+  .choices button, .actions button { transition: none }
+}

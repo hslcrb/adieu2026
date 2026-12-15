@@ -1,10 +1,9 @@
 .shell {
-  --ink: #191922;
-  --muted: #656570;
-  --line: #dbdce6;
+  width: 100%;
+  box-sizing: border-box;
   --grape: #6357dc;
   --lemon: #fff179;
-  --border: 2px solid var(--ink);
+  --border: 2px solid var(--ink, #191922);
   --bounce: cubic-bezier(.23, 1.6, .35, 1);
   container-type: inline-size;
   color: var(--ink);
@@ -319,8 +318,39 @@
   55% { transform: scale(.94, 1.08) }
   to { transform: scale(1) }
 }
+:global(:root[data-theme='dark']) .shell {
+  --grape: #6355ca;
+  --border: 1.5px solid #666378;
+  --lemon: #ffea93;
+}
+:global(:root[data-theme='dark']) .shell :is(.page,.picker,.notes,.transfer) {
+  background: var(--paper);
+  box-shadow: 3px 4px 0 #0008;
+}
+:global(:root[data-theme='dark']) .shell :is(.week,.preview,.form input,.form textarea,.files button,.outline) {
+  background: #ffffff0d;
+  border-color: var(--line);
+  box-shadow: none;
+  color-scheme: dark;
+}
+:global(:root[data-theme='dark']) .shell :is(.noteTop,.filters button,.types button) { border-color: #ffffff52 }
+:global(:root[data-theme='dark']) .shell :is(.sticker,.add,.milestone,.rowIcon,.blank span,.filters b,.solid,.types button[aria-pressed='true'],.filters button[aria-pressed='true']) {
+  color: #191922;
+  border-color: #16151d;
+  box-shadow: 1px 2px 0 #0008;
+}
+:global(:root[data-theme='dark']) .shell :is(.solid,.files button[aria-expanded='true']) { background: #d0caff; color: #191922 }
+:global(:root[data-theme='dark']) .shell :is(.week span:first-child,.day:nth-child(7n+1):not([aria-pressed='true']),.remove,.error) { color: #ff9da8 }
+:global(:root[data-theme='dark']) .shell :is(.week span:last-child,.day:nth-child(7n):not([aria-pressed='true']),.transfer a,.link) { color: #c0baff }
+:global(:root[data-theme='dark']) .shell .day[aria-current] .number { text-decoration-color: #ffec99 }
+:global(:root[data-theme='dark']) .shell .day[data-adjacent='true'] { color: #898691 }
+:global(:root[data-theme='dark']) .shell :focus-visible { outline-color: #c0baff }
+@media (hover: hover) {
+  :global(:root[data-theme='dark']) .shell :is(.controls button,.months button,.day):not([aria-pressed='true']):hover { background: #ffffff16 }
+  :global(:root[data-theme='dark']) .shell :is(.filters button,.types button):enabled:hover { color: #191922 }
+}
 @media (prefers-reduced-motion: reduce) {
-  .shell *, .shell button:enabled:active, .shell button:enabled:hover {
+  .shell *, .shell button[aria-pressed='true'], .shell button:enabled:active, .shell button:enabled:hover {
     transition: none;
     animation: none;
     transform: none;

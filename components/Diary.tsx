@@ -1,3 +1,5 @@
+import Art from './Art'
+import {stickerLabel} from '../lib/stickers'
 import { useState, useRef, type CSSProperties, type PointerEvent } from 'react'
 import {
   Camera,
@@ -65,7 +67,7 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
               className="mark"
               style={style}
               key={i}
-              aria-label={m.icon + ' 스티커, 방향키로 이동, Delete로 지우기'}
+              aria-label={stickerLabel(m.icon) + ' 스티커, 방향키로 이동, Delete로 지우기'}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 const rect = e.currentTarget.parentElement!.getBoundingClientRect()
@@ -94,11 +96,11 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
                 })
               }}
             >
-              {m.icon}
+              <Art id={m.icon} size={53}/>
             </button>
           ) : (
             <span className="mark" key={i} style={style}>
-              {m.icon}
+              <Art id={m.icon} size={53}/>
             </span>
           )
         })}
@@ -115,7 +117,7 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
       {d.answers.slice(1).map((a, i) =>
         a.trim() ? (
           <section className="memory" key={i}>
-            <b>✦ {questions[i + 1].label}</b>
+            <b><Art id="star" size={18} decorative/> {questions[i + 1].label}</b>
             <p>{a}</p>
           </section>
         ) : null,
@@ -127,7 +129,7 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
           ))}
         </div>
       )}
-      <div className="signoff">with love, {d.name.trim() || 'me'} ♡</div>
+      <div className="signoff">with love, {d.name.trim() || 'me'} <Art id="heart" size={24} decorative/></div>
     </article>
   )
 }
@@ -240,7 +242,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                   rows={2}
                   value={d.bio}
                   maxLength={160}
-                  placeholder="여기까지 와 줘서 고마워 ♡"
+                  placeholder="여기까지 와 줘서 고마워"
                   onChange={(e) => change({ bio: e.target.value })}
                 />
               </label>
@@ -346,7 +348,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                       })
                     }
                   >
-                    {icon}
+                    <Art id={icon} size={34}/>
                   </button>
                 ))}
               </div>
@@ -398,7 +400,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
               </label>
             )}
             <p className="notice">
-              전체 링크를 가진 사람은 누구나 이 페이지를 읽고 편지를 보낼 수 있어요. 답변이나 사진을
+              전체 링크를 가진 사람은 누구나 이 페이지를 읽을 수 있고, 회원은 편지도 보낼 수 있어요. 답변이나 사진을
               바꿨다면 링크를 업데이트해 주세요
             </p>
             <button className="solid" disabled={busy || loading} onClick={() => publish()}>

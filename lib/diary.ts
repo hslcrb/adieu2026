@@ -22,7 +22,7 @@ export const questions = [
     label: '마음',
     title: '가장 자주 꺼내 본 마음은\n어떤 색에 가까웠나요?',
     hint: '그 색이 떠오른 이유도 궁금해요',
-    options: ['🌸 설렘', '🌊 그리움', '🌱 평온', '🌙 외로움', '🌻 기쁨', '🔥 열정'],
+    options: ['설렘', '그리움', '평온', '외로움', '기쁨', '열정'],
   },
   {
     label: '용기',
@@ -41,24 +41,8 @@ export const questions = [
   },
 ]
 export const themes = ['#fef5d5', '#ffe3ee', '#eae4ff', '#d9f6e8', '#d9edff']
-export const stickers = [
-  '🌟',
-  '🫧',
-  '🍒',
-  '💌',
-  '🧸',
-  '🎀',
-  '🍀',
-  '🎂',
-  '🌊',
-  '🐈',
-  '🪐',
-  '💗',
-  '🌸',
-  '☁️',
-  '🪩',
-  '🌈',
-]
+import {stickers, knownSticker} from './stickers'
+export {stickers}
 export type Sticker = { icon: string; x: number; y: number; angle: number }
 export type PageData = {
   name: string
@@ -85,8 +69,8 @@ export const fresh: Diary = {
   cover: 1,
   photos: [],
   marks: [
-    { icon: '🌟', x: 15, y: 22, angle: -16 },
-    { icon: '💗', x: 85, y: 71, angle: 12 },
+    { icon: 'star', x: 15, y: 22, angle: -16 },
+    { icon: 'heart', x: 85, y: 71, angle: 12 },
   ],
   answers: questions.map(() => ''),
   entries: [],
@@ -132,7 +116,7 @@ export function checkedPage(d: PageData): PageData {
     !d.marks.every(
       (m) =>
         m &&
-        stickers.includes(m.icon) &&
+        knownSticker(m.icon) &&
         [m.x, m.y, m.angle].every(Number.isFinite) &&
         m.x >= 0 &&
         m.x <= 100 &&
