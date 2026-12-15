@@ -1,0 +1,27 @@
+import type { DurableObjectNamespace, Fetcher } from '@cloudflare/workers-types'
+import { handleApi } from './api'
+import { VaultStorage } from './storage'
+
+export { VaultStorage }
+
+type Env={
+ VAULT:DurableObjectNamespace<VaultStorage>
+ ASSETS:Fetcher
+ API_LIMIT?:{limit(input:{key:string}):Promise<{success:boolean}>}
+}
+
+export default {
+ async fetch(request:Request,env:Env):Promise<Response>{
+   const url=new URL(request.url)
+   if(url.pathname.startsWith('/api/'))return handleApi(request,env.VAULT,env.API_LIMIT)
+   if(/^\/(result|home)\/[a-zA-Z0-9_-]{43}\/?$/.test(url.pathname)){
+     const response=await env.ASSETS.fetch(new URL('/',url).href)
+     const headers=new Headers(response.headers)
+     headers.set('Cache-Control','no-store')
+     headers.set('X-Robots-Tag','noindex, nofollow, noarchive')
+     headers.set('Referrer-Policy','no-referrer')
+     return new Response(response.body as ReadableStream,{status:response.status,headers})
+   }
+   return env.ASSETS.fetch(request.url) as unknown as Promise<Response>
+ }
+}

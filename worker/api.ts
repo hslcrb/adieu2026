@@ -1,0 +1,198 @@
+import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
+import type { VaultStorage } from "./storage";
+
+type Kind = "vault" | "share" | "keyring";
+type Limiter = { limit(input: { key: string }): Promise<{ success: boolean }> };
+const maxDocument = 1_870_000;
+const maxLetter = 36_000;
+const idPattern = /^[A-Za-z0-9_-]{43}$/;
+
+function json(data: unknown, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+class InvalidRequest extends Error {
+  constructor(readonly status: number) {
+    super();
+  }
+}
+
+// Never trust a caller-supplied record ID on owner operations.
+async function ownedId(request: Request, kind: Kind) {
+  const match = /^Bearer ([\w-]{43})$/.exec(request.headers.get("Authorization") || "");
+  if (!match) throw new InvalidRequest(401);
+  const input = new TextEncoder().encode(`adieu:v1/${kind}/${match[1]}`);
+  const hash = await crypto.subtle.digest("SHA-256", input);
+  return btoa(String.fromCharCode(...new Uint8Array(hash)))
+    .replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
+}
+
+// Limit the stream itself, including requests without a Content-Length header.
+async function payload(request: Request, max: number) {
+  const reader = request.body?.getReader();
+  if (!reader || request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
+    throw new InvalidRequest(415);
+  }
+  let left = max + 128;
+  if (Number(request.headers.get("Content-Length")) > left) throw new InvalidRequest(413);
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    left -= value.byteLength;
+    if (left < 0) {
+      // A tee'd body can keep cancellation pending until the other branch drains.
+      void reader.cancel().catch(() => undefined);
+      throw new InvalidRequest(413);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  let body;
+  try {
+    body = JSON.parse(text + decoder.decode());
+  } catch {
+    throw new InvalidRequest(400);
+  }
+  const box = body?.box;
+  if (typeof box !== "string" || box.length < 39 || box.length > max || /[^\w-]/.test(box)) {
+    throw new InvalidRequest(400);
+  }
+  return { box, version: body.version, id: body.id };
+}
+
+type Namespace = DurableObjectNamespace<VaultStorage>;
+type DocumentRow = { version: number; box: string };
+type LetterRow = { id: string; createdAt: number; box: string };
+
+export type StorageCommand =
+  | { op: "read" }
+  | { op: "write"; version: number; box: string }
+  | { op: "revoke" }
+  | { op: "post"; id: string; box: string }
+  | { op: "list" }
+  | { op: "delete"; id: string };
+
+// Each object owns one encrypted document. The mailbox document contains the
+// sealed private key. No raw credentials or user identifiers reach SQLite.
+export function initializeStorage(sql: SqlStorage) {
+  sql.exec("CREATE TABLE IF NOT EXISTS document (slot INTEGER PRIMARY KEY CHECK(slot = 1), version INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
+  sql.exec("CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
+  sql.exec("CREATE INDEX IF NOT EXISTS received ON letters(createdAt DESC)");
+}
+
+// All related reads and writes are synchronous in one object, with no await
+// between them. Conditional statements protect against stale browser versions.
+export function runStorage(sql: SqlStorage, command: StorageCommand) {
+  switch (command.op) {
+    case "read":
+      return sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
+    case "write": {
+      const { version, box } = command;
+      const result = version === 0
+        ? sql.exec("INSERT INTO document (slot, version, box) VALUES (1, 1, ?) ON CONFLICT(slot) DO NOTHING", box)
+        : sql.exec("UPDATE document SET box = ?, version = version + 1 WHERE slot = 1 AND version = ?", box, version);
+      // A response may have been lost after commit. Only the exact same ciphertext is a retry.
+      return result.rowsWritten > 0 ||
+        sql.exec("SELECT 1 FROM document WHERE version = ? AND box = ?", version + 1, box).toArray().length > 0;
+    }
+    case "revoke":
+      sql.exec("DELETE FROM document WHERE slot = 1");
+      return true;
+    case "post": {
+      const { id, box } = command;
+      const now = Date.now();
+      const result = sql.exec(
+        "INSERT INTO letters (id, createdAt, box) SELECT ?, ?, ? " +
+        "WHERE EXISTS (SELECT 1 FROM document WHERE slot = 1) " +
+        "AND (SELECT COUNT(*) FROM letters) < 200 " +
+        "AND (SELECT COUNT(*) FROM letters WHERE createdAt > ?) < 12 " +
+        "ON CONFLICT(id) DO NOTHING",
+        id, now, box, now - 60_000,
+      );
+      return result.rowsWritten > 0 ||
+        sql.exec("SELECT 1 FROM letters WHERE id = ? AND box = ?", id, box).toArray().length > 0;
+    }
+    case "list":
+      return sql.exec<LetterRow>("SELECT id, createdAt, box FROM letters ORDER BY createdAt DESC LIMIT 200").toArray();
+    case "delete":
+      sql.exec("DELETE FROM letters WHERE id = ?", command.id);
+      return true;
+  }
+}
+
+async function documentApi(request: Request, namespace: Namespace, kind: Kind, pathId?: string) {
+  const method = request.method;
+  if (kind === "share" ? !idPattern.test(pathId || "") : pathId !== undefined) {
+    throw new InvalidRequest(404);
+  }
+  const id = kind === "share" && method === "GET" ? pathId! : await ownedId(request, kind);
+  if (pathId && id !== pathId) throw new InvalidRequest(403);
+  const stub = namespace.getByName(kind + ":" + id);
+  if (method === "GET") {
+    const row = await stub.execute({ op: "read" });
+    if (!row && kind === "share") throw new InvalidRequest(404);
+    return json(row ?? { box: null, version: 0 });
+  }
+  if (kind === "share" && method === "DELETE") {
+    await stub.execute({ op: "revoke" });
+    return json({ ok: true });
+  }
+  if (method !== "PUT") throw new InvalidRequest(405);
+  const { box, version } = await payload(request, kind === "keyring" ? 2048 : maxDocument);
+  if (
+    !Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER ||
+    (kind === "keyring" && version !== 0)
+  ) throw new InvalidRequest(400);
+  if (!await stub.execute({ op: "write", box, version })) throw new InvalidRequest(409);
+  return json({ version: version + 1 });
+}
+
+async function mailApi(request: Request, namespace: Namespace, pathId?: string) {
+  if (request.method === "POST" && pathId && idPattern.test(pathId)) {
+    const { box, id } = await payload(request, maxLetter);
+    if (typeof id !== "string" || !/^[\w-]{22}$/.test(id) || box.length < 126) throw new InvalidRequest(400);
+    const stub = namespace.getByName("keyring:" + pathId);
+    if (!await stub.execute({ op: "post", id, box })) throw new InvalidRequest(429);
+    return json({ ok: true }, 201);
+  }
+  const stub = namespace.getByName("keyring:" + await ownedId(request, "keyring"));
+  if (request.method === "GET" && !pathId) {
+    return json(await stub.execute({ op: "list" }));
+  }
+  if (request.method === "DELETE" && pathId && /^[\w-]{22}$/.test(pathId)) {
+    await stub.execute({ op: "delete", id: pathId });
+    return json({ ok: true });
+  }
+  throw new InvalidRequest(405);
+}
+
+export async function handleApi(request: Request, namespace: Namespace, limiter?: Limiter): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    if ((origin && origin !== url.origin) || request.headers.get("Sec-Fetch-Site") === "cross-site") {
+      throw new InvalidRequest(403);
+    }
+    const parts = /^\/api\/(vault|keyring|share|mail)(?:\/([\w-]+))?$/.exec(url.pathname);
+    if (!parts) throw new InvalidRequest(404);
+    if (limiter && request.method !== "GET") {
+      const key = request.headers.get("CF-Connecting-IP") || "unknown";
+      if (!(await limiter.limit({ key })).success) throw new InvalidRequest(429);
+    }
+    if (parts[1] === "mail") return await mailApi(request, namespace, parts[2]);
+    return await documentApi(request, namespace, parts[1] as Kind, parts[2]);
+  } catch (error) {
+    // Never put request contents, credentials or raw database errors in responses/logs.
+    const status = error instanceof InvalidRequest ? error.status : 503;
+    return json({ error: status }, status);
+  }
+}
