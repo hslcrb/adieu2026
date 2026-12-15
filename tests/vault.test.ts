@@ -994,3 +994,109 @@ test("deletion retry requires a committed owner request, survives logout and is 
   assert.equal(stores.get(name)!.prepare("SELECT name FROM memory_items").get(), undefined);
   await assert.rejects(readShare(share.id, share.key));
 });
+
+test("an isolated SQLite restore preserves sealed access, revoked keys and the original mailbox", async (t) => {
+  installCredentials(t, origin);
+  const link = await saveShare({ title: "같은 편지함" });
+  const { publicKey } = await readShare(link.id, link.key);
+  await sendLetter(publicKey, { from: "봄", body: "돌아온 기록" });
+  await sendLetter(publicKey, { from: "봄", body: "내년의 나" }, Date.now() + 86400000);
+  const original = { ...fresh, home: link, name: "은하수" };
+  await writeVault(original, 0);
+  const start = await enroll(await memoryState(), "migrate", nop);
+  const two = await enroll(start, "add", nop);
+  await memoryCall("revoke", { id: start.keys[0].id });
+  await signOut();
+
+  // Snapshot the synthetic test databases after logout. Restore to new,
+  // isolated in-memory stores. Never import a production file or user SQL.
+  const tables = ["document", "letters", "scheduled", "migration", "identity_record", "memory_items"] as const;
+  const snapshot = Array.from(stores, ([name, db]) => ({
+    name,
+    tables: tables.flatMap((table) => {
+      const schema = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table);
+      if (!schema) return [];
+      return [{ table, schema: String(schema.sql), rows: db.prepare("SELECT * FROM " + table).all() }];
+    }),
+  }));
+  clearStorage();
+  for (const item of snapshot) {
+    const restored = new DatabaseSync(":memory:");
+    for (const { table, schema, rows } of item.tables) {
+      restored.exec(schema);
+      for (const row of rows) {
+        const values = Object.values(row);
+        restored
+          .prepare("INSERT INTO " + table + " VALUES (" + values.map(() => "?").join(",") + ")")
+          .run(...values);
+      }
+    }
+    stores.set(item.name, restored);
+  }
+  authEnv = { ...configured, VAULT_WRAPPING_KEY: undefined };
+  await verifyGoogle();
+  assert.equal((await getAccount()).mode, "sealed");
+  await assert.rejects(unlock(two, start.keys[0].id));
+  const live = await memoryState();
+  assert.equal(live.keys.length, 1);
+  await unlock(live, live.keys[0].id);
+  assert.deepEqual((await readVault()).data, original);
+  assert.equal((await readShare(link.id, link.key)).publicKey, publicKey);
+  assert.deepEqual(
+    (await listLetters()).map((x) => x.body),
+    ["돌아온 기록"],
+  );
+});
+
+test("another valid protected account cannot use an unrelated credential, proof or recovery key", async (t) => {
+  installCredentials(t, origin);
+  const first = await enroll(await memoryState(), "migrate", nop);
+  const recovery = await createRecovery();
+  await confirmRecovery(recovery.id);
+  const proof = keySession()!.proof;
+  await signOut();
+  await verifyGoogle("unrelated");
+  assert.equal((await getAccount()).mode, "setup");
+  const second = await enroll(await memoryState(), "initialize", nop);
+  assert.notEqual(first.vault, second.vault);
+  await assert.rejects(memoryCall("read", {}, proof));
+  await assert.rejects(memoryCall("challenge", { action: "register", reason: "add", confirm: true }, proof));
+  await assert.rejects(memoryCall("revoke", { id: first.keys[0].id }, proof));
+  await assert.rejects(unlock(second, first.keys[0].id));
+  const own = await createRecovery();
+  await confirmRecovery(own.id);
+  await assert.rejects(recover(await memoryState(), recovery.code));
+  assert.deepEqual((await readVault()).data, fresh);
+});
+
+test("a missing legacy recipient key or corrupt staged copy never replaces the original vault", async (t) => {
+  installCredentials(t, origin);
+  const link = await saveShare({ title: "옛 주소" });
+  const data = { home: link, name: "마지막 겨울" };
+  await writeVault(data, 0);
+  const state = await memoryState();
+  const parent = stores.get("member:" + state.vault)!;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (path, options) => {
+    const response = await realFetch(path, options);
+    if (String(path).endsWith("/memory/review") && response.ok) {
+      const copy = await response.json();
+      copy.docs.diary = (copy.docs.diary[0] === "A" ? "B" : "A") + copy.docs.diary.slice(1);
+      return Response.json(copy);
+    }
+    return response;
+  };
+  try {
+    await assert.rejects(enroll(state, "migrate", nop));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal((await memoryState()).mode, "legacy");
+  assert.deepEqual((await readVault()).data, data);
+  const record = parent.prepare("SELECT payload FROM identity_record").get()!;
+  const mailbox = JSON.parse(String(record.payload)).mailbox;
+  stores.get("keyring:" + mailbox)!.exec("DELETE FROM document");
+  await assert.rejects(enroll(state, "migrate", nop));
+  assert.equal((await memoryState()).mode, "legacy");
+  assert.deepEqual((await readVault()).data, data);
+});

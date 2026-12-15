@@ -33,6 +33,11 @@ export default function HelpPage() {
 
       <h2>새 휴대폰에서도 열 수 있나요?</h2>
       <p>
+        기기를 바꾸기 전에 <a href="https://adieu2026-key-check.dlghtp581.workers.dev/" target="_blank" rel="noopener noreferrer">기억의 열쇠 호환성 시험</a>을
+        두 기기에서 열어 보세요. 계정에 로그인하거나 일기를 올리지 않아도 같은 시험용 패스키로
+        결과를 비교할 수 있어요. 시험용 열쇠는 실제 기록을 여는 데 쓸 수 없어요.
+      </p>
+      <p>
         먼저 쓰던 기기에서 저장을 마치세요. 새 기기에서는 같은 Google 계정으로 로그인한 뒤{' '}
         <strong>아듀에 등록한 패스키</strong>를 선택하세요. Google 로그인에 쓴 패스키와 다를 수 있어요.
         기기를 바꾸기 전 새 기기에서 기록까지 열리는지 확인하는 게 가장 안전해요.

@@ -20,7 +20,7 @@
 
 ## 로그인과 기억의 열쇠
 
-> **배포 전 안내** · 아래 설명은 이 저장소에서 준비 중인 버전의 동작입니다. 운영 사이트에는 아직 이 변경을 적용하지 않았습니다.
+두 기기에서 패스키가 같은 결과를 내는지 [기억의 열쇠 호환성 시험](https://adieu2026-key-check.dlghtp581.workers.dev/)에서 미리 확인할 수 있습니다. 시험용 키와 실제 금고는 서로 독립적입니다. [기기별 검증 기록](docs/security-reform-evidence.md)과 [현재 운영 빌드](https://adieu2026.rhee.life/build-info.json)도 확인할 수 있습니다.
 
 Google은 계정을 확인합니다. 새 보관함에서는 **기억의 열쇠**가 기록을 엽니다. 기기에서 지문이나 얼굴, 화면 잠금으로 패스키 사용을 확인합니다. 브라우저와 패스키 제공자가 모두 [WebAuthn PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)를 지원해야 합니다.
 
