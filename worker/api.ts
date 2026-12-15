@@ -1,4 +1,5 @@
-import { activeSession, handleAuth, type AuthEnv } from "./auth";
+import { memoryApi } from "./memory-api";
+import { activeSession, hasAccess, handleAuth, type AuthEnv } from "./auth";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
@@ -33,7 +34,9 @@ async function ownedId(request: Request, kind: Kind) {
   const input = new TextEncoder().encode(`adieu:v1/${kind}/${match[1]}`);
   const hash = await crypto.subtle.digest("SHA-256", input);
   return btoa(String.fromCharCode(...new Uint8Array(hash)))
-    .replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .slice(0, 43);
 }
 
 // Limit the stream itself, including requests without a Content-Length header.
@@ -76,6 +79,8 @@ type LetterRow = { id: string; createdAt: number; box: string; deliverAt: number
 
 export type StorageCommand =
   | { op: "read" | "exists" | "purge" }
+  | { op: "freeze"; batch: string; version: number; until: number }
+  | { op: "retire"; mailbox: boolean }
   | { op: "write"; version: number; box: string }
   | { op: "revoke" }
   | { op: "post"; id: string; box: string; deliverAt?: number }
@@ -85,11 +90,20 @@ export type StorageCommand =
 // Each object owns one encrypted document. The mailbox document contains the
 // sealed private key. No raw credentials or user identifiers reach SQLite.
 export function initializeStorage(sql: SqlStorage) {
-  sql.exec("CREATE TABLE IF NOT EXISTS document (slot INTEGER PRIMARY KEY CHECK(slot = 1), version INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
-  sql.exec("CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS document (slot INTEGER PRIMARY KEY CHECK(slot = 1), version INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
+  );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
+  );
   sql.exec("CREATE INDEX IF NOT EXISTS received ON letters(createdAt DESC)");
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS migration (slot INTEGER PRIMARY KEY, batch TEXT NOT NULL, untilTime INTEGER NOT NULL, retired INTEGER NOT NULL) STRICT",
+  );
   // Separate table keeps existing mailboxes usable without rewriting old rows.
-  sql.exec("CREATE TABLE IF NOT EXISTS scheduled (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, deliverAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS scheduled (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, deliverAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
+  );
 }
 
 // All related reads and writes are synchronous in one object, with no await
@@ -98,7 +112,25 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
   switch (command.op) {
     case "exists":
       return sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length > 0;
+    case "freeze": {
+      const v =
+        sql.exec<{ version: number }>("SELECT version FROM document WHERE slot=1").toArray()[0]?.version ?? 0;
+      if (v !== command.version || command.until <= Date.now()) return false;
+      const changed = sql.exec(
+        "INSERT INTO migration VALUES(1,?,?,0) ON CONFLICT(slot) DO UPDATE SET batch=excluded.batch,untilTime=excluded.untilTime WHERE retired=0 AND (untilTime<=? OR batch=excluded.batch)",
+        command.batch,
+        command.until,
+        Date.now(),
+      );
+      return changed.rowsWritten === 1;
+    }
+    case "retire":
+      sql.exec("INSERT OR REPLACE INTO migration VALUES(1,'',0,1)");
+      if (command.mailbox) sql.exec("INSERT OR REPLACE INTO document VALUES(1,1,'v2')");
+      else sql.exec("DELETE FROM document");
+      return true;
     case "purge":
+      sql.exec("DELETE FROM migration");
       sql.exec("DELETE FROM letters");
       sql.exec("DELETE FROM scheduled");
       sql.exec("DELETE FROM document");
@@ -106,13 +138,25 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
     case "read":
       return sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
     case "write": {
+      if (sql.exec("SELECT 1 FROM migration WHERE retired=1 OR untilTime>?", Date.now()).toArray().length)
+        return false;
       const { version, box } = command;
-      const result = version === 0
-        ? sql.exec("INSERT INTO document (slot, version, box) VALUES (1, 1, ?) ON CONFLICT(slot) DO NOTHING", box)
-        : sql.exec("UPDATE document SET box = ?, version = version + 1 WHERE slot = 1 AND version = ?", box, version);
+      const result =
+        version === 0
+          ? sql.exec(
+              "INSERT INTO document (slot, version, box) VALUES (1, 1, ?) ON CONFLICT(slot) DO NOTHING",
+              box,
+            )
+          : sql.exec(
+              "UPDATE document SET box = ?, version = version + 1 WHERE slot = 1 AND version = ?",
+              box,
+              version,
+            );
       // A response may have been lost after commit. Only the exact same ciphertext is a retry.
-      return result.rowsWritten > 0 ||
-        sql.exec("SELECT 1 FROM document WHERE version = ? AND box = ?", version + 1, box).toArray().length > 0;
+      return (
+        result.rowsWritten > 0 ||
+        sql.exec("SELECT 1 FROM document WHERE version = ? AND box = ?", version + 1, box).toArray().length > 0
+      );
     }
     case "revoke":
       sql.exec("DELETE FROM document WHERE slot = 1");
@@ -121,21 +165,38 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       const { id, box, deliverAt } = command;
       const now = Date.now();
       // A response lost in transit must be safe to retry even after the deadline.
-      const prior = sql.exec<{ box: string; deliverAt: number | null }>(
-        "SELECT box, deliverAt FROM scheduled WHERE id = ? UNION ALL SELECT box, NULL FROM letters WHERE id = ?", id, id,
-      ).toArray()[0];
+      const prior = sql
+        .exec<{ box: string; deliverAt: number | null }>(
+          "SELECT box, deliverAt FROM scheduled WHERE id = ? UNION ALL SELECT box, NULL FROM letters WHERE id = ?",
+          id,
+          id,
+        )
+        .toArray()[0];
       if (prior) return prior.box === box && prior.deliverAt === (deliverAt ?? null) ? true : "conflict";
-      if (deliverAt !== undefined && (!Number.isSafeInteger(deliverAt) || deliverAt <= now || deliverAt > 253402300799999)) return "invalid-time";
+      if (
+        deliverAt !== undefined &&
+        (!Number.isSafeInteger(deliverAt) || deliverAt <= now || deliverAt > 253402300799999)
+      )
+        return "invalid-time";
       if (!sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length) return false;
-      const quota = sql.exec<{ total: number; recent: number }>(
-        "SELECT COUNT(*) AS total, COUNT(CASE WHEN createdAt > ? THEN 1 END) AS recent FROM " +
-        "(SELECT createdAt FROM letters UNION ALL SELECT createdAt FROM scheduled)", now - 60_000,
-      ).toArray()[0];
+      const quota = sql
+        .exec<{ total: number; recent: number }>(
+          "SELECT COUNT(*) AS total, COUNT(CASE WHEN createdAt > ? THEN 1 END) AS recent FROM " +
+            "(SELECT createdAt FROM letters UNION ALL SELECT createdAt FROM scheduled)",
+          now - 60_000,
+        )
+        .toArray()[0];
       if (quota.total >= 200 || quota.recent >= 12) return false;
       if (deliverAt === undefined) {
         sql.exec("INSERT INTO letters (id, createdAt, box) VALUES (?, ?, ?)", id, now, box);
       } else {
-        sql.exec("INSERT INTO scheduled (id, createdAt, deliverAt, box) VALUES (?, ?, ?, ?)", id, now, deliverAt, box);
+        sql.exec(
+          "INSERT INTO scheduled (id, createdAt, deliverAt, box) VALUES (?, ?, ?, ?)",
+          id,
+          now,
+          deliverAt,
+          box,
+        );
       }
       return true;
     }
@@ -144,14 +205,21 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       // Do not fetch unopened ciphertext into the Worker. Both inbox and export
       // read the same view of delivered rows, at the object's own clock.
       const serverTime = Date.now();
-      const letters = sql.exec<LetterRow>(
-        "SELECT id, createdAt, box, NULL AS deliverAt FROM letters UNION ALL " +
-        "SELECT id, createdAt, box, deliverAt FROM scheduled WHERE deliverAt <= ?", serverTime,
-      ).toArray().sort((a, b) => (b.deliverAt ?? b.createdAt) - (a.deliverAt ?? a.createdAt));
+      const letters = sql
+        .exec<LetterRow>(
+          "SELECT id, createdAt, box, NULL AS deliverAt FROM letters UNION ALL " +
+            "SELECT id, createdAt, box, deliverAt FROM scheduled WHERE deliverAt <= ?",
+          serverTime,
+        )
+        .toArray()
+        .sort((a, b) => (b.deliverAt ?? b.createdAt) - (a.deliverAt ?? a.createdAt));
       if (command.op === "list") return letters;
-      const scheduled = sql.exec<{ id: string; createdAt: number; deliverAt: number }>(
-        "SELECT id, createdAt, deliverAt FROM scheduled WHERE deliverAt > ? ORDER BY deliverAt", serverTime,
-      ).toArray();
+      const scheduled = sql
+        .exec<{ id: string; createdAt: number; deliverAt: number }>(
+          "SELECT id, createdAt, deliverAt FROM scheduled WHERE deliverAt > ? ORDER BY deliverAt",
+          serverTime,
+        )
+        .toArray();
       return { serverTime, letters, scheduled };
     }
     case "delete":
@@ -170,6 +238,8 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
   if (pathId && id !== pathId) throw new InvalidRequest(403);
   const session = kind === "share" && method === "GET" ? null : await activeSession(request, namespace);
   if (!session && !(kind === "share" && method === "GET")) throw new InvalidRequest(401);
+  if (session && ((kind !== "share" && session.mode !== "legacy") || !(await hasAccess(session, request))))
+    throw new InvalidRequest(403);
   if ((kind === "vault" && id !== session?.id) || (kind === "keyring" && id !== session?.mailbox)) {
     throw new InvalidRequest(403);
   }
@@ -187,21 +257,26 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
   if (method !== "PUT") throw new InvalidRequest(405);
   const { box, version } = await payload(request, kind === "keyring" ? 2048 : maxDocument);
   if (
-    !Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER ||
+    !Number.isSafeInteger(version) ||
+    version < 0 ||
+    version >= Number.MAX_SAFE_INTEGER ||
     (kind === "keyring" && version !== 0)
-  ) throw new InvalidRequest(400);
+  )
+    throw new InvalidRequest(400);
   if (kind === "share") {
-    const tracked = await namespace.getByName("member:" + session!.id)
+    const tracked = await namespace
+      .getByName("member:" + session!.id)
       .auth({ op: "track", hash: session!.hash, share: id });
     if (!tracked.ok) throw new InvalidRequest(429);
   }
-  if (!await stub.execute({ op: "write", box, version })) throw new InvalidRequest(409);
+  if (!(await stub.execute({ op: "write", box, version }))) throw new InvalidRequest(409);
   return json({ version: version + 1 });
 }
 
 async function mailApi(request: Request, namespace: Namespace, pathId?: string) {
   const session = await activeSession(request, namespace);
   if (!session) throw new InvalidRequest(401);
+  if (!(await hasAccess(session, request))) throw new InvalidRequest(403);
   if (request.method === "POST" && pathId && idPattern.test(pathId)) {
     const { box, id, deliverAt } = await payload(request, maxLetter);
     if (deliverAt !== undefined && !Number.isSafeInteger(deliverAt)) throw new InvalidRequest(400);
@@ -213,26 +288,34 @@ async function mailApi(request: Request, namespace: Namespace, pathId?: string) 
     if (!result) throw new InvalidRequest(429);
     return json({ ok: true }, 201);
   }
-  if (session.mailbox !== await ownedId(request, "keyring")) throw new InvalidRequest(403);
+  if (session.mailbox !== (await ownedId(request, "keyring"))) throw new InvalidRequest(403);
   const stub = namespace.getByName("keyring:" + session.mailbox);
   if (request.method === "GET" && pathId === "inbox") return json(await stub.execute({ op: "inbox" }));
   if (request.method === "GET" && !pathId) {
     return json(await stub.execute({ op: "list" }));
   }
   if (request.method === "DELETE" && pathId && /^[\w-]{22}$/.test(pathId)) {
-    if (!await stub.execute({ op: "delete", id: pathId })) throw new InvalidRequest(403);
+    if (!(await stub.execute({ op: "delete", id: pathId }))) throw new InvalidRequest(403);
     return json({ ok: true });
   }
   throw new InvalidRequest(405);
 }
 
-export async function handleApi(request: Request, namespace: Namespace, limiter?: Limiter, env: AuthEnv = {}): Promise<Response> {
+export async function handleApi(
+  request: Request,
+  namespace: Namespace,
+  limiter?: Limiter,
+  env: AuthEnv = {},
+): Promise<Response> {
   try {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     const callback = request.method === "GET" && url.pathname === "/api/auth/google/callback";
-    if (!callback && (((request.method !== "GET" || origin) && origin !== url.origin) ||
-      request.headers.get("Sec-Fetch-Site") === "cross-site")) {
+    if (
+      !callback &&
+      (((request.method !== "GET" || origin) && origin !== url.origin) ||
+        request.headers.get("Sec-Fetch-Site") === "cross-site")
+    ) {
       throw new InvalidRequest(403);
     }
     const parts = /^\/api\/(vault|keyring|share|mail)(?:\/([\w-]+))?$/.exec(url.pathname);
@@ -242,6 +325,7 @@ export async function handleApi(request: Request, namespace: Namespace, limiter?
       if (!(await limiter.limit({ key })).success) throw new InvalidRequest(429);
     }
     if (url.pathname.startsWith("/api/auth/")) return await handleAuth(request, namespace, env);
+    if (url.pathname.startsWith("/api/memory/")) return await memoryApi(request, namespace);
     if (!parts) throw new InvalidRequest(404);
     if (parts[1] === "mail") return await mailApi(request, namespace, parts[2]);
     return await documentApi(request, namespace, parts[1] as Kind, parts[2]);

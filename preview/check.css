@@ -1,0 +1,140 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #123931;
+  background: #f0f4ed;
+  font-family: 'Pretendard GOV', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  word-break: keep-all;
+  line-height: 1.6;
+}
+main {
+  max-width: 504px;
+  margin: auto;
+  padding: 24px 20px 48px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 22px;
+}
+header b {
+  font-size: 21px;
+  letter-spacing: -1px;
+}
+header span,
+footer {
+  font-size: 13px;
+}
+section {
+  border: 2px solid #16413a;
+  box-shadow: 0 5px #16413a;
+  padding: 26px 22px 24px;
+  border-radius: 28px;
+  text-align: center;
+  background: #fffefa;
+}
+img {
+  display: block;
+  margin: 0 auto;
+}
+h1 {
+  font-size: clamp(24px, 6.6vw, 32px);
+  letter-spacing: -0.06em;
+  line-height: 1.22;
+  margin: 10px auto;
+}
+p {
+  margin: 0 auto;
+  max-width: 32ch;
+  font-size: 15px;
+}
+.ticket {
+  border-block: 1px dashed #86a599;
+  padding: 16px 0;
+  margin: 22px 0;
+}
+.ticket p {
+  font-size: 14px;
+}
+output:not(:empty) {
+  display: block;
+  font: bold clamp(15px, 4.3vw, 23px)/1.5 monospace;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  margin: 2px 0 9px;
+}
+button {
+  font: inherit;
+  width: 100%;
+  border: 1.5px solid #16413a;
+  color: white;
+  background: #16413a;
+  border-radius: 18px;
+  padding: 14px 6px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.18s ease;
+}
+button:nth-of-type(even) {
+  margin-top: 10px;
+  color: #143932;
+  background: #eef5ef;
+}
+button:disabled {
+  opacity: 0.6;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #df6430;
+  outline-offset: 3px;
+}
+button:active {
+  transform: scale(0.98);
+}
+details {
+  margin: 29px 6px 18px;
+  font-size: 14px;
+}
+summary {
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+ol {
+  padding-left: 23px;
+}
+li {
+  padding: 3px 0;
+}
+footer {
+  padding: 14px 6px 0;
+  border-top: 1px solid #aac1b7;
+  color: #3f6056;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #eff8e9;
+    background: #102325;
+  }
+  section {
+    background: #183332;
+    border-color: #93c6ab;
+    box-shadow: 0 5px #93c6ab;
+  }
+  button {
+    background: #cef5cf;
+    color: #17352d;
+  }
+  button:nth-of-type(even) {
+    background: #203d3c;
+    color: #f2faf5;
+    border-color: #a3c5ad;
+  }
+  footer {
+    color: #b4cebf;
+  }
+}

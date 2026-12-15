@@ -1,0 +1,156 @@
+.panel {
+  display: grid;
+  gap: 19px;
+  max-width: 600px;
+  width: 100%;
+  margin: 16px auto 30px;
+  border: 1px solid var(--line);
+  border-radius: 25px;
+  padding: clamp(22px, 4vw, 45px);
+  background: linear-gradient(155deg, var(--mist), var(--paper) 53%);
+  color: var(--ink);
+}
+.panel[data-manage='true'] {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 27px 0;
+  margin: 0;
+  background: none;
+  border-radius: 0;
+}
+.panel p,
+.panel small,
+.details {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.panel small {
+  font-size: 13px;
+}
+.panel h2 {
+  font-size: clamp(22px, 3vw, 30px);
+  margin: 0 0 4px;
+  line-height: 1.25;
+  letter-spacing: -0.05em;
+}
+.panel[data-manage='true'] h2 {
+  font-size: 21px;
+}
+.heading,
+.links,
+.actions,
+.key,
+.key button,
+.working {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.heading {
+  gap: 18px;
+}
+.links,
+.actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.links {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.actions {
+  gap: 8px;
+  justify-content: flex-start;
+}
+.key {
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+}
+.key button:first-child {
+  flex: 1;
+  text-align: left;
+  padding: 10px;
+  font-size: 16px;
+}
+.key svg:first-child {
+  color: var(--blue);
+}
+.key button span {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+.key:focus-within,
+.key:hover {
+  border-color: var(--blue);
+}
+.details {
+  padding: 15px 18px 15px 34px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.details li + li {
+  margin-top: 10px;
+}
+.code {
+  display: block;
+  overflow-wrap: anywhere;
+  background: var(--mist);
+  padding: 17px;
+  font:
+    600 17px/1.7 ui-monospace,
+    monospace;
+  user-select: all;
+  min-width: 0;
+}
+.form,
+.form label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.form input {
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 13px;
+  font-size: 16px;
+}
+.working {
+  color: var(--blue);
+}
+@media (max-width: 480px) {
+  .heading {
+    gap: 11px;
+  }
+  .heading > svg {
+    width: 46px;
+    flex-shrink: 0;
+  }
+  .panel {
+    gap: 15px;
+  }
+  .actions > * {
+    flex: auto;
+  }
+  .panel p,
+  .details {
+    font-size: 14px;
+  }
+  .key button:first-child {
+    padding: 7px 1px;
+  }
+  .links {
+    gap: 10px;
+  }
+}

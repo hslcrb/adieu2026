@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Archive, LogOut, ShieldCheck } from 'lucide-react'
+import { Archive, LogOut } from 'lucide-react'
 import { deleteAccount, signOut } from '../lib/account'
 import { Button } from './ui/Button'
 import { Notice } from './ui/Notice'
@@ -36,7 +36,7 @@ export function Welcome({
   return (
     <section className="recovery welcome stack">
       <AccountHeading icon="letter" title="올해의 나를 만나러">
-        Google 계정 하나로 어디서든 이어 써요
+        Google로 로그인하고 패스키로 기록을 열어요
       </AccountHeading>
       <Notice>{message}</Notice>
       <GoogleLogin onClick={onLogin} busy={busy} />
@@ -48,7 +48,17 @@ export function Welcome({
     </section>
   )
 }
-export function Settings({ flush, onExport }: { flush: () => Promise<void>; onExport: () => void }) {
+export function Settings({
+  flush,
+  onExport,
+  security,
+  unsaved,
+}: {
+  security: React.ReactNode
+  flush: () => Promise<void>
+  onExport: () => void
+  unsaved: boolean
+}) {
   const { busy, run, message } = useAction()
   const [remove, ask] = useState(false)
   const [confirmText, fill] = useState('')
@@ -60,10 +70,7 @@ export function Settings({ flush, onExport }: { flush: () => Promise<void>; onEx
       <Button variant="solid" onClick={onExport}>
         <Archive />내 기록 내보내기
       </Button>
-      <p>
-        <ShieldCheck size={16} /> 기록은 암호화해 서버에 저장해요. 다른 기기에서도 같은 Google 계정으로
-        로그인하면 이어서 쓸 수 있어요
-      </p>
+      {security}
       <SiteLinks variant="account" />
       <div className="spread">
         <Button

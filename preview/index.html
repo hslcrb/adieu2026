@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#16413a" />
+    <title>기억의 열쇠 호환성 확인 · 아듀 2026</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/key.svg" />
+    <link rel="stylesheet" href="/check.css" />
+    <script defer src="/check.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><b>adieu 2026</b><span>기기 호환성 시험</span></header>
+      <section>
+        <img width="90" height="90" src="/key.svg" alt="" />
+        <h1>어디서든 열릴까요?</h1>
+        <p>일기를 맡기기 전에, 내 패스키가 두 기기에서 같은 열쇠를 만드는지 확인해요</p>
+        <div class="ticket">
+          <output></output>
+          <p id="status" role="status">브라우저를 확인하고 있어요</p>
+        </div>
+        <button disabled>시험용 패스키 만들기</button>
+        <button disabled>다른 기기에서 만든 패스키 확인</button>
+        <button hidden>같은 패스키로 확인</button>
+        <button hidden>처음으로</button>
+      </section>
+      <details open>
+        <summary>두 기기에서 확인하는 방법</summary>
+        <ol>
+          <li>첫 기기에서 시험용 패스키를 만든 뒤 같은 열쇠로 확인하세요</li>
+          <li>
+            다른 기기에서 이 주소를 열고 두 번째 버튼을 누르세요. 같은 패스키 관리자의 동기화가 끝났는지
+            확인하세요
+          </li>
+          <li>
+            두 화면에서 네 묶음이 같으면 이번 시험에서 같은 결과를 얻은 거예요. 결과는 누구에게도 보내지
+            마세요
+          </li>
+        </ol>
+      </details>
+      <footer>
+        이 화면은 실제 계정이나 금고와 연결되지 않아요. 아듀 서버로 시험 결과를 보내지 않아요. 시험용
+        패스키는 선택한 관리자에 남아요. 끝나면 관리자에서 이 시험 주소의 패스키만 지워도 돼요
+      </footer>
+    </main>
+  </body>
+</html>

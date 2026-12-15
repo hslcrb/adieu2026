@@ -1,3 +1,5 @@
+import { keySession } from './memory-session'
+import type { Mode } from './memory-types'
 import { accountProof, clearLocalVault, legacyFor, useSessionKey, revokeLegacyShares } from './vault'
 import { isPage } from './routes'
 
@@ -6,17 +8,34 @@ export type AccountState = {
   googleEnabled: boolean
   error?: string
   destination?: string
+  friendReturn?: boolean
+  mode?: Mode
+  vault?: string
 }
-type Status = AccountState & { pending: boolean; target?: string; vault?: string; googleLinked?: boolean }
+type Status = AccountState & {
+  pending: boolean
+  target?: string
+  vault?: string
+  googleLinked?: boolean
+  needsLegacyKey?: boolean
+  generation?: number
+  unlocked?: boolean
+}
 const returnKey = 'adieu:google-return'
 
 async function auth<T>(path: string, body?: object): Promise<T> {
   const response = await fetch('/api/auth/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body
+      ? {
+          'Content-Type': 'application/json',
+          ...(path === 'delete' && keySession() ? { 'X-Adieu-Unlock': keySession()!.proof } : {}),
+        }
+      : undefined,
     body: body && JSON.stringify(body),
     credentials: 'same-origin',
     cache: 'no-store',
+    keepalive: path === 'logout',
     referrerPolicy: 'strict-origin',
     redirect: 'error',
     signal: AbortSignal.timeout(20000),
@@ -58,63 +77,172 @@ export function googleProblem(result: string | null) {
   return result && Object.hasOwn(issues, result) ? issues[result] : undefined
 }
 
+const friendReturn = 'friend'
+const sharedPath = /^\/(?:home|result)\/[\w-]{43}\/?(?:#.*)?$/
 function returnedTo() {
   let dest = ''
   try {
     dest = sessionStorage.getItem(returnKey) || ''
     sessionStorage.removeItem(returnKey)
   } catch {}
-  if (isPage(dest) || /^\/(home|result)\/[\w-]{43}\/?#[\w-]{43}$/.test(dest)) return dest
-  return '/review'
+  // Earlier versions stored the whole link. Discard the fragment on sight.
+  if (dest === friendReturn || sharedPath.test(dest)) return { destination: '/account', friendReturn: true }
+  return { destination: isPage(dest) ? dest : '/review' }
 }
 
-async function inspectAccount(): Promise<AccountState> {
+let revision = 0
+let inspecting: Promise<AccountState> | undefined
+export function invalidateAccountInspection() {
+  revision++
+  inspecting = undefined
+}
+
+async function inspectAccount(epoch: number): Promise<AccountState> {
+  const assertCurrent = () => {
+    if (epoch !== revision) throw new Error('계정 상태가 바뀌었어요. 다시 확인해 주세요')
+  }
   const status = await auth<Status>('status')
+  assertCurrent()
   const outcome =
     typeof window !== 'undefined' ? new URLSearchParams(location.search).get('adieu_google') : null
-  const destination = outcome ? returnedTo() : undefined
-  const state = { signedIn: false, googleEnabled: status.googleEnabled, destination }
+  const route = outcome ? returnedTo() : {}
+  if (!outcome && typeof window !== 'undefined') {
+    try {
+      if (sessionStorage.getItem(returnKey)?.includes('#')) sessionStorage.removeItem(returnKey)
+    } catch {}
+  }
+  const state = { signedIn: false, googleEnabled: status.googleEnabled, ...route }
   const error = googleProblem(
     outcome === 'ready' && !status.pending && !status.signedIn ? 'cookie' : outcome,
   )
   if (error) return { ...state, error }
-  if (!status.pending && (!status.signedIn || !status.googleLinked)) return state
-  const expected = status.pending ? status.target : status.vault
-  const legacy = await legacyFor(expected)
-  const result = await auth<{ key: string; vault: string; googleLinked: boolean; signedIn: boolean }>(
-    status.pending ? 'session' : 'access',
-    legacy ? { legacy } : {},
-  )
+  const redeem = status.pending && (outcome === 'ready' || typeof window === 'undefined')
+  if (!redeem && (!status.signedIn || !status.googleLinked)) return state
+  const expected = redeem ? status.target : status.vault
+  // An active session can belong to a different account than a pending ticket.
+  const legacy =
+    status.needsLegacyKey === true && expected && (!status.pending || redeem)
+      ? await legacyFor(expected)
+      : undefined
+  assertCurrent()
+  const result = await auth<{
+    mode?: Mode
+    key?: string
+    vault: string
+    googleLinked: boolean
+    signedIn: boolean
+  }>(redeem ? 'session' : 'access', legacy ? { legacy } : {})
+  assertCurrent()
   if (!result.signedIn || !result.googleLinked || (expected && result.vault !== expected))
     throw new Error('Google 계정을 다시 확인해 주세요')
-  await useSessionKey(result.key, result.vault)
-  return { ...state, signedIn: true }
+  const mode = result.mode ?? 'legacy'
+  if (mode === 'legacy' && result.key) await useSessionKey(result.key, result.vault)
+  else if (mode === 'legacy') throw new Error('이전 기록을 확인할 수 없어요')
+  else if (keySession()?.vault !== result.vault) await clearLocalVault()
+  assertCurrent()
+  if (redeem) notifyTabs()
+  return { ...state, signedIn: true, mode, vault: result.vault }
 }
 
-// React Strict Mode may mount the account gate twice during a Google redirect.
-let inspecting: Promise<AccountState> | undefined
+// Deduplicate React's repeated mount without letting an old completion clear a newer request.
 export function getAccount() {
-  return (inspecting ??= inspectAccount().finally(() => {
-    inspecting = undefined
-  }))
+  if (!inspecting) {
+    const epoch = revision
+    inspecting = inspectAccount(epoch).finally(() => {
+      if (revision === epoch) inspecting = undefined
+    })
+  }
+  return inspecting
+}
+
+// Check cookies after returning from a different tab. Never consume a pending OAuth ticket here.
+export async function sessionChanged(current: AccountState) {
+  const session = keySession()
+  const status = await auth<Status>('status')
+  if (status.pending || keySession() !== session) return false
+  return (
+    current.signedIn !== status.signedIn ||
+    (current.signedIn &&
+      (current.vault !== status.vault ||
+        current.mode !== (status.mode ?? 'legacy') ||
+        (!!session &&
+          (status.unlocked === false ||
+            (status.generation !== undefined && session.generation !== status.generation)))))
+  )
 }
 
 export async function startGoogle(destination = '/review'): Promise<void> {
-  const { url } = await auth<{ url: string }>('google/start', {})
-  if (new URL(url).origin !== 'https://accounts.google.com')
-    throw new Error('Google 주소를 확인하지 못했어요')
+  const friend = sharedPath.test(destination)
+  // Open synchronously from the gesture. The child starts blank and loses its
+  // opener before navigation. Neither window ever sends the link to the other.
   try {
-    sessionStorage.setItem(returnKey, destination)
+    sessionStorage.removeItem(returnKey)
   } catch {}
-  location.assign(url)
+  let popup: Window | null = null
+  if (friend && typeof window !== 'undefined') {
+    try {
+      popup = window.open('about:blank', '_blank')
+      if (popup) popup.opener = null
+    } catch {
+      popup?.close()
+      popup = null
+    }
+  }
+  try {
+    const { url } = await auth<{ url: string }>('google/start', {})
+    if (new URL(url).origin !== 'https://accounts.google.com')
+      throw new Error('Google 주소를 확인하지 못했어요')
+    const next = friend ? friendReturn : isPage(destination) ? destination : '/review'
+    if (popup?.closed) throw new Error('로그인 창을 닫았어요. 다시 시도해 주세요')
+    try {
+      const storage = popup ? popup.sessionStorage : sessionStorage
+      storage.setItem(returnKey, next)
+    } catch {
+      if (friend && !popup)
+        throw new Error('팝업을 허용하거나 첫 화면에서 로그인한 뒤 친구의 링크를 다시 열어 주세요')
+    }
+    if (popup) popup.location.replace(url)
+    else location.assign(url)
+  } catch (error) {
+    popup?.close()
+    throw error
+  }
+}
+
+export type SessionNotice = 'changed' | 'locked' | 'signed-out' | 'activity'
+let channel: BroadcastChannel | undefined
+// A single channel object per tab prevents a sender from receiving its own
+// invalidation during OAuth or registration. Messages carry no user data.
+export function sessionChannel() {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return
+  try {
+    return (channel ??= new BroadcastChannel('adieu:session'))
+  } catch {
+    return
+  }
+}
+export function notifyTabs(message: SessionNotice = 'changed') {
+  sessionChannel()?.postMessage(message)
 }
 export async function signOut() {
-  await auth('logout', {})
-  await clearLocalVault()
+  invalidateAccountInspection()
+  void clearLocalVault()
+  notifyTabs('signed-out')
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('adieu:session-ended', { detail: 'signed-out' }))
+  }
+  try {
+    await auth('logout', {})
+  } catch (error) {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('adieu:logout-failed'))
+    throw error
+  }
 }
 export async function deleteAccount() {
   const { proof } = await accountProof()
   await revokeLegacyShares()
   await auth('delete', { proof, confirm: true })
+  invalidateAccountInspection()
   await clearLocalVault()
+  notifyTabs('signed-out')
 }

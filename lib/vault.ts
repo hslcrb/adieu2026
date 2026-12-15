@@ -1,3 +1,6 @@
+import { openRecord, sealRecord } from "./envelopes";
+import { memoryCall, keySession, forgetMemory, lockEpoch, MemoryError } from "./memory-session";
+import type { MemoryRead } from "./memory-types";
 // Browser encryption. The authenticated server is the source of truth.
 export type Share = { id: string; key: string; version: number };
 export type Letter = { from: string; body: string };
@@ -61,7 +64,11 @@ async function oldDeviceKey() {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains("keys")) { db.close(); resolve(undefined); return; }
+      if (!db.objectStoreNames.contains("keys")) {
+        db.close();
+        resolve(undefined);
+        return;
+      }
       const get = db.transaction("keys", "readonly").objectStore("keys").get("device");
       get.onsuccess = () => resolve(get.result);
       get.onerror = () => reject(get.error);
@@ -77,20 +84,31 @@ export async function legacyFor(member?: string) {
     const device = await oldDeviceKey();
     if (!device) return;
     const wrapped = decode(old);
-    const plain = await crypto.subtle.decrypt({
-      name: "AES-GCM", iv: wrapped.subarray(0,12), additionalData: utf8.encode(rootKey),
-    }, device, wrapped.subarray(12));
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: wrapped.subarray(0, 12),
+        additionalData: utf8.encode(rootKey),
+      },
+      device,
+      wrapped.subarray(12),
+    );
     const secret = encode(new Uint8Array(plain));
-    if ((await owner("vault",secret)).id === member) return secret;
-  } catch { /* A blocked storage API must not prevent account access. */ }
+    if ((await owner("vault", secret)).id === member) return secret;
+  } catch {
+    /* A blocked storage API must not prevent account access. */
+  }
 }
 
 async function root() {
+  const active = keySession();
+  if (active) return active.owner;
   if (!sessionRoot) throw new Error("Google 계정으로 로그인해 주세요");
   return sessionRoot;
 }
 
 export async function useSessionKey(secret: string, expected: string) {
+  forgetMemory();
   validateSecret(secret);
   const access = await owner("vault", secret);
   if (access.id !== expected) throw new Error(damaged);
@@ -105,13 +123,24 @@ export async function useSessionKey(secret: string, expected: string) {
         drafts.set(access.id, record);
       }
     }
-  } catch { /* Never delete an unreadable legacy draft. */ }
+  } catch {
+    /* Never delete an unreadable legacy draft. */
+  }
 }
 async function derive(secret: Bytes, label: string) {
   const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({
-    name: "HKDF", hash: "SHA-256", salt: utf8.encode("adieu:v1"), info: utf8.encode(label),
-  }, material, 256));
+  return new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: utf8.encode("adieu:v1"),
+        info: utf8.encode(label),
+      },
+      material,
+      256,
+    ),
+  );
 }
 
 async function owner(kind: "vault" | "keyring" | "share", secret: string, shareKey?: string): Promise<Owner> {
@@ -126,18 +155,30 @@ async function seal(data: unknown, key: Bytes, context: string) {
   if (plain.length > 1_400_000) throw new Error("기록이 너무 커요. 사진이나 일정 수를 줄여 주세요");
   const aes = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
   const iv = random(12);
-  const encrypted = await crypto.subtle.encrypt({
-    name: "AES-GCM", iv, additionalData: utf8.encode("adieu:v1/" + context),
-  }, aes, plain);
+  const encrypted = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv,
+      additionalData: utf8.encode("adieu:v1/" + context),
+    },
+    aes,
+    plain,
+  );
   return join(iv, new Uint8Array(encrypted));
 }
 
 async function open<T>(box: Bytes, key: Bytes, context: string): Promise<T> {
   try {
     const aes = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
-    const plain = await crypto.subtle.decrypt({
-      name: "AES-GCM", iv: box.subarray(0, 12), additionalData: utf8.encode("adieu:v1/" + context),
-    }, aes, box.subarray(12));
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: box.subarray(0, 12),
+        additionalData: utf8.encode("adieu:v1/" + context),
+      },
+      aes,
+      box.subarray(12),
+    );
     return JSON.parse(new TextDecoder().decode(plain));
   } catch {
     throw new Error(damaged);
@@ -158,23 +199,31 @@ class OfflineError extends Error {
 
 async function api<T>(path: string, token?: string, method = "GET", body?: object): Promise<T> {
   const headers = new Headers();
+  const active = keySession();
+  if (active && !(method === "GET" && path.startsWith("share/"))) headers.set("X-Adieu-Unlock", active.proof);
   if (token) headers.set("Authorization", "Bearer " + token);
   if (body) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch("/api/" + path, {
-      method, headers, body: body && JSON.stringify(body),
-      cache: "no-store", credentials: "same-origin", redirect: "error", referrerPolicy: "strict-origin",
+      method,
+      headers,
+      body: body && JSON.stringify(body),
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
+      referrerPolicy: "strict-origin",
       signal: AbortSignal.timeout(12000),
     });
   } catch {
     throw new OfflineError();
   }
-  if (response.status === 401) {
+  if (response.status === 401 || (response.status === 403 && path === "vault" && !active)) {
     if (typeof window !== "undefined") window.dispatchEvent(new Event("adieu:session-ended"));
     throw new Error("다시 로그인해 주세요");
   }
-  if (response.status === 422 && path.startsWith("mail/")) throw new Error("도착 시간이 지났어요. 미래의 시간을 다시 선택해 주세요");
+  if (response.status === 422 && path.startsWith("mail/"))
+    throw new Error("도착 시간이 지났어요. 미래의 시간을 다시 선택해 주세요");
   if (response.status === 403) throw new Error("이 기록을 열 수 없어요. 로그인한 Google 계정을 확인해 주세요");
   if (response.status === 409) throw new VaultConflictError();
   if (response.status === 413) throw new Error("저장할 내용이 너무 커요");
@@ -192,6 +241,15 @@ async function api<T>(path: string, token?: string, method = "GET", body?: objec
 }
 
 async function fetchBox(path: string, token?: string): Promise<RecordBox | null> {
+  if (path === "vault" && keySession()) {
+    const session = keySession()!;
+    const data = await memoryCall<MemoryRead>("read").catch((e) => {
+      if (e instanceof MemoryError && e.issue === "offline") throw new OfflineError();
+      throw e;
+    });
+    if (session !== keySession() || session.generation !== data.generation) throw new MemoryError("locked");
+    return { box: data.docs.diary, version: data.docs.version };
+  }
   const record = await api<RecordBox>(path, token);
   if (record?.version === 0 && record.box === null) return null;
   if (!record || !Number.isSafeInteger(record.version) || record.version < 1 || typeof record.box !== "string") {
@@ -201,8 +259,25 @@ async function fetchBox(path: string, token?: string): Promise<RecordBox | null>
 }
 
 async function put(path: string, token: string, record: RecordBox) {
+  if (path === "vault" && keySession()) {
+    const session = keySession()!;
+    try {
+      const saved = await memoryCall<{ version: number }>("write", {
+        generation: session.generation,
+        version: record.version - 1,
+        box: record.box,
+      });
+      if (saved.version !== record.version || session !== keySession()) throw new Error(damaged);
+    } catch (e) {
+      if (e instanceof MemoryError && e.issue === "conflict") throw new VaultConflictError();
+      if (e instanceof MemoryError && e.issue === "offline") throw new OfflineError();
+      throw e;
+    }
+    return;
+  }
   const result = await api<{ version: number }>(path, token, "PUT", {
-    version: record.version - 1, box: record.box,
+    version: record.version - 1,
+    box: record.box,
   });
   if (result.version !== record.version) throw new Error(damaged);
 }
@@ -212,7 +287,10 @@ let localQueue = Promise.resolve();
 async function locked<T>(run: () => Promise<T>): Promise<T> {
   if (globalThis.navigator?.locks) return await navigator.locks.request(rootKey, run);
   const next = localQueue.then(run);
-  localQueue = next.then(() => undefined, () => undefined);
+  localQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
   return next;
 }
 
@@ -223,12 +301,15 @@ function cacheKey(owner: Owner) {
 // Only keep an in-flight write in RAM. Never mark a change saved before
 // the server acknowledges it. A retry reuses its ciphertext and version.
 const drafts = new Map<string, Cache>();
-function cached(access: Owner) { return drafts.get(access.id) ?? null; }
+function cached(access: Owner) {
+  return drafts.get(access.id) ?? null;
+}
 function cache(access: Owner, record: RecordBox, pending: boolean) {
   if (pending) drafts.set(access.id, { ...record, pending });
   else drafts.delete(access.id);
 }
 async function finishMigration(access: Owner, acknowledged: RecordBox | null, resolved = false) {
+  if (keySession()) return;
   try {
     const old = localStorage.getItem(cacheKey(access));
     if (old) {
@@ -237,13 +318,23 @@ async function finishMigration(access: Owner, acknowledged: RecordBox | null, re
       if (!acknowledged && !resolved) return;
       localStorage.removeItem(cacheKey(access));
     }
-    if (localStorage.getItem(rootKey) && await legacyFor(access.id) === sessionRoot) {
+    if (localStorage.getItem(rootKey) && (await legacyFor(access.id)) === sessionRoot) {
       localStorage.removeItem(rootKey);
       indexedDB.deleteDatabase("adieu:v1");
     }
-  } catch { /* Restricted storage is fine on a new browser. */ }
+  } catch {
+    /* Restricted storage is fine on a new browser. */
+  }
 }
 function unsealVault<T>(access: Owner, record: RecordBox) {
+  const session = keySession();
+  if (session)
+    return openRecord<T>(session.master, record.box, {
+      vault: session.vault,
+      generation: session.generation,
+      record: "diary",
+      version: record.version,
+    });
   return open<T>(decode(record.box), access.key, "vault/" + access.id + "/" + record.version);
 }
 
@@ -251,15 +342,26 @@ async function localState<T>(access: Owner, local: Cache | null, conflict = fals
   return {
     data: local ? await unsealVault<T>(access, local) : null,
     version: local ? local.version - Number(local.pending) : 0,
-    offline: true, pending: !!local?.pending, conflict,
+    offline: true,
+    pending: !!local?.pending,
+    conflict,
   };
 }
 
 async function save<T>(data: T, version: number, access: Owner) {
-  let box = encode(await seal(data, access.key, "vault/" + access.id + "/" + (version + 1)));
+  const session = keySession();
+  let box = session
+    ? await sealRecord(session.master, data, {
+        vault: session.vault,
+        generation: session.generation,
+        record: "diary",
+        version: version + 1,
+      })
+    : encode(await seal(data, access.key, "vault/" + access.id + "/" + (version + 1)));
   const draft = cached(access);
   if (draft?.version === version + 1 && JSON.stringify(await unsealVault(access, draft)) === JSON.stringify(data))
     box = draft.box;
+  if (session !== keySession()) throw new MemoryError("locked");
   const record = { version: version + 1, box };
   cache(access, record, true);
   try {
@@ -268,13 +370,38 @@ async function save<T>(data: T, version: number, access: Owner) {
     if (error instanceof OfflineError) return { version, offline: true };
     throw error;
   }
+  if (session !== keySession()) throw new MemoryError("locked");
   cache(access, record, false);
   await finishMigration(access, record, true);
   return { version: version + 1, offline: false };
 }
 
+// Start Web Crypto before dropping the master handle. A suspended draft
+// stays encrypted in this tab until the same vault is reopened or signed out.
+let suspended: Promise<void> | undefined;
+let eviction = 0;
+export function suspendDraft(value: unknown, version: number): Promise<void> {
+  const session = keySession();
+  if (!session) return Promise.reject(new MemoryError("locked"));
+  const epoch = eviction;
+  const sealing = sealRecord(session.master, value, {
+    vault: session.vault,
+    generation: session.generation,
+    record: "diary",
+    version: version + 1,
+  });
+  const identity = owner("vault", session.owner);
+  forgetMemory();
+  suspended = Promise.all([identity, sealing]).then(([access, box]) => {
+    if (epoch === eviction) drafts.set(access.id, { box, version: version + 1, pending: true });
+  });
+  return suspended;
+}
 export function readVault<T>(): Promise<VaultState<T>> {
+  const epoch = lockEpoch();
   return locked(async () => {
+    await suspended?.catch(() => {});
+    if (epoch !== lockEpoch()) throw new MemoryError("locked");
     const access = await owner("vault", await root());
     const local = cached(access);
     try {
@@ -284,11 +411,20 @@ export function readVault<T>(): Promise<VaultState<T>> {
         await put("vault", access.token, local);
         remote = local;
       }
-      if (local && (
-        !remote || local.version > remote.version ||
-        (local.pending && local.box !== remote.box) ||
-        (local.version === remote.version && local.box !== remote.box)
-      )) return localState<T>(access, local, true);
+      // An in-flight write may already have succeeded with another fresh IV.
+      if (local?.pending && remote?.version === local.version && local.box !== remote.box) {
+        const [pending, stored] = await Promise.all([unsealVault(access, local), unsealVault(access, remote)]);
+        if (JSON.stringify(pending) === JSON.stringify(stored)) cache(access, remote, false);
+      }
+      if (
+        local &&
+        cached(access) &&
+        (!remote ||
+          local.version > remote.version ||
+          (local.pending && local.box !== remote.box) ||
+          (local.version === remote.version && local.box !== remote.box))
+      )
+        return localState<T>(access, local, true);
       const data = remote ? await unsealVault<T>(access, remote) : null;
       if (remote) cache(access, remote, false);
       await finishMigration(access, remote);
@@ -303,8 +439,10 @@ export function readVault<T>(): Promise<VaultState<T>> {
 }
 
 export function writeVault<T>(data: T, version: number): Promise<{ version: number; offline: boolean }> {
+  const epoch = lockEpoch();
   return locked(async () => {
     const access = await owner("vault", await root());
+    if (epoch !== lockEpoch()) throw new MemoryError("locked");
     const local = cached(access);
     if (local && local.version - Number(local.pending) !== version) throw new VaultConflictError();
     return save(data, version, access);
@@ -329,6 +467,8 @@ export function resolveConflict<T>(choice: "local" | "remote"): Promise<VaultSta
   });
 }
 async function readRing(access: Owner): Promise<Ring | null> {
+  const openSession = keySession();
+  if (openSession) return openSession.ring;
   const record = await fetchBox("keyring", access.token);
   if (!record) return null;
   return open<Ring>(decode(record.box), access.key, "keyring/" + access.id);
@@ -386,7 +526,9 @@ export async function readShare<T>(id: string, key: string): Promise<{ data: T; 
   const record = await fetchBox("share/" + id);
   if (!record) throw new Error("공유가 끝났거나 없는 페이지예요");
   const page = await open<{ data: T; publicKey: string }>(
-    decode(record.box), decode(key), "share/" + id + "/" + record.version,
+    decode(record.box),
+    decode(key),
+    "share/" + id + "/" + record.version,
   );
   if (!publicFormat.test(page.publicKey)) throw new Error(damaged);
   return page;
@@ -407,8 +549,13 @@ async function letterKey(privateKey: CryptoKey, publicBytes: Bytes, context: str
 }
 
 function validLetter(letter: Letter) {
-  return typeof letter?.from === "string" && letter.from.length <= 60 &&
-    typeof letter.body === "string" && !!letter.body.trim() && letter.body.length <= 4000;
+  return (
+    typeof letter?.from === "string" &&
+    letter.from.length <= 60 &&
+    typeof letter.body === "string" &&
+    !!letter.body.trim() &&
+    letter.body.length <= 4000
+  );
 }
 
 export type SealedLetter = { recipient: string; id: string; box: string; deliverAt?: number };
@@ -419,7 +566,11 @@ function mailContext(publicKey: string, id: string, deliverAt?: number | null) {
   return "mail/" + publicKey + "/" + id + (deliverAt == null ? "" : "/at/" + deliverAt);
 }
 
-export async function prepareLetter(destination: string, letter: Letter, deliverAt?: number): Promise<SealedLetter> {
+export async function prepareLetter(
+  destination: string,
+  letter: Letter,
+  deliverAt?: number,
+): Promise<SealedLetter> {
   if (deliverAt !== undefined && (!Number.isSafeInteger(deliverAt) || deliverAt < 1)) {
     throw new Error("도착할 날짜와 시간을 확인해 주세요");
   }
@@ -447,20 +598,22 @@ export async function sendLetter(publicKey: string, letter: Letter, deliverAt?: 
 
 async function openLetters(rows: MailRow[], ring: Ring): Promise<InboxLetter[]> {
   const privateKey = await crypto.subtle.importKey("jwk", ring.privateKey, ecdh, false, ["deriveBits"]);
-  return Promise.all(rows.map(async ({ id, createdAt, box, deliverAt }) => {
-    const metadata = deliverAt == null ? { id, createdAt } : { id, createdAt, deliverAt };
-    try {
-      const bytes = decode(box);
-      const context = mailContext(ring.publicKey, id, deliverAt);
-      const key = await letterKey(privateKey, bytes.subarray(0, 65), context);
-      const letter = await open<Letter>(bytes.subarray(65), key, context);
-      if (!validLetter(letter)) throw new Error(damaged);
-      return { ...metadata, from: letter.from, body: letter.body };
-    } catch {
-      // One malformed anonymous submission must not block deletion or other letters.
-      return { ...metadata, unreadable: true, from: "", body: "손상되어 읽을 수 없는 편지예요" };
-    }
-  }));
+  return Promise.all(
+    rows.map(async ({ id, createdAt, box, deliverAt }) => {
+      const metadata = deliverAt == null ? { id, createdAt } : { id, createdAt, deliverAt };
+      try {
+        const bytes = decode(box);
+        const context = mailContext(ring.publicKey, id, deliverAt);
+        const key = await letterKey(privateKey, bytes.subarray(0, 65), context);
+        const letter = await open<Letter>(bytes.subarray(65), key, context);
+        if (!validLetter(letter)) throw new Error(damaged);
+        return { ...metadata, from: letter.from, body: letter.body };
+      } catch {
+        // One malformed anonymous submission must not block deletion or other letters.
+        return { ...metadata, unreadable: true, from: "", body: "손상되어 읽을 수 없는 편지예요" };
+      }
+    }),
+  );
 }
 
 // Export deliberately uses the delivered-only API. No drafts, future rows,
@@ -475,7 +628,9 @@ export async function readMailbox() {
   const access = await locked(async () => owner("keyring", await root()));
   const ring = await readRing(access);
   const { serverTime, scheduled, letters } = await api<{
-    serverTime: number; scheduled: ScheduledLetter[]; letters: MailRow[];
+    serverTime: number;
+    scheduled: ScheduledLetter[];
+    letters: MailRow[];
   }>("mail/inbox", access.token);
   return { serverTime, scheduled, letters: ring ? await openLetters(letters, ring) : [] };
 }
@@ -500,9 +655,77 @@ export async function revokeLegacyShares() {
   }
 }
 
-export function clearLocalVault() {
+export async function clearLocalVault() {
+  eviction++;
+  suspended = undefined;
+  drafts.clear();
+  sessionRoot = undefined;
+  forgetMemory();
+}
+
+export async function verifyRing(secret: string, ring: Ring, mailbox: string) {
+  validateSecret(secret);
+  const access = await owner("keyring", secret);
+  if (access.id !== mailbox || !publicFormat.test(ring.publicKey) || !ring.publicKey.startsWith(access.id + "."))
+    throw new Error(damaged);
+  const secretKey = await crypto.subtle.importKey("jwk", ring.privateKey, ecdh, false, ["deriveBits"]);
+  const probe = await crypto.subtle.generateKey(ecdh, false, ["deriveBits"]);
+  const publicKey = await crypto.subtle.importKey("raw", decode(ring.publicKey.split(".")[1]), ecdh, false, []);
+  const a = await crypto.subtle.deriveBits({ name: "ECDH", public: probe.publicKey }, secretKey, 256);
+  const b = await crypto.subtle.deriveBits({ name: "ECDH", public: publicKey }, probe.privateKey, 256);
+  if (encode(new Uint8Array(a)) !== encode(new Uint8Array(b))) throw new Error(damaged);
+}
+
+// Own the previous storage identifiers and recipient key. Do not use this
+// previous root to encrypt the new records, even on a server-managed upgrade.
+export async function migrationSnapshot(create: boolean, empty: unknown) {
   return locked(async () => {
-    drafts.clear();
-    sessionRoot = undefined;
+    const secret = create ? encode(random(32)) : await root();
+    const keys = await owner("keyring", secret);
+    const diary = await owner("vault", secret);
+    if (drafts.size) throw new Error("먼저 저장을 완료한 후에 열쇠를 바꿔 주세요");
+    const previous = create ? null : await fetchBox("vault", diary.token);
+    const data = previous ? await unsealVault(diary, previous) : empty;
+    const old = create ? null : await readRing(keys);
+    // A published page already points to a mailbox. Never replace a missing
+    // recipient private key with a fresh, incompatible pair.
+    if (
+      !old &&
+      data &&
+      typeof data === "object" &&
+      (("home" in data && data.home) || ("result" in data && data.result))
+    )
+      throw new Error(damaged);
+    if (!create && !keySession()) {
+      let prior: string | null = null;
+      try {
+        prior = localStorage.getItem(cacheKey(diary));
+      } catch {
+        /* legacy storage may be disabled */
+      }
+      if (prior && JSON.parse(prior)?.pending) throw new Error("이전 기기에서 먼저 저장을 마쳐 주세요");
+    }
+    let ring = old;
+    if (!ring) {
+      const pair = await crypto.subtle.generateKey(ecdh, true, ["deriveBits"]);
+      ring = {
+        privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey),
+        publicKey: keys.id + "." + encode(await exportPublic(pair.publicKey)),
+      };
+    }
+    await verifyRing(secret, ring, keys.id);
+    const proof = encode(await derive(decode(secret), "account/login"));
+    return {
+      value: { owner: secret, diary: data, ring },
+      keyring: keys.token,
+      login: proof,
+      mailbox: keys.id,
+      source: { diary: previous?.version ?? 0, ring: old ? 1 : 0 },
+    };
   });
+}
+
+export function finishUpgrade() {
+  if (sessionRoot) drafts.clear();
+  sessionRoot = undefined;
 }
