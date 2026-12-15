@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+dist/
+.scratch/
+.wrangler/
+.cloudflare/
+.dev.vars*
+.env*
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+test-results/
+playwright-report/
+*.local.json
