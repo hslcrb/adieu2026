@@ -1,52 +1,94 @@
 import Art from './Art'
 import { ArrowRight, ChevronLeft, CalendarDays, Sparkles } from 'lucide-react'
 import { questions, type Editor } from '../lib/diary'
+import type { Entry } from '../lib/calendar'
+import { Button } from './ui/Button'
+import { CharacterCount } from './ui/Fields'
+import { ChoiceGroup } from './ui/ChoiceGroup'
 
-export default function Review({ diary: d, change, finish }: Editor & { finish: () => void }) {
-  const i = d.step,
-    q = questions[i],
-    answer = d.answers[i]
-  const update = (value: string) => change({ answers: d.answers.map((a, j) => (j === i ? value : a)) })
-  const next = () => (i === questions.length - 1 ? finish() : change({ step: i + 1 }))
+const answerLimit = 500
+const moods = ['flower', 'wave', 'clover', 'planet', 'star', 'heart']
+
+function CalendarPrompt({ entries, onPick }: { entries: Entry[]; onPick: (entry: Entry) => void }) {
+  if (!entries.length) return null
+  return (
+    <label className="picker">
+      <CalendarDays size={18} />
+      <select
+        aria-label="캘린더에서 떠올리기"
+        value=""
+        onChange={(e) => {
+          const item = entries[+e.target.value]
+          if (item) onPick(item)
+        }}
+      >
+        <option value="" disabled>
+          캘린더에서 떠올리기
+        </option>
+        {entries.map((entry, index) => (
+          <option key={entry.id} value={index}>
+            {entry.date} · {entry.title}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function QuestionProgress({ diary, change }: Editor) {
+  return (
+    <div className="progress" role="group" aria-label="회고 질문">
+      {questions.map(({ label }, index) => (
+        <Button
+          key={label}
+          onClick={() => change({ step: index })}
+          aria-label={label}
+          aria-current={diary.step === index ? 'step' : undefined}
+          data-filled={!!diary.answers[index].trim()}
+        />
+      ))}
+    </div>
+  )
+}
+
+export default function Review({ diary, change, finish }: Editor & { finish: () => void }) {
+  const { step, answers, entries } = diary
+  const question = questions[step]
+  const answer = answers[step]
+  const last = step === questions.length - 1
+  const next = () => (last ? finish() : change({ step: step + 1 }))
+  const update = (value: string) => change({ answers: answers.map((a, j) => (j === step ? value : a)) })
   return (
     <section className="review">
-      <div className="progress" aria-label="회고 질문">
-        {questions.map(({ label }, j) => (
-          <button
-            key={label}
-            onClick={() => change({ step: j })}
-            aria-label={label}
-            aria-current={i === j ? 'step' : undefined}
-            data-filled={!!d.answers[j].trim()}
-          />
-        ))}
-      </div>
-      <div className="question" key={i}>
+      <QuestionProgress diary={diary} change={change} />
+      <div className="question" key={step}>
         <b>
-          <Sparkles size={16} /> {q.label} &nbsp; {i + 1} / {questions.length}
+          <Sparkles size={16} /> {question.label} &nbsp; {step + 1} / {questions.length}
         </b>
-        <h2>{q.title}</h2>
-        {q.options && (
-          <div className="pills">
-            {q.options.map((m, j) => (
-              <button key={m} className="pill" aria-pressed={answer === m} onClick={() => update(m)}>
-                {i === 3 && (
-                  <Art
-                    id={['flower', 'wave', 'clover', 'planet', 'star', 'heart'][j]}
-                    size={23}
-                    decorative
-                  />
-                )}
-                {m}
-              </button>
-            ))}
-          </div>
+        <h2>{question.title}</h2>
+        {question.options && (
+          <ChoiceGroup
+            label={question.label + ' 선택'}
+            className="pills"
+            variant="pill"
+            value={answer}
+            onChange={update}
+            options={question.options.map((value, index) => ({
+              value,
+              content: (
+                <>
+                  {step === 3 && <Art id={moods[index]} size={23} decorative />}
+                  {value}
+                </>
+              ),
+            }))}
+          />
         )}
-        {i === 0 ? (
+        {step === 0 ? (
           <input
             autoComplete="off"
-            placeholder={q.hint}
-            aria-label={q.label}
+            placeholder={question.hint}
+            aria-label={question.label}
             maxLength={18}
             value={answer}
             onChange={(e) => update(e.target.value)}
@@ -55,49 +97,35 @@ export default function Review({ diary: d, change, finish }: Editor & { finish: 
             }}
           />
         ) : (
-          <textarea
-            placeholder={q.hint}
-            aria-label={q.label}
-            rows={4}
-            maxLength={500}
-            value={answer}
-            onChange={(e) => update(e.target.value)}
-          />
-        )}
-        {i > 0 && <small className="counter">{answer.length} / 500</small>}
-        {i > 0 && d.entries.length > 0 && (
-          <label className="picker">
-            <CalendarDays size={18} />
-            <select
-              aria-label="캘린더에서 떠올리기"
-              value=""
-              onChange={(e) => {
-                const item = d.entries[+e.target.value]
-                if (item)
-                  update([answer, item.date + ' ' + item.title].filter(Boolean).join('\n').slice(0, 500))
+          <>
+            <textarea
+              placeholder={question.hint}
+              aria-label={question.label}
+              rows={4}
+              maxLength={answerLimit}
+              value={answer}
+              onChange={(e) => update(e.target.value)}
+            />
+            <CharacterCount className="counter" value={answer} max={answerLimit} />
+            <CalendarPrompt
+              entries={entries}
+              onPick={(item) => {
+                const text = [answer, item.date + ' ' + item.title].filter(Boolean).join('\n')
+                update(text.slice(0, answerLimit))
               }}
-            >
-              <option value="" disabled>
-                캘린더에서 떠올리기
-              </option>
-              {d.entries.map((e, i) => (
-                <option key={e.id} value={i}>
-                  {e.date} · {e.title}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </>
         )}
       </div>
       <div className="spread">
-        <button disabled={!i} className="textBtn" onClick={() => change({ step: i - 1 })}>
+        <Button disabled={!step} variant="textBtn" onClick={() => change({ step: step - 1 })}>
           <ChevronLeft size={17} />
           이전
-        </button>
-        <button className="solid" onClick={next}>
-          {i === questions.length - 1 ? '다이어리 꾸미기' : answer.trim() ? '다음' : '건너뛰기'}
+        </Button>
+        <Button variant="solid" onClick={next}>
+          {last ? '다이어리 꾸미기' : answer.trim() ? '다음' : '건너뛰기'}
           <ArrowRight size={18} />
-        </button>
+        </Button>
       </div>
     </section>
   )

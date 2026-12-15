@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type PointerEvent as PaperEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type PointerEvent as PaperEvent,
+} from 'react'
 import { ArrowRight, Heart, MailOpen, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { listLetters, deleteLetter, type InboxLetter, readShare, sendLetter } from '../lib/vault'
 import { checkedPage, type PageData } from '../lib/diary'
@@ -8,7 +15,11 @@ import { PageCard } from './Diary'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
 import Art from './Art'
+import { Button } from './ui/Button'
+import { CharacterCount } from './ui/Fields'
 import styles from './Letters.module.css'
+
+const bodyLimit = 3000
 
 function Postage() {
   return (
@@ -23,9 +34,15 @@ function Postage() {
         <circle cx="86" cy="30" r="22" strokeDasharray="1 2" />
         <path d="M64 24H108 M64 36H108" />
         <g fill="currentColor" stroke="none" textAnchor="middle" fontWeight="700">
-          <text x="86" y="20" fontSize="8">ADIEU</text>
-          <text x="86" y="33" fontSize="9" letterSpacing="1">2026</text>
-          <text x="86" y="46" fontSize="8">서울</text>
+          <text x="86" y="20" fontSize="8">
+            ADIEU
+          </text>
+          <text x="86" y="33" fontSize="9" letterSpacing="1">
+            2026
+          </text>
+          <text x="86" y="46" fontSize="8">
+            서울
+          </text>
         </g>
       </svg>
     </div>
@@ -40,7 +57,9 @@ function Envelope({ small = false, open = false }: { small?: boolean; open?: boo
         <div className={styles.sides} />
         <div className={styles.bottom} />
         <div className={styles.flap} />
-        <div className={styles.seal}><Heart strokeWidth={1.65} /></div>
+        <div className={styles.seal}>
+          <Heart strokeWidth={1.65} />
+        </div>
       </div>
       {!small && <Postage />}
     </div>
@@ -49,8 +68,14 @@ function Envelope({ small = false, open = false }: { small?: boolean; open?: boo
 
 // A separate mirror locates the last committed character. The browser retains
 // its native editing, selection, undo stack and Korean IME composition.
-function Writing({ body, onChange, disabled }: {
-  body: string; onChange: (value: string) => void; disabled: boolean
+function Writing({
+  body,
+  onChange,
+  disabled,
+}: {
+  body: string
+  onChange: (value: string) => void
+  disabled: boolean
 }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
@@ -63,7 +88,9 @@ function Writing({ body, onChange, disabled }: {
     cancelAnimationFrame(pending.current)
     if (composing.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     pending.current = requestAnimationFrame(() => {
-      const target = input.current, measure = mirror.current, ink = flash.current
+      const target = input.current,
+        measure = mirror.current,
+        ink = flash.current
       if (!target || !measure || !ink || composing.current) return
       const before = target.value.slice(0, target.selectionStart)
       const letter = Array.from(before).pop()
@@ -75,12 +102,15 @@ function Writing({ body, onChange, disabled }: {
       ink.style.left = mark.offsetLeft + 'px'
       ink.style.top = mark.offsetTop - target.scrollTop + 'px'
       ink.textContent = letter
-      ink.getAnimations().forEach(animation => animation.cancel())
-      ink.animate([
-        { opacity: .9, transform: 'translateY(-4px) scale(1.22)', filter: 'blur(1.5px)' },
-        { opacity: .64, transform: 'translateY(1px) scale(.97)', filter: 'blur(0)', offset: .35 },
-        { opacity: 0, transform: 'translateY(0) scale(1)' },
-      ], { duration: 260, easing: 'ease-out' })
+      ink.getAnimations().forEach((animation) => animation.cancel())
+      ink.animate(
+        [
+          { opacity: 0.9, transform: 'translateY(-4px) scale(1.22)', filter: 'blur(1.5px)' },
+          { opacity: 0.64, transform: 'translateY(1px) scale(.97)', filter: 'blur(0)', offset: 0.35 },
+          { opacity: 0, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 260, easing: 'ease-out' },
+      )
       target.animate([{ transform: 'translateY(.8px)' }, { transform: 'none' }], { duration: 126 })
     })
   }
@@ -93,15 +123,20 @@ function Writing({ body, onChange, disabled }: {
         aria-label="편지 내용"
         placeholder="올해 너와 함께한 순간 중에 말이야,"
         aria-required="true"
-        maxLength={3000}
+        maxLength={bodyLimit}
         rows={6}
         required
         readOnly={disabled}
         value={body}
-        onChange={event => onChange(event.target.value)}
-        onCompositionStart={() => { composing.current = true }}
-        onCompositionEnd={() => { composing.current = false; strike() }}
-        onInput={event => {
+        onChange={(event) => onChange(event.target.value)}
+        onCompositionStart={() => {
+          composing.current = true
+        }}
+        onCompositionEnd={() => {
+          composing.current = false
+          strike()
+        }}
+        onInput={(event) => {
           const native = event.nativeEvent as InputEvent
           if (!native.isComposing && native.inputType === 'insertText') strike()
         }}
@@ -119,11 +154,35 @@ function ripple(event: PaperEvent<HTMLElement>) {
   if (!drop) return
   drop.style.left = event.clientX - bounds.left + 'px'
   drop.style.top = event.clientY - bounds.top + 'px'
-  drop.getAnimations().forEach(animation => animation.cancel())
-  drop.animate([
-    { opacity: .48, transform: 'translate(-50%, -50%) scale(.03)' },
-    { opacity: 0, transform: 'translate(-50%, -50%) scale(1.8)' },
-  ], { duration: 670, easing: 'ease-out' })
+  drop.getAnimations().forEach((animation) => animation.cancel())
+  drop.animate(
+    [
+      { opacity: 0.48, transform: 'translate(-50%, -50%) scale(.03)' },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.8)' },
+    ],
+    { duration: 670, easing: 'ease-out' },
+  )
+}
+
+type SheetProps = {
+  title: string
+  children: ReactNode
+  signature: ReactNode
+  folded?: boolean
+}
+
+function LetterSheet({ title, children, signature, folded }: SheetProps) {
+  return (
+    <article className={styles.sheet} onPointerDown={ripple} inert={folded}>
+      <div className={styles.heading}>
+        <h3>{title}</h3>
+        <Postage />
+      </div>
+      {children}
+      <div className={styles.sign}>{signature}</div>
+      <i data-ripple="" className={styles.ripple} aria-hidden="true" />
+    </article>
+  )
 }
 
 type ComposeProps = {
@@ -149,10 +208,13 @@ function Compose({ recipient, name, defaultText = '', defaultFrom = '', onDone }
   return (
     <form
       className={styles.desk}
-      onSubmit={async event => {
+      onSubmit={async (event) => {
         event.preventDefault()
         if (done || busy) return
-        if (preview) { finish(true); return }
+        if (preview) {
+          finish(true)
+          return
+        }
         if (!body.trim()) return
         setBusy(true)
         note('')
@@ -167,26 +229,26 @@ function Compose({ recipient, name, defaultText = '', defaultFrom = '', onDone }
       }}
     >
       <div className={styles.parcel} data-folded={done}>
-        <article className={styles.sheet} onPointerDown={ripple} inert={done}>
-          <div className={styles.heading}>
-            <h3>{name}에게</h3>
-            <Postage />
-          </div>
+        <LetterSheet
+          title={name + '에게'}
+          folded={done}
+          signature={
+            <>
+              <input
+                aria-label="보내는 이름"
+                placeholder="이름을 비워 두면 익명"
+                autoComplete="off"
+                maxLength={30}
+                value={from}
+                readOnly={busy || done}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+              <CharacterCount as="span" value={body} max={bodyLimit} />
+            </>
+          }
+        >
           <Writing body={body} onChange={setBody} disabled={busy || done} />
-          <div className={styles.sign}>
-            <input
-              aria-label="보내는 이름"
-              placeholder="이름을 비워 두면 익명"
-              autoComplete="off"
-              maxLength={30}
-              value={from}
-              readOnly={busy || done}
-              onChange={event => setFrom(event.target.value)}
-            />
-            <span>{body.length.toLocaleString('ko-KR')} / 3,000</span>
-          </div>
-          <i data-ripple="" className={styles.ripple} aria-hidden="true" />
-        </article>
+        </LetterSheet>
         {done && (
           <>
             <i className={styles.foldTop} aria-hidden="true" />
@@ -197,29 +259,40 @@ function Compose({ recipient, name, defaultText = '', defaultFrom = '', onDone }
       </div>
       {done ? (
         <div className={styles.success} role="status">
-          <h3 ref={status} tabIndex={-1}>{preview ? '마음을 담아 봉인했어요' : '편지가 도착했어요'}</h3>
+          <h3 ref={status} tabIndex={-1}>
+            {preview ? '마음을 담아 봉인했어요' : '편지가 도착했어요'}
+          </h3>
           {preview ? (
-            <button type="button" className="pill" onClick={() => finish(false)}>
+            <Button type="button" variant="pill" onClick={() => finish(false)}>
               <MailOpen size={17} /> 편지 다시 펼치기
-            </button>
+            </Button>
           ) : (
             <>
               <p>{name}의 편지함에 마음을 전했어요</p>
-              {onDone && <button type="button" className="pill" onClick={onDone}>내 편지함으로</button>}
+              {onDone && (
+                <Button type="button" variant="pill" onClick={onDone}>
+                  내 편지함으로
+                </Button>
+              )}
             </>
           )}
         </div>
       ) : (
         <div className={styles.send}>
-          <small>{preview ? '연습용 편지예요. 저장하거나 보내지 않아요' : '받는 사람의 키로 암호화해요. 보낸 뒤에는 취소할 수 없어요'}</small>
-          <button
+          <small>
+            {preview
+              ? '연습용 편지예요. 저장하거나 보내지 않아요'
+              : '받는 사람의 키로 암호화해요. 보낸 뒤에는 취소할 수 없어요'}
+          </small>
+          <Button
             type={preview ? 'button' : 'submit'}
             onClick={preview ? () => finish(true) : undefined}
-            disabled={busy || (!preview && !body.trim())}
-            className="solid"
+            busy={busy}
+            disabled={!preview && !body.trim()}
+            variant="solid"
           >
             <Send /> {preview ? '봉투에 넣어 보기' : busy ? '보내는 중' : '편지 보내기'}
-          </button>
+          </Button>
           {error && <p role="alert">{error}</p>}
         </div>
       )}
@@ -227,7 +300,13 @@ function Compose({ recipient, name, defaultText = '', defaultFrom = '', onDone }
   )
 }
 
-export function LetterPaper({ defaultText = '', defaultFrom = '' }: { defaultText?: string; defaultFrom?: string }) {
+export function LetterPaper({
+  defaultText = '',
+  defaultFrom = '',
+}: {
+  defaultText?: string
+  defaultFrom?: string
+}) {
   return <Compose name="친구" defaultText={defaultText} defaultFrom={defaultFrom} />
 }
 
@@ -257,7 +336,10 @@ export function Visitor({ canSend, onJoin }: { canSend: boolean; onJoin: () => v
   }, [])
   return (
     <main className={styles.visitor}>
-      <div className={styles.brand}><Logo /><ThemeButton /></div>
+      <div className={styles.brand}>
+        <Logo />
+        <ThemeButton />
+      </div>
       {data ? (
         <>
           <PageCard page={data.page} />
@@ -268,7 +350,9 @@ export function Visitor({ canSend, onJoin }: { canSend: boolean; onJoin: () => v
               <Envelope />
               <h2>{data.page.name || '친구'}에게 편지 쓰기</h2>
               <p>로그인하면 이곳에 답장을 남길 수 있어요</p>
-              <button type="button" className="solid" onClick={onJoin}><MailOpen /> 로그인하고 편지 쓰기</button>
+              <Button type="button" variant="solid" onClick={onJoin}>
+                <MailOpen /> 로그인하고 편지 쓰기
+              </Button>
             </section>
           )}
         </>
@@ -288,7 +372,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
   const target = useId()
   return (
     <article className={styles.received}>
-      <button
+      <Button
         className={styles.summary}
         type="button"
         aria-expanded={open}
@@ -297,32 +381,36 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
       >
         <Envelope small open={open} />
         <span>{item.from}</span>
-        <small>{new Date(item.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</small>
-      </button>
+        <small>
+          {new Date(item.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}
+        </small>
+      </Button>
       <div id={target} hidden={!open}>
         {open && (
           <>
-            <div className={styles.sheet} onPointerDown={ripple}>
-              <div className={styles.heading}>
-                <h3>{item.unreadable ? '열 수 없는 편지' : '나에게'}</h3>
-                <Postage />
-              </div>
+            <LetterSheet
+              title={item.unreadable ? '열 수 없는 편지' : '나에게'}
+              signature={<strong>{item.from}</strong>}
+            >
               <p className={styles.message}>{item.body}</p>
-              <div className={styles.sign}><strong>{item.from}</strong></div>
-              <i data-ripple="" className={styles.ripple} aria-hidden="true" />
-            </div>
-            <button
+            </LetterSheet>
+            <Button
               type="button"
-              className="textBtn danger"
-              disabled={deleting}
+              variant="textBtn"
+              className="danger"
+              busy={deleting}
               onClick={async () => {
                 if (!confirm('이 편지를 영구히 지울까요?')) return
                 setDeleting(true)
-                try { await remove() } finally { setDeleting(false) }
+                try {
+                  await remove()
+                } finally {
+                  setDeleting(false)
+                }
               }}
             >
               <Trash2 size={15} /> 편지 삭제
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -361,10 +449,12 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
       <div className="spread">
         <h2>{compose ? '편지 쓰기' : '도착한 마음'}</h2>
         {compose ? (
-          <button className="pill" onClick={back} disabled={busy}>편지함으로</button>
+          <Button variant="pill" onClick={back} disabled={busy}>
+            편지함으로
+          </Button>
         ) : (
-          <button
-            className="pill"
+          <Button
+            variant="pill"
             disabled={busy}
             onClick={() => {
               write(true)
@@ -372,7 +462,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
             }}
           >
             <Send /> 편지 쓰기
-          </button>
+          </Button>
         )}
       </div>
       {compose ? (
@@ -380,7 +470,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
           <Compose name={to.page.name || '친구'} recipient={to.publicKey} onDone={back} />
         ) : (
           <form
-            onSubmit={async event => {
+            onSubmit={async (event) => {
               event.preventDefault()
               if (busy) return
               lock(true)
@@ -404,30 +494,38 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
                 required
                 autoComplete="off"
                 value={address}
-                onChange={event => fill(event.target.value)}
+                onChange={(event) => fill(event.target.value)}
               />
             </label>
-            <button className="solid" disabled={busy}>{busy ? '확인하는 중' : '받는 사람 확인'}</button>
+            <Button type="submit" variant="solid" busy={busy} busyLabel="확인하는 중">
+              받는 사람 확인
+            </Button>
           </form>
         )
       ) : (
         <>
           <div className="spread">
             <small>{busy ? '편지를 불러오고 있어요' : '받은 편지 ' + items.length + '통'}</small>
-            <button className="textBtn" onClick={refresh} disabled={busy}>
+            <Button variant="textBtn" onClick={refresh} disabled={busy}>
               <RefreshCw size={15} /> 새로고침
-            </button>
+            </Button>
           </div>
           {items.length === 0 && !busy && !message && (
             <div className={styles.join}>
               <Envelope />
               <h3>첫 편지를 기다리고 있어요</h3>
-              <p>미니홈피 링크를 나누면 친구들이<br />여기에 편지를 남길 수 있어요</p>
-              <button className="solid" onClick={onHome}>미니홈피 꾸미기</button>
+              <p>
+                미니홈피 링크를 나누면 친구들이
+                <br />
+                여기에 편지를 남길 수 있어요
+              </p>
+              <Button variant="solid" onClick={onHome}>
+                미니홈피 꾸미기
+              </Button>
             </div>
           )}
           <div>
-            {items.map(item => (
+            {items.map((item) => (
               <Received
                 key={item.id}
                 item={item}

@@ -1,5 +1,6 @@
 'use client'
 
+import { SiteLinks } from './ui/SiteLinks'
 import { useEffect, useRef } from 'react'
 import { ArrowUp, KeyRound } from 'lucide-react'
 import { createMist } from './landscapes/mist'
@@ -442,12 +443,7 @@ export default function Footer({ onOpen }: { onOpen: () => void }) {
           <KeyRound aria-hidden size={15} />
           보관함과 개인정보
         </button>
-        <nav aria-label="아듀 2026 안내">
-          <a href="/help">도움말</a>
-          <a href="/design-system">디자인 시스템</a>
-          <a href="/privacy">개인정보처리방침</a>
-          <a href="/terms">이용약관</a>
-        </nav>
+        <SiteLinks variant="footer" />
         <a className={styles.toTop} href="#top" aria-label="맨 위로">
           <span>맨 위로</span>
           <ArrowUp aria-hidden size={17} />

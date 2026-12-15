@@ -2,6 +2,7 @@
 import { useState, useEffect, type CSSProperties } from 'react'
 import {
   BookHeart,
+  ListFilter,
   Check,
   Copy,
   CaseSensitive,
@@ -24,7 +25,11 @@ import Art from '../../components/Art'
 import { LetterPaper } from '../../components/Letters'
 import { PageCard } from '../../components/Diary'
 import Review from '../../components/Review'
-import { fresh, stickers, themes, type Diary } from '../../lib/diary'
+import { Button, IconButton, type ButtonVariant } from '../../components/ui/Button'
+import { CheckField } from '../../components/ui/Fields'
+import { ChoiceGroup } from '../../components/ui/ChoiceGroup'
+import { PaperSwatches, StickerPalette } from '../../components/ui/DiaryControls'
+import { fresh, questions, type Diary } from '../../lib/diary'
 import { stickerLabel } from '../../lib/stickers'
 import s from './studio.module.css'
 const stories = [
@@ -61,6 +66,14 @@ const stories = [
     icon: MousePointer2,
   },
   {
+    id: 'choice',
+    group: '컴포넌트',
+    name: '선택 버튼 묶음',
+    label: 'ChoiceGroup',
+    desc: '올해를 표현하는 단어 하나를 골라 보세요. 회고 첫 질문에도 반영돼요',
+    icon: ListFilter,
+  },
+  {
     id: 'review',
     group: '컴포넌트',
     name: '회고 질문',
@@ -84,7 +97,42 @@ const stories = [
     desc: '직접 적은 편지를 봉투에 넣어 보세요',
     icon: Mail,
   },
-]
+] as const
+
+function RangeControl({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+  suffix,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  onChange: (value: number) => void
+  suffix: string
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        aria-label={label}
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(+e.target.value)}
+      />
+      <output>
+        {value}
+        {suffix}
+      </output>
+    </label>
+  )
+}
+
 const initial = { ...fresh, name: '하루', answers: ['첫걸음', ...fresh.answers.slice(1)] }
 function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: string) => void }) {
   const [size, scale] = useState(128),
@@ -95,7 +143,7 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
   const [active, toggle] = useState(false),
     [disabled, disable] = useState(false),
     [copied, note] = useState('')
-  const [variant, set] = useState('solid')
+  const [variant, set] = useState<ButtonVariant>('solid')
   const id = story.id
   const change = (patch: Partial<Diary>) => write((v) => ({ ...v, ...patch }))
   async function copy(t: string, label: string) {
@@ -106,24 +154,25 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
       note(t)
     }
   }
-  const sample =
-    id === 'stickers'
-      ? '<Art id="' + image + '" size={' + size + '} />'
-      : id === 'card'
-        ? '<PageCard page={diary} edit={change} />'
-        : id === 'letter'
-          ? '<LetterPaper />'
-          : id === 'review'
-            ? '<Review diary={diary} change={change} finish={finish} />'
-            : id === 'button'
-              ? '<button className="' +
-                variant +
-                '" aria-pressed={selected}' +
-                (disabled ? ' disabled' : '') +
-                '>기억하기</button>'
-              : id === 'color'
-                ? 'color: var(--ink); background: var(--paper);'
-                : "font-family: 'Pretendard GOV', sans-serif;"
+  const examples = {
+    stickers: '<Art id="' + image + '" size={' + size + '} />',
+    card: '<PageCard page={diary} edit={change} />',
+    letter: '<LetterPaper />',
+    review: '<Review diary={diary} change={change} finish={finish} />',
+    button:
+      '<Button variant="' +
+      variant +
+      '" aria-pressed={selected} onClick={() => toggle(!selected)}' +
+      (disabled ? ' disabled' : '') +
+      '>기억하기</Button>',
+    choice:
+      '<ChoiceGroup label="한 단어" options={options} value={answer} onChange={update} variant="pill"' +
+      (disabled ? ' disabled' : '') +
+      ' />',
+    color: 'color: var(--ink); background: var(--paper);',
+    type: "font-family: 'Pretendard GOV', sans-serif;",
+  }
+  const sample = examples[id]
   return (
     <>
       <div className={s.stage} data-id={id}>
@@ -135,19 +184,12 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
               </div>
               <span>{stickerLabel(image)}</span>
             </div>
-            <div className={s.album}>
-              {stickers.map((icon) => (
-                <button
-                  type="button"
-                  key={icon}
-                  aria-pressed={image === icon}
-                  onClick={() => pick(icon)}
-                  title={stickerLabel(icon)}
-                >
-                  <Art id={icon} size={52} />
-                </button>
-              ))}
-            </div>
+            <StickerPalette
+              className={s.album}
+              size={52}
+              selected={image}
+              onPick={(value) => pick(value)}
+            />
           </div>
         ) : id === 'color' ? (
           <div className={s.colors}>
@@ -163,7 +205,7 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
               'accent',
               'danger',
             ].map((v) => (
-              <button
+              <Button
                 key={v}
                 onClick={() =>
                   copy(
@@ -176,7 +218,7 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
               >
                 <i style={{ background: 'var(--' + v + ')' }} />
                 <span>--{v}</span>
-              </button>
+              </Button>
             ))}
           </div>
         ) : id === 'type' ? (
@@ -191,15 +233,25 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
             ))}
           </div>
         ) : id === 'button' ? (
-          <button
-            className={variant}
+          <Button
+            variant={variant}
             aria-pressed={active}
             disabled={disabled}
             onClick={() => toggle(!active)}
           >
             {active ? <Check /> : <Art id="heart" size={24} decorative />}
             {active ? '기억했어요' : '기억하기'}
-          </button>
+          </Button>
+        ) : id === 'choice' ? (
+          <ChoiceGroup
+            className="pills"
+            label="한 단어"
+            variant="pill"
+            options={(questions[0].options || []).map((value) => ({ value, content: value }))}
+            value={diary.answers[0]}
+            onChange={(word) => change({ answers: [word, ...diary.answers.slice(1)] })}
+            disabled={disabled}
+          />
         ) : id === 'card' ? (
           <PageCard page={diary} edit={change} />
         ) : id === 'review' ? (
@@ -219,30 +271,15 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
         <h3>속성</h3>
         {id === 'stickers' ? (
           <>
-            <label>
-              크기{' '}
-              <input
-                aria-label="크기"
-                type="range"
-                min={48}
-                max={176}
-                value={size}
-                onChange={(e) => scale(+e.target.value)}
-              />
-              <output>{size}px</output>
-            </label>
-            <label>
-              기울기{' '}
-              <input
-                aria-label="기울기"
-                type="range"
-                min={-90}
-                max={90}
-                value={angle}
-                onChange={(e) => rotate(+e.target.value)}
-              />
-              <output>{angle}°</output>
-            </label>
+            <RangeControl label="크기" min={48} max={176} value={size} onChange={scale} suffix="px" />
+            <RangeControl
+              label="기울기"
+              min={-90}
+              max={90}
+              value={angle}
+              onChange={rotate}
+              suffix="°"
+            />
           </>
         ) : id === 'color' ? (
           <span>상단에서 라이트 모드와 다크 모드를 바꿀 수 있어요</span>
@@ -251,56 +288,42 @@ function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: s
             문장
             <input type="text" maxLength={80} value={value} onChange={(e) => type(e.target.value)} />
           </label>
-        ) : id === 'button' ? (
+        ) : id === 'button' || id === 'choice' ? (
           <>
-            <label>
-              모양
-              <select value={variant} onChange={(e) => set(e.target.value)}>
-                <option value="solid">채운 버튼</option>
-                <option value="pill">테두리 버튼</option>
-                <option value="textBtn">글자 버튼</option>
-              </select>
-            </label>
-            <label>
-              <input type="checkbox" checked={disabled} onChange={(e) => disable(e.target.checked)} />
+            {id === 'button' && (
+              <label>
+                모양
+                <select value={variant} onChange={(e) => set(e.target.value as ButtonVariant)}>
+                  <option value="solid">채운 버튼</option>
+                  <option value="pill">테두리 버튼</option>
+                  <option value="textBtn">글자 버튼</option>
+                </select>
+              </label>
+            )}
+            <CheckField checked={disabled} onChange={disable}>
               비활성
-            </label>
+            </CheckField>
           </>
         ) : id === 'card' ? (
-          <div className="pills">
-            {themes.map((color, i) => (
-              <button
-                key={color}
-                className="swatch"
-                aria-label={'종이 색 ' + (i + 1)}
-                onClick={() => change({ theme: i })}
-                style={{ background: color }}
-              >
-                {diary.theme === i && <Check size={16} />}
-              </button>
-            ))}
-          </div>
+          <PaperSwatches value={diary.theme} onChange={(theme) => change({ theme })} />
         ) : id === 'review' ? (
-          <label>
-            질문
-            <input
-              type="range"
-              min="1"
-              max="7"
-              value={diary.step + 1}
-              onChange={(e) => change({ step: +e.target.value - 1 })}
-            />
-            <output>{diary.step + 1} / 7</output>
-          </label>
+          <RangeControl
+            label="질문"
+            min={1}
+            max={questions.length}
+            value={diary.step + 1}
+            onChange={(step) => change({ step: step - 1 })}
+            suffix={' / ' + questions.length}
+          />
         ) : (
           <span>연습용 편지지 · 서버로 전송되지 않아요</span>
         )}
       </div>
       <section className={s.source}>
         <code>{sample}</code>
-        <button aria-label="예제 복사" onClick={() => copy(sample, '예제')}>
+        <IconButton label="예제 복사" onClick={() => copy(sample, '예제')}>
           <Copy size={16} />
-        </button>
+        </IconButton>
       </section>
       <div role="status" className={s.feedback}>
         {copied}
@@ -381,35 +404,36 @@ export default function Studio() {
       </aside>
       <div className={s.content}>
         <div className={s.toolbar}>
-          <button
+          <IconButton
             title="목록 접기 · 펼치기"
-            aria-label="목록 접기 · 펼치기"
+            label="목록 접기 · 펼치기"
+            aria-expanded={!hidden}
             onClick={() => hide(!hidden)}
           >
             {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </button>
+          </IconButton>
           <small>
             {story.group} &nbsp; / &nbsp; {story.label}
           </small>
-          <button
+          <IconButton
             title="전체 너비"
-            aria-label="전체 너비"
+            label="전체 너비"
             aria-pressed={!phone}
             onClick={() => resize(false)}
           >
             <Monitor />
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             title="스마트폰 너비"
-            aria-label="스마트폰 너비"
+            label="스마트폰 너비"
             aria-pressed={phone}
             onClick={() => resize(true)}
           >
             <Smartphone />
-          </button>
-          <button title="예제 초기화" aria-label="예제 초기화" onClick={() => reset(key + 1)}>
+          </IconButton>
+          <IconButton title="예제 초기화" label="예제 초기화" onClick={() => reset(key + 1)}>
             <RotateCcw />
-          </button>
+          </IconButton>
         </div>
         <div className={s.story} data-phone={phone}>
           <h1>{story.name}</h1>

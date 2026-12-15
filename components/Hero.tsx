@@ -20,6 +20,7 @@ import {
 import dynamic from 'next/dynamic'
 import { ThemeButton } from './Atmosphere'
 import { CircleUserRound, LogIn } from 'lucide-react'
+import { IconButton, Button } from './ui/Button'
 import styles from './Hero.module.css'
 
 export type Panel = 'calendar' | 'inbox' | 'home' | 'key' | 'diary' | 'review' | 'export'
@@ -234,6 +235,57 @@ function Music() {
   )
 }
 
+const sections = [
+  { panel: 'calendar', icon: CalendarDays, title: '캘린더' },
+  { panel: 'inbox', icon: Mail, title: '편지함' },
+  { panel: 'home', icon: House, title: '미니홈피' },
+] as const
+function MainNav({ open, signedIn }: { open: (panel: Panel) => void; signedIn: boolean }) {
+  return (
+    <header className={styles.header}>
+      <Logo />
+      <nav aria-label="나의 2026">
+        {sections.map(({ panel, title, icon: Icon }) => (
+          <Button
+            key={panel}
+            className={panel === 'home' ? styles.home : undefined}
+            onClick={() => open(panel)}
+            aria-label={title}
+          >
+            <Icon />
+            <span>{title}</span>
+          </Button>
+        ))}
+        <ThemeButton />
+        <Button
+          className={styles.member}
+          onClick={() => open('key')}
+          aria-label={signedIn ? '내 계정' : '로그인 · 회원가입'}
+        >
+          {signedIn ? <CircleUserRound /> : <LogIn />}
+          <span>{signedIn ? '내 계정' : '로그인'}</span>
+        </Button>
+      </nav>
+    </header>
+  )
+}
+function BackgroundPicker({ scene, select }: { scene: number; select: (n: number) => void }) {
+  const Scene = sceneIcons[scene]
+  return (
+    <div className={styles.scene}>
+      <IconButton label="이전 배경" onClick={() => select((scene + names.length - 1) % names.length)}>
+        <ChevronLeft size={17} />
+      </IconButton>
+      <span key={scene}>
+        <Scene size={16} />
+        {names[scene]}
+      </span>
+      <IconButton label="다음 배경" onClick={() => select((scene + 1) % names.length)}>
+        <ChevronRight size={17} />
+      </IconButton>
+    </div>
+  )
+}
 export default function Hero({
   open,
   hasDraft,
@@ -292,7 +344,6 @@ export default function Hero({
       pause ? 20 : 750,
     )
   }
-  const Scene = sceneIcons[scene]
   return (
     <section
       ref={outer}
@@ -311,32 +362,7 @@ export default function Hero({
         <MemoryField paused={paused || !!scene} />
       </div>
       <div className={styles.portal}>{(peek || launch) && <Portal kind={kind} />}</div>
-      <header className={styles.header}>
-        <Logo />
-        <nav>
-          <button onClick={() => open('calendar')} aria-label="캘린더">
-            <CalendarDays />
-            <span>캘린더</span>
-          </button>
-          <button onClick={() => open('inbox')} aria-label="편지함">
-            <Mail />
-            <span>편지함</span>
-          </button>
-          <button className={styles.home} onClick={() => open('home')} aria-label="미니홈피">
-            <House />
-            <span>미니홈피</span>
-          </button>
-          <ThemeButton />
-          <button
-            className={styles.member}
-            onClick={() => open('key')}
-            aria-label={signedIn ? '내 계정' : '로그인 · 회원가입'}
-          >
-            {signedIn ? <CircleUserRound /> : <LogIn />}
-            <span>{signedIn ? '내 계정' : '로그인'}</span>
-          </button>
-        </nav>
-      </header>
+      <MainNav open={open} signedIn={signedIn} />
       <div className={styles.copy}>
         <h1>
           2026년, 나에겐
@@ -371,18 +397,7 @@ export default function Hero({
         </button>
       </div>
       <div className={styles.bottom}>
-        <div className={styles.scene}>
-          <button aria-label="이전 배경" onClick={() => setScene((scene + 3) % 4)}>
-            <ChevronLeft size={17} />
-          </button>
-          <span key={scene}>
-            <Scene size={16} />
-            {names[scene]}
-          </span>
-          <button aria-label="다음 배경" onClick={() => setScene((scene + 1) % 4)}>
-            <ChevronRight size={17} />
-          </button>
-        </div>
+        <BackgroundPicker scene={scene} select={setScene} />
         <a href="#countdown" aria-label="기념일 카운트다운으로">
           <ArrowDown size={21} />
         </a>

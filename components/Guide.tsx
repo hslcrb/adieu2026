@@ -1,3 +1,4 @@
+import { SiteLinks } from './ui/SiteLinks'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
 import Art from './Art'
@@ -26,13 +27,7 @@ export default function Guide({
         <p>{subtitle}</p>
         {children}
       </article>
-      <nav>
-        <a href="/">첫 화면</a>
-        <a href="/privacy">개인정보처리방침</a>
-        <a href="/terms">이용약관</a>
-        <a href="/help">도움말</a>
-        <a href="/design-system">디자인 시스템</a>
-      </nav>
+      <SiteLinks variant="guide" />
     </main>
   )
 }

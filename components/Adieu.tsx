@@ -1,7 +1,8 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowLeft, LockKeyhole, X } from 'lucide-react'
+import { Sheet, Notice } from './ui/Sheet'
+import { Button } from './ui/Button'
 import Hero, { type Panel } from './Hero'
 import Countdown from './Countdown'
 import Footer from './Footer'
@@ -13,7 +14,7 @@ import { readVault, writeVault, exportRecovery, resolveConflict, VaultConflictEr
 
 import { getAccount, type AccountState } from '../lib/account'
 import { Gate, SaveKey, Settings, returnPanel } from './Member'
-import { ThemeButton } from './Atmosphere'
+
 const Export = dynamic(() => import('./Export'), {
   loading: () => <p className="empty">기록을 모으고 있어요</p>,
 })
@@ -50,8 +51,6 @@ export default function Adieu() {
   const [data, render] = useState(fresh)
   const [status, update] = useState<Status>('loading')
   const [message, note] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const scroll = useRef<HTMLDivElement>(null)
   const draft = useRef(fresh),
     version = useRef(0),
     dirty = useRef(false),
@@ -178,14 +177,7 @@ export default function Adieu() {
       clearTimeout(timer.current)
     }
   }, [inspect, save])
-  useEffect(() => {
-    const el = dialog.current
-    if (!el) return
-    if (panel) {
-      if (!el.open) el.showModal()
-      scroll.current?.scrollTo(0, 0)
-    } else el.close()
-  }, [panel, code, signedIn])
+
   const open = (p: Panel) => {
     if (dirty.current && !blocked.current) void save().catch(() => {})
     set(p)
@@ -198,6 +190,8 @@ export default function Adieu() {
 
   const ready = !blocked.current && status !== 'loading'
   const editor = { diary: data, change }
+  const privatePanel = signedIn && !code
+  const title = code ? '복구 코드 저장' : !signedIn ? '로그인 · 회원가입' : panel ? labels[panel] : ''
   return (
     <>
       {visiting ? (
@@ -216,119 +210,93 @@ export default function Adieu() {
           <Footer onOpen={() => open('key')} />
         </main>
       )}
-      <dialog
-        ref={dialog}
-        aria-label={
-          code ? '복구 코드 저장' : !signedIn ? '로그인 · 회원가입' : panel ? labels[panel] : undefined
+      <Sheet
+        panel={panel && (privatePanel ? panel : 'key')}
+        title={title}
+        status={privatePanel ? statusText[status] : undefined}
+        onAccount={() => open('key')}
+        onClose={code ? undefined : close}
+        onBack={
+          privatePanel && (panel === 'diary' || panel === 'export')
+            ? () => open(panel === 'export' ? 'key' : 'review')
+            : undefined
         }
-        data-panel={signedIn && !code ? panel : 'key'}
-        onCancel={(e) => {
-          e.preventDefault()
-          close()
-        }}
-        onClick={(e) => {
-          if (e.target === dialog.current) close()
-        }}
       >
         {panel && (
-          <div className="sheet">
-            <div className="bar">
-              {signedIn && !code && (panel === 'diary' || panel === 'export') && (
-                <button
-                  aria-label="돌아가기"
-                  onClick={() => open(panel === 'export' ? 'key' : 'review')}
+          <>
+            {' '}
+            {signedIn && message && (
+              <Notice>
+                {message}{' '}
+                <Button
+                  onClick={() => {
+                    if (blocked.current) void initialize()
+                    else void save(true).catch(() => {})
+                  }}
                 >
-                  <ArrowLeft size={19} />
-                </button>
-              )}
-              <b>{code ? '복구 코드 저장' : signedIn ? labels[panel] : '로그인 · 회원가입'}</b>
-              <ThemeButton />
-              {signedIn && !code && (
-                <button className="saveState" title="복구 코드와 개인정보" onClick={() => open('key')}>
-                  <LockKeyhole size={13} />
-                  {statusText[status]}
-                </button>
-              )}
-              {!code && (
-                <button className="close" aria-label="닫기" onClick={close}>
-                  <X size={20} />
-                </button>
-              )}
-            </div>
-            <div ref={scroll} className="body">
-              {signedIn && message && (
-                <div role="alert" className="notice">
-                  {message}{' '}
-                  <button
-                    onClick={() => {
-                      if (blocked.current) void initialize()
-                      else void save(true).catch(() => {})
-                    }}
-                  >
+                  다시 시도
+                </Button>
+              </Notice>
+            )}
+            {code ? (
+              <SaveKey
+                code={code}
+                done={() => {
+                  show('')
+                  if (visiting) set(null)
+                }}
+              />
+            ) : !account ? (
+              failure ? (
+                <section className="recovery stack">
+                  <p role="alert">계정 서버에 연결하지 못했어요</p>
+                  <Button variant="pill" onClick={() => void inspect()}>
                     다시 시도
-                  </button>
-                </div>
-              )}
-              {code ? (
-                <SaveKey
-                  code={code}
-                  done={() => {
-                    show('')
-                    if (visiting) set(null)
-                  }}
-                />
-              ) : !account ? (
-                failure ? (
-                  <section className="recovery stack">
-                    <p role="alert">계정 서버에 연결하지 못했어요</p>
-                    <button className="pill" onClick={() => void inspect()}>
-                      다시 시도
-                    </button>
-                  </section>
-                ) : (
-                  <p className="empty">계정을 확인하고 있어요</p>
-                )
-              ) : !signedIn ? (
-                <Gate
-                  account={account}
-                  panel={panel}
-                  done={async (state, newKey) => {
-                    await connected(state, newKey)
-                    if (visiting && !newKey) set(null)
-                  }}
-                />
-              ) : status === 'loading' ? (
-                <p className="empty">보관함을 열고 있어요</p>
-              ) : status === 'conflict' ? (
-                <section className="stack recovery">
-                  <h2>두 곳에서 고친 기록이 있어요</h2>
-                  <p>한쪽을 선택하면 다른 쪽의 변경 내용은 사라져요</p>
-                  <button className="pill" onClick={() => initialize('local')}>
-                    이 기기 기록으로 저장
-                  </button>
-                  <button className="pill" onClick={() => initialize('remote')}>
-                    서버 기록 가져오기
-                  </button>
+                  </Button>
                 </section>
-              ) : !ready ? (
-                <p className="empty">보관함 상태를 확인해 주세요</p>
-              ) : panel === 'key' ? (
-                <Settings flush={flush} onExport={() => open('export')} />
-              ) : panel === 'export' ? (
-                <Export diary={data} />
-              ) : panel === 'review' ? (
-                <Review {...editor} finish={() => open('diary')} />
-              ) : panel === 'calendar' ? (
-                <Calendar entries={data.entries} onChange={(entries) => change({ entries })} />
-              ) : panel === 'inbox' ? (
-                <Inbox onHome={() => open('home')} flush={flush} />
               ) : (
-                <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} />
-              )}
-            </div>
-          </div>
+                <p className="empty">계정을 확인하고 있어요</p>
+              )
+            ) : !signedIn ? (
+              <Gate
+                account={account}
+                panel={panel}
+                done={async (state, newKey) => {
+                  await connected(state, newKey)
+                  if (visiting && !newKey) set(null)
+                }}
+              />
+            ) : status === 'loading' ? (
+              <p className="empty">보관함을 열고 있어요</p>
+            ) : status === 'conflict' ? (
+              <section className="stack recovery">
+                <h2>두 곳에서 고친 기록이 있어요</h2>
+                <p>한쪽을 선택하면 다른 쪽의 변경 내용은 사라져요</p>
+                <Button variant="pill" onClick={() => initialize('local')}>
+                  이 기기 기록으로 저장
+                </Button>
+                <Button variant="pill" onClick={() => initialize('remote')}>
+                  서버 기록 가져오기
+                </Button>
+              </section>
+            ) : !ready ? (
+              <p className="empty">보관함 상태를 확인해 주세요</p>
+            ) : panel === 'key' ? (
+              <Settings flush={flush} onExport={() => open('export')} />
+            ) : panel === 'export' ? (
+              <Export diary={data} />
+            ) : panel === 'review' ? (
+              <Review {...editor} finish={() => open('diary')} />
+            ) : panel === 'calendar' ? (
+              <Calendar entries={data.entries} onChange={(entries) => change({ entries })} />
+            ) : panel === 'inbox' ? (
+              <Inbox onHome={() => open('home')} flush={flush} />
+            ) : (
+              <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} />
+            )}
+          </>
         )}
-      </dialog>
+      </Sheet>
     </>
   )
 }
