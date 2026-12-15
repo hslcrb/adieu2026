@@ -19,11 +19,13 @@ import {
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { ThemeButton } from './Atmosphere'
-import { CircleUserRound, LogIn } from 'lucide-react'
+import { CircleUserRound } from 'lucide-react'
 import { IconButton, Button } from './ui/Button'
 import styles from './Hero.module.css'
 
-export type Panel = 'calendar' | 'inbox' | 'home' | 'key' | 'diary' | 'review' | 'export'
+import { GoogleLogin } from './member/AccountElements'
+import type { Panel } from '../lib/routes'
+export type { Panel } from '../lib/routes'
 const Landscapes = dynamic(() => import('./Landscapes'), { ssr: false })
 const names = ['추억의 조각들', '한여름의 별밤', '봄의 햇살', '푸른 물결']
 const sceneIcons = [Images, MoonStar, Sun, Waves]
@@ -173,7 +175,7 @@ function Portal({ kind }: { kind: number }) {
             key={i}
             style={style({
               '--r': i * 137.51 + 'deg',
-              '--h': String((i * 79) % 360),
+              '--h': String([12, 32, 45, 153, 191, 202, 214][i % 7]),
               animationDelay: -i * 0.034 + 's',
             })}
           />
@@ -257,14 +259,14 @@ function MainNav({ open, signedIn }: { open: (panel: Panel) => void; signedIn: b
           </Button>
         ))}
         <ThemeButton />
-        <Button
-          className={styles.member}
-          onClick={() => open('key')}
-          aria-label={signedIn ? '내 계정' : '로그인 · 회원가입'}
-        >
-          {signedIn ? <CircleUserRound /> : <LogIn />}
-          <span>{signedIn ? '내 계정' : '로그인'}</span>
-        </Button>
+        {signedIn ? (
+          <Button className={styles.member} onClick={() => open('key')} aria-label="내 계정">
+            <CircleUserRound />
+            <span>내 계정</span>
+          </Button>
+        ) : (
+          <GoogleLogin className={styles.member} onClick={() => open('key')} />
+        )}
       </nav>
     </header>
   )

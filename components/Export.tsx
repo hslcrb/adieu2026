@@ -270,7 +270,7 @@ export default function Export({ diary }: { diary: Diary }) {
         <LockOpen size={18} strokeWidth={1.8} />
         <p>
           <strong>공유하지 않은 기록까지 담겨요</strong>
-          암호화되지 않아 누구나 열 수 있어요. 나만 볼 수 있는 곳에 보관해 주세요. 복구 코드와 공유 키는
+          암호화되지 않아 누구나 열 수 있어요. 나만 볼 수 있는 곳에 보관해 주세요. 계정 키와 공유 키는
           포함하지 않아요
         </p>
       </div>

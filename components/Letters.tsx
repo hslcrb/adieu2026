@@ -8,8 +8,10 @@ import {
   type ReactNode,
   type PointerEvent as PaperEvent,
 } from 'react'
-import { ArrowRight, Heart, MailOpen, RefreshCw, Send, Trash2 } from 'lucide-react'
-import { listLetters, deleteLetter, type InboxLetter, readShare, sendLetter } from '../lib/vault'
+import { ArrowRight, Clock3, Heart, LockKeyhole, MailOpen, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { readMailbox, deleteLetter, type InboxLetter, readShare, prepareLetter, postLetter, type SealedLetter } from '../lib/vault'
+import { GoogleLogin } from './member/AccountElements'
+import post from './Postal.module.css'
 import { checkedPage, type PageData } from '../lib/diary'
 import { PageCard } from './Diary'
 import { Logo } from './Hero'
@@ -72,7 +74,9 @@ function Writing({
   body,
   onChange,
   disabled,
+  hit,
 }: {
+  hit: (value: string) => void
   body: string
   onChange: (value: string) => void
   disabled: boolean
@@ -95,6 +99,7 @@ function Writing({
       const before = target.value.slice(0, target.selectionStart)
       const letter = Array.from(before).pop()
       if (!letter || !letter.trim()) return
+      hit(letter)
       const mark = document.createElement('span')
       mark.textContent = letter
       measure.style.width = target.clientWidth + 'px'
@@ -121,7 +126,7 @@ function Writing({
         ref={input}
         className={styles.entry}
         aria-label="편지 내용"
-        placeholder="올해 너와 함께한 순간 중에 말이야,"
+        placeholder="문득 떠오르는 장면이 있어"
         aria-required="true"
         maxLength={bodyLimit}
         rows={6}
@@ -129,6 +134,11 @@ function Writing({
         readOnly={disabled}
         value={body}
         onChange={(event) => onChange(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === 'Backspace' || event.key === ' ') hit(event.key)
+        }}
         onCompositionStart={() => {
           composing.current = true
         }}
@@ -193,113 +203,217 @@ type ComposeProps = {
   onDone?: () => void
 }
 
+const hour = 3600000
+const seoul = 9 * hour
+
+function pickerTime(ms: number) {
+  return new Date(ms + seoul).toISOString().slice(0, 16)
+}
+
+function koreaTime(ms: number) {
+  return new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
+    hour: 'numeric', minute: '2-digit'
+  }).format(ms)
+}
+
+const occasions = [
+  ['크리스마스', '2026-12-25T09:00'],
+  ['새해 첫날', '2027-01-01T00:00'],
+  ['졸업식', '2027-01-08T09:00'],
+]
+
+function Typewriter({ mechanism }: { mechanism: React.RefObject<HTMLDivElement | null> }) {
+  return (
+    <div ref={mechanism} className={post.machine} aria-hidden="true">
+      <i className={post.platen} />
+      <div className={post.rail}><i /><i /><i /></div>
+      <div className={post.ribbon}><i /><b>ADIEU <em>26</em></b><i /></div>
+      <div className={post.keys}>
+        {['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'].map((row) => (
+          <div key={row}>{Array.from(row).map(key => <i key={key}>{key}</i>)}</div>
+        ))}
+        <div><i className={post.space} /></div>
+      </div>
+    </div>
+  )
+}
+
 function Compose({ recipient, name, defaultText = '', defaultFrom = '', onDone }: ComposeProps) {
   const [from, setFrom] = useState(defaultFrom)
   const [body, setBody] = useState(defaultText)
-  const [done, finish] = useState(false)
+  const [phase, step] = useState<'write' | 'check' | 'done'>('write')
   const [busy, setBusy] = useState(false)
   const [error, note] = useState('')
   const preview = recipient === undefined
+  const self = recipient === 'self'
+  const done = phase === 'done'
+  const check = phase === 'check'
+  const [timed, schedule] = useState(self)
+  const [now] = useState(() => Date.now())
+  const [date, setDate] = useState(() => occasions.find(([,time]) => time > pickerTime(now))?.[1] ?? pickerTime(now + 24*hour))
+  const delivery = timed ? Date.parse(date + ':00+09:00') : undefined
   const status = useRef<HTMLHeadingElement>(null)
+  const packet = useRef<SealedLetter | null>(null)
+  const sending = useRef(false)
+  const machine = useRef<HTMLDivElement>(null)
+  const serial = useRef(0)
+  const ack = useRef<HTMLHeadingElement>(null)
+  const [retrying, retry] = useState(false)
+  const dateId = useId()
+
+  function hit(key: string) {
+    const base = machine.current
+    if (!base || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const keys = base.querySelectorAll<HTMLElement>('.' + post.keys + ' i')
+    const cap = key === ' ' ? keys[keys.length-1] : keys[key.codePointAt(0)! % (keys.length-1)]
+    cap.animate([{transform:'translateY(3px)',backgroundColor:'#c74c3a'}, {transform:'none'}], {duration:180})
+    const cursor = base.querySelector<HTMLElement>('.' + post.rail + ' i:last-child')
+    const n = key === 'Enter' ? 0 : (serial.current + (key === 'Backspace' ? 29 : 1)) % 30
+    serial.current = n
+    if (cursor) cursor.style.left = (5 + n*3) + '%'
+  }
   useEffect(() => {
-    if (done) status.current?.focus({ preventScroll: true })
-  }, [done])
+    if (done) status.current?.focus()
+    if (check) ack.current?.focus()
+  }, [check, done])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (done || sending.current) return
+    note('')
+    if (preview) { step('done'); return }
+    if (!body.trim()) return
+    if (!packet.current && delivery !== undefined && (!Number.isFinite(delivery) || delivery <= Date.now())) {
+      note('미래의 날짜와 시간을 골라 주세요')
+      return
+    }
+    if (!check) { step('check'); return }
+    sending.current = true
+    setBusy(true)
+    try {
+      const signer = from.trim() || (self ? '그때의 나' : '익명의 친구')
+      packet.current ??= await prepareLetter(recipient, { from: signer, body: body.trim() }, delivery)
+      await postLetter(packet.current)
+      packet.current = null
+      setBody('')
+      setFrom('')
+      retry(false)
+      step('done')
+    } catch (e) {
+      const message = (e as Error).message
+      if (packet.current && message.includes('서버에 연결할 수 없어요')) {
+        retry(true)
+        note('접수 결과를 확인하지 못했어요. 같은 봉투로 다시 확인해도 한 통만 도착해요')
+      } else {
+        note(message)
+      }
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
 
   return (
-    <form
-      className={styles.desk}
-      onSubmit={async (event) => {
-        event.preventDefault()
-        if (done || busy) return
-        if (preview) {
-          finish(true)
-          return
-        }
-        if (!body.trim()) return
-        setBusy(true)
-        note('')
-        try {
-          await sendLetter(recipient, { from: from.trim() || '익명의 친구', body: body.trim() })
-          finish(true)
-        } catch (e) {
-          note((e as Error).message)
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      <div className={styles.parcel} data-folded={done}>
-        <LetterSheet
-          title={name + '에게'}
-          folded={done}
-          signature={
+    <form className={styles.desk} onSubmit={submit} autoComplete="off">
+      <div className={post.studio} data-complete={done}>
+        <div className={styles.parcel} data-folded={done}>
+          <LetterSheet
+            title={name + '에게'}
+            folded={done}
+            signature={
+              <>
+                <input
+                  aria-label="보내는 이름"
+                  placeholder={self ? '그때의 나' : '이름을 비워 두면 익명'}
+                  autoComplete="off"
+                  maxLength={30}
+                  value={from}
+                  readOnly={busy || check || done}
+                  onChange={(event) => setFrom(event.target.value)}
+                />
+                <CharacterCount as="span" value={body} max={bodyLimit} />
+              </>
+            }
+          >
+            {!done && <Writing body={body} onChange={setBody} disabled={busy || check} hit={hit} />}
+            {done && <div className={styles.writing} />}
+          </LetterSheet>
+          {done && (
             <>
-              <input
-                aria-label="보내는 이름"
-                placeholder="이름을 비워 두면 익명"
-                autoComplete="off"
-                maxLength={30}
-                value={from}
-                readOnly={busy || done}
-                onChange={(event) => setFrom(event.target.value)}
-              />
-              <CharacterCount as="span" value={body} max={bodyLimit} />
+              <i className={styles.foldTop} aria-hidden="true" />
+              <i className={styles.foldBottom} aria-hidden="true" />
+              <Envelope />
             </>
-          }
-        >
-          <Writing body={body} onChange={setBody} disabled={busy || done} />
-        </LetterSheet>
-        {done && (
-          <>
-            <i className={styles.foldTop} aria-hidden="true" />
-            <i className={styles.foldBottom} aria-hidden="true" />
-            <Envelope />
-          </>
-        )}
+          )}
+        </div>
+        {!done && <Typewriter mechanism={machine} />}
       </div>
       {done ? (
         <div className={styles.success} role="status">
           <h3 ref={status} tabIndex={-1}>
-            {preview ? '마음을 담아 봉인했어요' : '편지가 도착했어요'}
+            {preview ? '마음을 담아 봉인했어요' : delivery ? '그날까지 잘 간직할게요' : '편지가 도착했어요'}
           </h3>
           {preview ? (
-            <Button type="button" variant="pill" onClick={() => finish(false)}>
+            <Button type="button" variant="pill" onClick={() => step('write')}>
               <MailOpen size={17} /> 편지 다시 펼치기
             </Button>
           ) : (
             <>
-              <p>{name}의 편지함에 마음을 전했어요</p>
-              {onDone && (
-                <Button type="button" variant="pill" onClick={onDone}>
-                  내 편지함으로
-                </Button>
-              )}
+              <p>{delivery ? koreaTime(delivery) + '에 ' + name + '의 편지함에서 열려요' : name + '의 편지함에 마음을 전했어요'}</p>
+              {onDone && <Button type="button" variant="pill" onClick={onDone}>내 편지함으로</Button>}
             </>
           )}
         </div>
+      ) : check ? (
+        <div className={post.check}>
+          <h3 ref={ack} tabIndex={-1}><LockKeyhole size={19} /> 봉인하기 전에</h3>
+          <p><strong>{name}</strong>에게 {delivery ? koreaTime(delivery) + ' (한국 시간)' : '지금 바로'}</p>
+          <p className={post.warning}>
+            {delivery ? '예약 후에는 취소하거나 고칠 수 없고, 도착한 뒤에도 지울 수 없어요' : '보낸 편지는 취소하거나 수정할 수 없어요'}
+          </p>
+          <div className={post.buttons}>
+            {!retrying && <Button type="button" disabled={busy} variant="pill" onClick={() => { step('write'); packet.current = null; note('') }}>다시 쓰기</Button>}
+            <Button type="submit" busy={busy} variant="solid">
+              <Send size={16}/>{retrying ? '접수 다시 확인' : delivery ? '봉인하고 예약하기' : '봉인하고 보내기'}
+            </Button>
+          </div>
+        </div>
       ) : (
         <div className={styles.send}>
-          <small>
-            {preview
-              ? '연습용 편지예요. 저장하거나 보내지 않아요'
-              : '받는 사람의 키로 암호화해요. 보낸 뒤에는 취소할 수 없어요'}
-          </small>
-          <Button
-            type={preview ? 'button' : 'submit'}
-            onClick={preview ? () => finish(true) : undefined}
-            busy={busy}
-            disabled={!preview && !body.trim()}
-            variant="solid"
-          >
-            <Send /> {preview ? '봉투에 넣어 보기' : busy ? '보내는 중' : '편지 보내기'}
+          {!preview && (
+            <div className={post.when}>
+              <div className={post.row}>
+                <label htmlFor={dateId}><Clock3 size={17}/> 도착 시간</label>
+                {!self && <div className={post.pick}>
+                  <button type="button" aria-pressed={!timed} onClick={() => schedule(false)}>지금</button>
+                  <button type="button" aria-pressed={timed} onClick={() => schedule(true)}>예약</button>
+                </div>}
+              </div>
+              {timed && (
+                <>
+                  <input id={dateId} type="datetime-local" required min={pickerTime(now)} max="9999-12-31T23:59"
+                    value={date} onChange={e => setDate(e.target.value)} />
+                  <div className={post.buttons}>
+                    {occasions.filter(([,time]) => time > pickerTime(now)).map(([title,time]) => (
+                      <button key={time} type="button" aria-pressed={date===time} onClick={() => setDate(time)}>{title}</button>
+                    ))}
+                  </div>
+                  <small>한국 시간 기준으로 예약해요. 정한 시각부터 편지함에서 읽을 수 있어요</small>
+                </>
+              )}
+            </div>
+          )}
+          <small>{preview ? '연습용 편지예요. 저장하거나 보내지 않아요' : '작성 중에는 이 화면에만 남아요. 보낼 때 받는 사람의 열쇠로 암호화해요'}</small>
+          <Button type="submit" disabled={!preview && !body.trim()} variant="solid">
+            <MailOpen /> {preview ? '봉투에 넣어 보기' : '편지 보내기'}
           </Button>
-          {error && <p role="alert">{error}</p>}
         </div>
       )}
+      {error && <p role="alert">{error}</p>}
     </form>
   )
 }
-
 export function LetterPaper({
   defaultText = '',
   defaultFrom = '',
@@ -350,9 +464,7 @@ export function Visitor({ canSend, onJoin }: { canSend: boolean; onJoin: () => v
               <Envelope />
               <h2>{data.page.name || '친구'}에게 편지 쓰기</h2>
               <p>로그인하면 이곳에 답장을 남길 수 있어요</p>
-              <Button type="button" variant="solid" onClick={onJoin}>
-                <MailOpen /> 로그인하고 편지 쓰기
-              </Button>
+              <GoogleLogin onClick={onJoin} />
             </section>
           )}
         </>
@@ -382,7 +494,8 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
         <Envelope small open={open} />
         <span>{item.from}</span>
         <small>
-          {new Date(item.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}
+          {item.deliverAt && <LockKeyhole size={13} aria-label="예약 편지" />}
+          {new Date(item.deliverAt ?? item.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}
         </small>
       </Button>
       <div id={target} hidden={!open}>
@@ -394,7 +507,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
             >
               <p className={styles.message}>{item.body}</p>
             </LetterSheet>
-            <Button
+            {item.deliverAt ? <p className={post.notice}>{koreaTime(item.deliverAt)}에 도착한 봉인 편지예요</p> : <Button
               type="button"
               variant="textBtn"
               className="danger"
@@ -410,7 +523,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
               }}
             >
               <Trash2 size={15} /> 편지 삭제
-            </Button>
+            </Button>}
           </>
         )}
       </div>
@@ -419,17 +532,19 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
 }
 
 export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Promise<void> }) {
-  const [items, set] = useState<InboxLetter[]>([])
+  const [mail, set] = useState<Awaited<ReturnType<typeof readMailbox>>>()
+  const items = mail?.letters ?? []
   const [busy, lock] = useState(true)
   const [message, note] = useState('')
   const [compose, write] = useState(false)
+  const [self, forSelf] = useState(false)
   const [address, fill] = useState('')
   const [to, choose] = useState<Awaited<ReturnType<typeof loadPage>>>()
   async function refresh() {
     lock(true)
     note('')
     try {
-      set(await listLetters())
+      set(await readMailbox())
     } catch (e) {
       note((e as Error).message)
     } finally {
@@ -439,34 +554,49 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
   useEffect(() => {
     void refresh()
   }, [])
+  useEffect(() => {
+    if (!mail?.scheduled.length || compose) return
+    const delay = Math.max(500, mail.scheduled[0].deliverAt - mail.serverTime + 300)
+    const timer = window.setTimeout(() => void refresh(), Math.min(delay, 2147483647))
+    function visible() {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [mail, compose])
   function back() {
     write(false)
     choose(undefined)
-    note('')
+    forSelf(false)
+    fill('')
+    void refresh()
   }
   return (
     <section className={styles.box}>
-      <div className="spread">
+      <div className={post.header}>
         <h2>{compose ? '편지 쓰기' : '도착한 마음'}</h2>
         {compose ? (
           <Button variant="pill" onClick={back} disabled={busy}>
             편지함으로
           </Button>
         ) : (
-          <Button
-            variant="pill"
-            disabled={busy}
-            onClick={() => {
-              write(true)
-              note('')
-            }}
-          >
-            <Send /> 편지 쓰기
-          </Button>
+          <div className={post.buttons}>
+            <Button variant="pill" disabled={busy} onClick={() => { forSelf(true); write(true); note('') }}>
+              <Clock3 size={16} /> 미래의 나에게
+            </Button>
+            <Button variant="solid" disabled={busy} onClick={() => { write(true); note('') }}>
+              <Send /> 편지 쓰기
+            </Button>
+          </div>
         )}
       </div>
       {compose ? (
-        to ? (
+        self ? (
+          <Compose recipient="self" name="미래의 나" onDone={back} />
+        ) : to ? (
           <Compose name={to.page.name || '친구'} recipient={to.publicKey} onDone={back} />
         ) : (
           <form
@@ -486,6 +616,9 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
             className={styles.address}
           >
             <Envelope />
+            <Button variant="pill" type="button" disabled={busy} onClick={() => forSelf(true)}>
+              <Clock3 size={16} /> 미래의 나에게 쓰기
+            </Button>
             <label>
               친구의 미니홈피 또는 회고 링크
               <input
@@ -510,7 +643,20 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
               <RefreshCw size={15} /> 새로고침
             </Button>
           </div>
-          {items.length === 0 && !busy && !message && (
+          {!!mail?.scheduled.length && (
+            <section className={post.waiting} aria-label="도착 예정 편지">
+              <h3>아직 열리지 않은 마음 <span>{mail.scheduled.length}통</span></h3>
+              {mail.scheduled.map(item => (
+                <div key={item.id} className={post.locked}>
+                  <Envelope small />
+                  <time dateTime={new Date(item.deliverAt).toISOString()}>{koreaTime(item.deliverAt)} 도착 예정</time>
+                  <LockKeyhole size={16} aria-label="봉인됨" />
+                </div>
+              ))}
+              <small>한국 시간 기준이에요. 서버에서 봉인이 풀릴 때까지 내용은 내려받지 않아요</small>
+            </section>
+          )}
+          {items.length === 0 && !mail?.scheduled.length && !busy && !message && (
             <div className={styles.join}>
               <Envelope />
               <h3>첫 편지를 기다리고 있어요</h3>

@@ -1,0 +1,295 @@
+.notebook {
+  --margin: clamp(18px, 4vw, 68px);
+  color: var(--ink);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.pageHead,
+.pageFoot,
+.pageTitle,
+.pageHead nav,
+.pageHead nav a,
+.cloudState {
+  display: flex;
+  align-items: center;
+}
+.pageHead,
+.pageFoot,
+.pageBody {
+  width: min(100% - 2 * var(--margin), 1360px);
+  margin-inline: auto;
+}
+.pageHead {
+  min-height: 86px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  gap: 18px;
+}
+.pageHead > a {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.pageHead nav {
+  gap: clamp(3px, 1vw, 16px);
+}
+.pageHead nav a {
+  gap: 7px;
+  padding: 11px clamp(8px, 1vw, 18px);
+  font-size: 15px;
+  font-weight: 630;
+  letter-spacing: -0.04em;
+  border-radius: 14px;
+  color: var(--muted);
+  transition:
+    background 0.24s,
+    transform 0.35s cubic-bezier(0.2, 1.8, 0.3, 1);
+}
+.pageHead nav a[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.pageHead nav a:not([aria-current]):hover {
+  background: var(--mist);
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+.pageHead nav a:active {
+  transform: scale(0.92);
+}
+.pageHead > button {
+  height: 42px;
+  width: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.pageBody {
+  flex: 1;
+  width: min(100% - 2 * var(--margin), 1100px);
+  padding: clamp(32px, 6vh, 80px) 0 62px;
+}
+.notebook:is([data-page='review'], [data-page='inbox']) {
+  background: linear-gradient(
+    180deg,
+    var(--paper) 0%,
+    color-mix(in srgb, var(--ice) 12%, var(--paper)) 100%
+  );
+}
+.notebook:is([data-page='review'], [data-page='key'], [data-page='export'], [data-page='inbox']) .pageBody {
+  max-width: 780px;
+}
+.pageTitle {
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: clamp(20px, 3vh, 42px);
+}
+.pageTitle h1 {
+  font-size: clamp(30px, 3.5vw, 51px);
+  line-height: 1.2;
+  letter-spacing: -0.065em;
+  font-weight: 790;
+  outline: none;
+  margin: 0;
+}
+.cloudState {
+  color: var(--muted);
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 540;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.cloudState[data-alert='true'] {
+  color: var(--danger);
+}
+.pageContent {
+  animation: pageIn 0.34s ease-out;
+}
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pageContent :is(.recovery, .review, .inbox) {
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--paper);
+  padding: clamp(24px, 4vw, 50px);
+  box-shadow: 0 14px 54px -30px #13385a2f;
+}
+.pageContent > .review {
+  background: linear-gradient(174deg, var(--mist) 0%, var(--paper) 70%);
+}
+.pageContent > .review .question h2 {
+  font-size: clamp(24px, 3vw, 36px);
+  letter-spacing: -0.05em;
+}
+.pageContent .review :is(input, textarea) {
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+.pageContent .review .solid {
+  min-height: 52px;
+}
+.pageContent .recovery {
+  max-width: 610px;
+  margin-inline: auto;
+}
+.pageContent .welcome {
+  margin-top: clamp(15px, 5vh, 64px);
+  gap: 22px;
+}
+.pageContent .welcome > p {
+  text-align: center;
+}
+.pageContent .editor {
+  border-radius: 24px;
+  overflow: clip;
+  border: 1px solid var(--line);
+}
+.pageContent .editor .editing {
+  background: var(--paper);
+  max-height: none;
+  overflow: visible;
+}
+.pageContent .editor .preview {
+  height: auto;
+  max-height: none;
+  min-height: 65vh;
+}
+.pageContent > .notice {
+  margin-bottom: 18px;
+}
+.pageContent .empty {
+  padding: 60px 20px;
+}
+.pageFoot {
+  justify-content: space-between;
+  gap: 22px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  padding: 26px 0 36px;
+}
+.pageFoot span {
+  flex: 1;
+}
+.pageFoot a {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  min-height: 32px;
+}
+.routeBanner {
+  position: fixed;
+  z-index: 130;
+  left: 50%;
+  bottom: 4vh;
+  transform: translateX(-50%);
+  padding: 16px 26px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 22px;
+  box-shadow: 0 12px 64px #0313243d;
+  text-align: center;
+  max-width: 92%;
+  width: max-content;
+}
+@media (max-width: 960px) {
+  .pageHead nav a {
+    font-size: 14px;
+    padding: 10px 8px;
+    gap: 5px;
+  }
+  .pageHead nav {
+    gap: 0;
+  }
+}
+@media (max-width: 810px) {
+  .notebook {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+    --margin: clamp(15px, 4.5vw, 28px);
+  }
+  .pageHead {
+    min-height: 64px;
+  }
+  .pageHead > button {
+    height: 36px;
+    width: 36px;
+  }
+  .pageHead nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    background: var(--paper);
+    box-shadow: 0 -6px 25px #09244608;
+    border-top: 1px solid var(--line);
+    padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
+  }
+  .pageHead nav a {
+    justify-content: center;
+    font-size: clamp(10px, 2.95vw, 13px);
+    padding: 9px 0;
+    gap: 4px;
+    flex-direction: column;
+    white-space: nowrap;
+    border-radius: 13px;
+  }
+  .pageHead nav a svg {
+    width: 20px;
+    height: 20px;
+  }
+  .pageTitle {
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    gap: 7px;
+  }
+  .pageTitle h1 {
+    font-size: clamp(24px, 6.1vw, 35px);
+  }
+  .cloudState {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .cloudState svg {
+    width: 15px;
+  }
+  .pageBody {
+    padding: 30px 0 38px;
+  }
+  .pageContent :is(.recovery, .review, .inbox) {
+    padding: clamp(16px, 4.8vw, 28px);
+    border-radius: 20px;
+  }
+  .pageContent .editor .preview {
+    min-height: 0;
+  }
+  .pageFoot {
+    gap: 11px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    padding: 16px 0;
+  }
+  .pageFoot span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pageContent {
+    animation: none;
+  }
+  .pageHead nav a {
+    transition: none;
+  }
+}

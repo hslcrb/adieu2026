@@ -9,10 +9,11 @@ Cloudflare에 등록된 사용자 소유 빌드 토큰을 사용한다. 이 자�
 ## Google 로그인 활성화
 
 1. [Google Cloud에서 웹 클라이언트](https://console.cloud.google.com/auth/clients)를 만들고 승인된 리디렉션 URI를 `https://adieu2026.rhee.life/api/auth/google/callback`으로 등록한다. 외부 사용자에게 제공할 때는 동의 화면에 홈페이지와 이 서비스의 /privacy, /terms 주소를 적고 대상 사용자와 게시 상태를 확인한다.
-2. [예시](../.env.example)의 두 키를 Worker **adieu2026 → Settings → Variables and Secrets**에 추가하고 변경을 배포한다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 모두 Secret으로 설정해도 된다. 빌드 변수나 저장소 파일에 실제 값을 넣지 않는다.
-3. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 처음 기기의 열쇠를 보관한 다음 별도 브라우저에서 같은 계정으로 Google 로그인과 코드 복구를 확인한다. Google 로그인은 openid와 email 권한만 요청한다. 캘린더와 메일함 접근은 요청하지 않는다. G04는 웹 애플리케이션용 클라이언트 ID와 Secret이 한 쌍인지, 리디렉션 URI가 일치하는지 점검한다. G07은 ID 토큰 검증에 실패한 경우다. 오류 분석을 위해 인증 URL이나 토큰을 수집하지 않는다.
+2. [예시](../.env.example)의 세 값을 Worker **adieu2026 → Settings → Variables and Secrets**에 추가하고 변경을 배포한다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 모두 Secret으로 설정해도 된다. 빌드 변수나 저장소 파일에 실제 값을 넣지 않는다.
+3. `VAULT_WRAPPING_KEY`에는 안전한 난수 32바이트를 64자리 16진수로 변환해 Worker Secret으로 한 번만 설정한다. Google Secret과 다른 값이어야 한다. 현재 운영 Worker에는 이미 설정되어 있다. 재배포할 때 새 값으로 덮어쓰지 않는다. 이 값이 바뀌면 기존 계정의 키를 열 수 없다. 교체하려면 두 버전의 키를 준비하고 저장된 키를 다시 감싸는 이관부터 해야 한다.
+4. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 새 기록을 쓰고 서버 저장 완료를 본 다음 별도 브라우저에서 같은 Google 계정으로 로그인하여 해당 기록을 확인한다. Google 로그인은 openid와 email 권한만 요청한다. 캘린더와 메일함 접근은 요청하지 않는다. G04는 웹 애플리케이션용 클라이언트 ID와 Secret이 한 쌍인지, 리디렉션 URI가 일치하는지 점검한다. G07은 ID 토큰 검증에 실패한 경우다. 오류 분석을 위해 인증 URL이나 토큰을 수집하지 않는다.
 
-두 값이 모두 있어야 가입과 로그인이 가능하다. Google 인증에 성공한 뒤에만 기존 복구 코드로 보관함을 열 수 있다. 복구 코드만으로 세션을 만들 수 없다. 인증 원리와 검증 범위는 [계정 개발기](auth-devlog.md)에 있다.
+세 값이 모두 있어야 가입과 로그인이 가능하다. 인증 원리와 검증 범위는 [계정 개발기](account-devlog.md)에 있다.
 
 Node.js 24에서 `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `npm run worker`를 차례로 실행한다. `node scripts/deploy.mjs --check`는 외부 요청 없이 빌드 산출물과 파일 목록을 검사한다. 작업 디렉터리는 저장소 루트다.
 
@@ -20,7 +21,7 @@ Node.js 24에서 `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `np
 
 1. Cloudflare의 대상 계정에 한정된 Workers Scripts Write 권한과 계정 ID를 준비한다. 비밀 저장소에서 배포 프로세스에만 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` 환경 변수를 전달한다. 두 변수 모두 브라우저에 노출되는 `NEXT_PUBLIC_` 접두사를 사용하지 않는다.
 2. 위 검증 후 `node scripts/deploy.mjs`를 실행한다. [Direct Upload](https://developers.cloudflare.com/workers/static-assets/direct-upload/) 세션에 변경된 자산을 올리고 발급된 완료 토큰을 Worker 코드에 연결한다. 실행 중인 Worker 이름은 `adieu2026`이다. DNS와 저장소는 유지된다.
-3. HTTPS 첫 화면과 `/api/vault`의 미인증 응답 401을 확인한다. 두 기기에서 링크 발행과 열기, 편지 남기기와 받기, 링크 닫기를 점검한다. 검증용 계정에 실사용자의 기록이나 복구 코드를 입력하지 않는다.
+3. HTTPS 첫 화면과 `/api/vault`의 미인증 응답 401을 확인한다. 두 기기에서 링크 발행과 열기, 편지 남기기와 받기, 링크 닫기를 점검한다. 검증용 계정에 실사용자의 기록이나 인증 정보를 입력하지 않는다.
 
 ## 빈 계정에서 시작할 때
 

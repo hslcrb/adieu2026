@@ -67,19 +67,19 @@ async function payload(request: Request, max: number) {
   if (typeof box !== "string" || box.length < 39 || box.length > max || /[^\w-]/.test(box)) {
     throw new InvalidRequest(400);
   }
-  return { box, version: body.version, id: body.id };
+  return { box, version: body.version, id: body.id, deliverAt: body.deliverAt };
 }
 
 type Namespace = DurableObjectNamespace<VaultStorage>;
 type DocumentRow = { version: number; box: string };
-type LetterRow = { id: string; createdAt: number; box: string };
+type LetterRow = { id: string; createdAt: number; box: string; deliverAt: number | null };
 
 export type StorageCommand =
   | { op: "read" | "exists" | "purge" }
   | { op: "write"; version: number; box: string }
   | { op: "revoke" }
-  | { op: "post"; id: string; box: string }
-  | { op: "list" }
+  | { op: "post"; id: string; box: string; deliverAt?: number }
+  | { op: "list" | "inbox" }
   | { op: "delete"; id: string };
 
 // Each object owns one encrypted document. The mailbox document contains the
@@ -88,6 +88,8 @@ export function initializeStorage(sql: SqlStorage) {
   sql.exec("CREATE TABLE IF NOT EXISTS document (slot INTEGER PRIMARY KEY CHECK(slot = 1), version INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
   sql.exec("CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
   sql.exec("CREATE INDEX IF NOT EXISTS received ON letters(createdAt DESC)");
+  // Separate table keeps existing mailboxes usable without rewriting old rows.
+  sql.exec("CREATE TABLE IF NOT EXISTS scheduled (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, deliverAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT");
 }
 
 // All related reads and writes are synchronous in one object, with no await
@@ -98,6 +100,7 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       return sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length > 0;
     case "purge":
       sql.exec("DELETE FROM letters");
+      sql.exec("DELETE FROM scheduled");
       sql.exec("DELETE FROM document");
       return true;
     case "read":
@@ -115,22 +118,44 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       sql.exec("DELETE FROM document WHERE slot = 1");
       return true;
     case "post": {
-      const { id, box } = command;
+      const { id, box, deliverAt } = command;
       const now = Date.now();
-      const result = sql.exec(
-        "INSERT INTO letters (id, createdAt, box) SELECT ?, ?, ? " +
-        "WHERE EXISTS (SELECT 1 FROM document WHERE slot = 1) " +
-        "AND (SELECT COUNT(*) FROM letters) < 200 " +
-        "AND (SELECT COUNT(*) FROM letters WHERE createdAt > ?) < 12 " +
-        "ON CONFLICT(id) DO NOTHING",
-        id, now, box, now - 60_000,
-      );
-      return result.rowsWritten > 0 ||
-        sql.exec("SELECT 1 FROM letters WHERE id = ? AND box = ?", id, box).toArray().length > 0;
+      // A response lost in transit must be safe to retry even after the deadline.
+      const prior = sql.exec<{ box: string; deliverAt: number | null }>(
+        "SELECT box, deliverAt FROM scheduled WHERE id = ? UNION ALL SELECT box, NULL FROM letters WHERE id = ?", id, id,
+      ).toArray()[0];
+      if (prior) return prior.box === box && prior.deliverAt === (deliverAt ?? null) ? true : "conflict";
+      if (deliverAt !== undefined && (!Number.isSafeInteger(deliverAt) || deliverAt <= now || deliverAt > 253402300799999)) return "invalid-time";
+      if (!sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length) return false;
+      const quota = sql.exec<{ total: number; recent: number }>(
+        "SELECT COUNT(*) AS total, COUNT(CASE WHEN createdAt > ? THEN 1 END) AS recent FROM " +
+        "(SELECT createdAt FROM letters UNION ALL SELECT createdAt FROM scheduled)", now - 60_000,
+      ).toArray()[0];
+      if (quota.total >= 200 || quota.recent >= 12) return false;
+      if (deliverAt === undefined) {
+        sql.exec("INSERT INTO letters (id, createdAt, box) VALUES (?, ?, ?)", id, now, box);
+      } else {
+        sql.exec("INSERT INTO scheduled (id, createdAt, deliverAt, box) VALUES (?, ?, ?, ?)", id, now, deliverAt, box);
+      }
+      return true;
     }
     case "list":
-      return sql.exec<LetterRow>("SELECT id, createdAt, box FROM letters ORDER BY createdAt DESC LIMIT 200").toArray();
+    case "inbox": {
+      // Do not fetch unopened ciphertext into the Worker. Both inbox and export
+      // read the same view of delivered rows, at the object's own clock.
+      const serverTime = Date.now();
+      const letters = sql.exec<LetterRow>(
+        "SELECT id, createdAt, box, NULL AS deliverAt FROM letters UNION ALL " +
+        "SELECT id, createdAt, box, deliverAt FROM scheduled WHERE deliverAt <= ?", serverTime,
+      ).toArray().sort((a, b) => (b.deliverAt ?? b.createdAt) - (a.deliverAt ?? a.createdAt));
+      if (command.op === "list") return letters;
+      const scheduled = sql.exec<{ id: string; createdAt: number; deliverAt: number }>(
+        "SELECT id, createdAt, deliverAt FROM scheduled WHERE deliverAt > ? ORDER BY deliverAt", serverTime,
+      ).toArray();
+      return { serverTime, letters, scheduled };
+    }
     case "delete":
+      if (sql.exec("SELECT 1 FROM scheduled WHERE id = ?", command.id).toArray().length) return false;
       sql.exec("DELETE FROM letters WHERE id = ?", command.id);
       return true;
   }
@@ -178,19 +203,24 @@ async function mailApi(request: Request, namespace: Namespace, pathId?: string) 
   const session = await activeSession(request, namespace);
   if (!session) throw new InvalidRequest(401);
   if (request.method === "POST" && pathId && idPattern.test(pathId)) {
-    const { box, id } = await payload(request, maxLetter);
+    const { box, id, deliverAt } = await payload(request, maxLetter);
+    if (deliverAt !== undefined && !Number.isSafeInteger(deliverAt)) throw new InvalidRequest(400);
     if (typeof id !== "string" || !/^[\w-]{22}$/.test(id) || box.length < 126) throw new InvalidRequest(400);
     const stub = namespace.getByName("keyring:" + pathId);
-    if (!await stub.execute({ op: "post", id, box })) throw new InvalidRequest(429);
+    const result = await stub.execute({ op: "post", id, box, deliverAt });
+    if (result === "invalid-time") throw new InvalidRequest(422);
+    if (result === "conflict") throw new InvalidRequest(409);
+    if (!result) throw new InvalidRequest(429);
     return json({ ok: true }, 201);
   }
   if (session.mailbox !== await ownedId(request, "keyring")) throw new InvalidRequest(403);
   const stub = namespace.getByName("keyring:" + session.mailbox);
+  if (request.method === "GET" && pathId === "inbox") return json(await stub.execute({ op: "inbox" }));
   if (request.method === "GET" && !pathId) {
     return json(await stub.execute({ op: "list" }));
   }
   if (request.method === "DELETE" && pathId && /^[\w-]{22}$/.test(pathId)) {
-    await stub.execute({ op: "delete", id: pathId });
+    if (!await stub.execute({ op: "delete", id: pathId })) throw new InvalidRequest(403);
     return json({ ok: true });
   }
   throw new InvalidRequest(405);

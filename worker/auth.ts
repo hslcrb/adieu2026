@@ -1,16 +1,17 @@
+import { unsealKey, sealKey, identityFromKey, validWrappingKey } from "./keys";
 import { exchangeCode, authorizationURL, callbackPath } from "./google";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
-export type AuthEnv = { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
+export type AuthEnv = { VAULT_WRAPPING_KEY?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
 type Namespace = DurableObjectNamespace<VaultStorage>;
 type Session = { id: string; hash: string; mailbox: string; google: string };
 type Member = {
   login: string; mailbox: string; google?: string; joined: number;
   sessions: { hash: string; expires: number; google?: string }[]; shares: string[]; removing?: boolean;
 };
-type Google = { member?: string; ticket?: string; expires?: number };
-type AuthReply = {
+type Google = { envelope?: string; member?: string; ticket?: string; expires?: number };
+type AuthReply = { envelope?: string;
   ok: boolean; mailbox?: string; google?: string; member?: string; shares?: string[]; missing?: boolean;
 };
 export type AuthCommand =
@@ -19,7 +20,8 @@ export type AuthCommand =
   | { op: "track" | "forget"; hash: string; share: string }
   | { op: "remove" | "finish"; hash: string; login: string }
   | { op: "issue" | "ticket" | "cancel"; ticket: string }
-  | { op: "link"; member: string; ticket: string }
+  | { op: "link"; member: string; ticket: string; envelope: string }
+  | { op: "access"; member: string; envelope?: string }
   | { op: "unlink"; member: string };
 
 const sessionSeconds = 30 * 86400;
@@ -31,7 +33,7 @@ const credential = /^[\w-]{43}$/;
 const denied = { ok: false };
 
 // A single SQLite row per pseudonymous identity. All updates run synchronously
-// inside a Durable Object. Only hashes, timestamps and share references persist.
+// inside a Durable Object. The Google record holds a wrapped key, never clear key material.
 export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
   sql.exec("CREATE TABLE IF NOT EXISTS identity_record (slot INTEGER PRIMARY KEY, payload TEXT NOT NULL) STRICT");
   const row = sql.exec<{ payload: string }>("SELECT payload FROM identity_record WHERE slot = 1").toArray()[0];
@@ -44,16 +46,24 @@ export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
     return { ok: true };
   };
   const now = Date.now();
-  if (command.op === "issue" || command.op === "cancel" || command.op === "ticket" || command.op === "link" || command.op === "unlink") {
+  if (command.op === "access" || command.op === "issue" || command.op === "cancel" || command.op === "ticket" || command.op === "link" || command.op === "unlink") {
     const google: Google = row ? JSON.parse(row.payload) : {};
+    if (command.op === "access") {
+      if (!google.member || google.member !== command.member) return denied;
+      if (!google.envelope && command.envelope) {
+        google.envelope = command.envelope;
+        store(google);
+      }
+      return { ok: true, envelope: google.envelope };
+    }
     if (command.op === "unlink") return google.member === command.member ? drop() : denied;
     if (command.op === "issue") return store({ ...google, ticket: command.ticket, expires: now + oauthSeconds * 1000 });
     if (google.ticket !== command.ticket || !google.expires || google.expires <= now) return denied;
-    if (command.op === "cancel") return google.member ? store({ member: google.member }) : drop();
-    if (command.op === "ticket") return { ok: true, member: google.member };
+    if (command.op === "cancel") return google.member ? store({ member: google.member, envelope: google.envelope }) : drop();
+    if (command.op === "ticket") return { ok: true, member: google.member, envelope: google.envelope };
     if (command.op !== "link" || (google.member && google.member !== command.member)) return denied;
     // Consume and bind in the same turn. A concurrent redemption sees no ticket.
-    return store({ member: command.member });
+    return store({ member: command.member, envelope: google.envelope ?? command.envelope });
   }
   let member: Member | undefined = row && JSON.parse(row.payload);
   if (command.op === "prepare" || command.op === "login") {
@@ -140,7 +150,7 @@ async function googleTicket(request: Request, ns: Namespace) {
   const ticket = await parseCookie(request, ticketCookie);
   if (!ticket) return null;
   const info = await ns.getByName("google:" + ticket.id).auth({ op: "ticket", ticket: ticket.hash });
-  return info.ok ? { ...ticket, member: info.member } : null;
+  return info.ok ? { ...ticket, member: info.member, envelope: info.envelope } : null;
 }
 
 
@@ -190,31 +200,49 @@ async function callback(request: Request, ns: Namespace, env: AuthEnv) {
   }
 }
 
-async function login(request: Request, ns: Namespace, body: Record<string, unknown>) {
-  const { vault, keyring, proof, consent, create, google } = body;
-  if (consent !== true || typeof vault !== "string" || !credential.test(vault) ||
-      typeof keyring !== "string" || !credential.test(keyring) ||
-      typeof proof !== "string" || !credential.test(proof)) return result({ error: "invalid" }, 400);
-  const ticket = google === true ? await googleTicket(request, ns) : null;
+// Legacy data may only be migrated when its key matches an already authenticated
+// Google account. Never assign a browser's unrelated records to a new account.
+async function migrate(value: unknown, expected: string) {
+  if (typeof value !== "string" || !credential.test(value)) return null;
+  const account = await identityFromKey(value);
+  return account.id === expected ? value : null;
+}
+
+async function access(request: Request, ns: Namespace, body: Record<string, unknown>, kek: string) {
+  const session = await activeSession(request, ns);
+  if (!session) return result({ error: "login" }, 401);
+  const { id, google } = session;
+  const identity = ns.getByName("google:" + google);
+  let record = await identity.auth({ op: "access", member: id });
+  if (!record.ok) return result({ error: "login" }, 401);
+  if (!record.envelope) {
+    const secret = await migrate(body.legacy, id);
+    if (!secret) return result({ error: "migration" }, 409);
+    record = await identity.auth({ op: "access", member: id, envelope: await sealKey(kek, google, id, secret) });
+  }
+  if (!record.ok || !record.envelope) return result({ error: "account" }, 403);
+  const key = await unsealKey(kek, google, id, record.envelope);
+  return result({ key, vault: id, signedIn: true, googleLinked: true });
+}
+
+async function login(request: Request, ns: Namespace, body: Record<string, unknown>, kek: string) {
+  const ticket = await googleTicket(request, ns);
   if (!ticket) return result({ error: "google" }, 403);
-  const id = await digest("adieu:v1/vault/" + vault);
-  if (ticket.member && ticket.member !== id) return result({ error: "google" }, 403);
-  const mailbox = await digest("adieu:v1/keyring/" + keyring);
-  const login = await digest("adieu/login/" + proof);
+  const key = !ticket.member ? random() : ticket.envelope
+    ? await unsealKey(kek, ticket.id, ticket.member, ticket.envelope)
+    : await migrate(body.legacy, ticket.member);
+  if (!key) return result({ error: "migration" }, 409);
+  const { id, mailbox, login } = await identityFromKey(key);
+  if (ticket.member && id !== ticket.member) return result({ error: "account" }, 403);
   const secret = random();
   const hash = await digest(sessionCookie + "/" + secret);
   const member = ns.getByName("member:" + id);
   const identity = ns.getByName("google:" + ticket.id);
-  const command = { login, hash, mailbox, google: ticket.id, create: create === true };
-  // Check proofs and ownership before consuming a ticket. A mistyped recovery
-  // code must not permanently attach a Google identity to a nonexistent vault.
-  let prepared = await member.auth({ op: "prepare", ...command });
-  if (prepared.missing && await ns.getByName("vault:" + id).execute({ op: "exists" })) {
-    command.create = true;
-    prepared = await member.auth({ op: "prepare", ...command });
-  }
-  if (!prepared.ok) return result({ error: prepared.missing ? "missing" : "account" }, 403);
-  const linked = await identity.auth({ op: "link", ticket: ticket.hash, member: id });
+  const command = { login, hash, mailbox, google: ticket.id, create: !ticket.member || !!ticket.envelope };
+  const prepared = await member.auth({ op: "prepare", ...command });
+  if (!prepared.ok) return result({ error: "account" }, 403);
+  const envelope = ticket.envelope ?? await sealKey(kek, ticket.id, id, key);
+  const linked = await identity.auth({ op: "link", ticket: ticket.hash, member: id, envelope });
   if (!linked.ok) return result({ error: "google" }, 403);
   // Recheck atomically at session creation, in case another Google identity
   // claimed a previously unlinked legacy vault while the ticket was redeemed.
@@ -225,7 +253,7 @@ async function login(request: Request, ns: Namespace, body: Record<string, unkno
   }
   const previous = await parseCookie(request, sessionCookie);
   if (previous) await ns.getByName("member:" + previous.id).auth({ op: "logout", hash: previous.hash });
-  const response = result({ signedIn: true, googleLinked: !!registered.google });
+  const response = result({ key, vault: id, signedIn: true, googleLinked: !!registered.google });
   setCookie(response, ticketCookie);
   return setCookie(response, sessionCookie, id + "." + secret, sessionSeconds);
 }
@@ -259,8 +287,8 @@ function clearCookies() {
 
 export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) {
   const url = new URL(request.url);
-  env={GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID?.trim(), GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET?.trim()};
-  const enabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  env={VAULT_WRAPPING_KEY: env.VAULT_WRAPPING_KEY?.trim(), GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID?.trim(), GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET?.trim()};
+  const enabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && validWrappingKey(env.VAULT_WRAPPING_KEY));
   if (url.pathname === callbackPath && request.method === "GET") return callback(request, ns, env);
   if (url.pathname === "/api/auth/status" && request.method === "GET") {
     const session = await activeSession(request, ns);
@@ -296,12 +324,12 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   let body;
   try { body = JSON.parse(text); } catch { return result({ error: "input" }, 400); }
   if (!body || typeof body !== "object") return result({ error: "input" }, 400);
-  if (url.pathname === "/api/auth/session") {
+  if (url.pathname === "/api/auth/session" || url.pathname === "/api/auth/access") {
     if (!enabled) return result({ error: "google" }, 403);
-    return login(request, ns, body);
+    return url.pathname.endsWith("/access") ? access(request, ns, body, env.VAULT_WRAPPING_KEY!) : login(request, ns, body, env.VAULT_WRAPPING_KEY!);
   }
   if (url.pathname === "/api/auth/delete") return remove(request, ns, body);
-  if (url.pathname === "/api/auth/google/start" && body.consent === true) {
+  if (url.pathname === "/api/auth/google/start") {
     if (!enabled) return result({ error: "unavailable" }, 503);
     return start(url, env.GOOGLE_CLIENT_ID!);
   }

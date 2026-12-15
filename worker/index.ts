@@ -5,6 +5,7 @@ import { VaultStorage } from './storage'
 export { VaultStorage }
 
 type Env = {
+  VAULT_WRAPPING_KEY?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   VAULT: DurableObjectNamespace<VaultStorage>

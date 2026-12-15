@@ -1,7 +1,3 @@
-.join {
-  gap: 14px;
-  background: linear-gradient(172deg, var(--mist), var(--paper) 48%);
-}
 .joinHeading {
   display: flex;
   gap: 17px;
@@ -17,48 +13,70 @@
   color: var(--dim);
   font-size: 14px;
 }
-.consents {
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  display: grid;
-  gap: 11px;
-  background: var(--paper);
-  padding: 18px;
-}
-.consents label {
-  display: flex;
+
+button.googleLogin {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  background: #fff;
+  color: #152b42;
+  font-size: 15px;
+  font-weight: 640;
+  padding: 10px 21px;
+  border-radius: 999px;
+  border: 1px solid #152b423b;
+  letter-spacing: -0.025em;
+  transition:
+    transform 0.32s cubic-bezier(0.17, 1.5, 0.31, 1),
+    box-shadow 0.25s;
 }
-.consents label input {
-  width: 19px;
-  height: 19px;
-  accent-color: #7461ce;
-  margin: 0;
+button.googleLogin:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 #0a172719;
 }
-.consents a,
+button.googleLogin:active {
+  transform: scale(0.94);
+}
+header nav button.googleLogin:is([aria-label]) {
+  padding: 8px 15px;
+  background: #fff;
+  color: #152b42;
+  min-height: 36px;
+  height: auto;
+  width: auto;
+  white-space: nowrap;
+}
+header nav button.googleLogin:is([aria-label]) svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+header nav button.googleLogin:is([aria-label]) span {
+  display: inline;
+}
+@media (max-width: 490px) {
+  header nav button.googleLogin:is([aria-label]) {
+    font-size: 13px;
+    min-width: auto;
+    min-height: 33px;
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  header nav button.googleLogin:is([aria-label]) svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.welcome .googleLogin {
+  width: 100%;
+  min-height: 52px;
+  font-size: 17px;
+}
 .policyLinks a {
   text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
-}
-.consents small {
-  line-height: 1.63;
-  font-size: 13px;
-  color: var(--dim);
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
-}
-.googleLogin {
-  height: 46px;
-  background: white;
-  border: 1px solid #747775;
-  color: #1f1f1f;
-}
-.googleLogin:not(:disabled):hover {
-  background: #f5f8fd;
-  color: #152140;
+  text-underline-offset: 4px;
 }
 .policyLinks {
   display: flex;
@@ -151,7 +169,7 @@
 }
 .guide article a,
 .guide nav a:hover {
-  color: var(--iris);
+  color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -162,12 +180,6 @@
   }
   .joinHeading {
     gap: 12px;
-  }
-  .consents {
-    padding: 14px;
-  }
-  .join {
-    padding: 20px;
   }
   .policyLinks {
     gap: 12px;

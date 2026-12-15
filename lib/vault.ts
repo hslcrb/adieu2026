@@ -1,7 +1,7 @@
-// Browser-only vault. No data-bearing request uses query parameters or follows redirects.
+// Browser encryption. The authenticated server is the source of truth.
 export type Share = { id: string; key: string; version: number };
 export type Letter = { from: string; body: string };
-export type InboxLetter = Letter & { id: string; createdAt: number; unreadable?: boolean };
+export type InboxLetter = Letter & { id: string; createdAt: number; unreadable?: boolean; deliverAt?: number };
 export type VaultState<T> = {
   data: T | null;
   version: number;
@@ -21,7 +21,6 @@ const ecdh = { name: "ECDH", namedCurve: "P-256" };
 const secretFormat = /^[\w-]{43}$/;
 const publicFormat = /^[\w-]{43}\.[\w-]{87}$/;
 const damaged = "키가 맞지 않거나 기록이 손상되어 열 수 없어요";
-const noSpace = "기기 저장 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요";
 let sessionRoot: string | undefined;
 
 function random(length: number) {
@@ -54,80 +53,60 @@ function validateSecret(key: string) {
   if (!secretFormat.test(key) || encode(decode(key)) !== key) throw new Error(damaged);
 }
 
-let deviceKey: Promise<CryptoKey> | undefined;
-
-// Store a non-exportable wrapping key separately from the encrypted cache.
-// A read/write transaction makes first use atomic even in concurrent tabs.
-async function loadDeviceKey() {
-  const initial = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  return new Promise<CryptoKey>((resolve, reject) => {
+// A previous release stored a wrapped key locally. Read it only for an
+// existing matching Google identity. New accounts never create device keys.
+async function oldDeviceKey() {
+  return new Promise<CryptoKey | undefined>((resolve, reject) => {
     const request = indexedDB.open("adieu:v1", 1);
     request.onerror = () => reject(request.error);
-    request.onupgradeneeded = () => request.result.createObjectStore("keys");
     request.onsuccess = () => {
       const db = request.result;
-      const tx = db.transaction("keys", "readwrite");
-      const store = tx.objectStore("keys");
-      const get = store.get("device");
-      get.onsuccess = () => {
-        if (!get.result) store.add(initial, "device");
-      };
-      tx.oncomplete = () => {
-        db.close();
-        resolve(get.result ?? initial);
-      };
-      tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
+      if (!db.objectStoreNames.contains("keys")) { db.close(); resolve(undefined); return; }
+      const get = db.transaction("keys", "readonly").objectStore("keys").get("device");
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+      db.close();
     };
   });
 }
-
-async function wrappingKey() {
-  if (!globalThis.crypto?.subtle) throw new Error("암호화하려면 HTTPS로 접속해 주세요");
+export async function legacyFor(member?: string) {
+  if (!member) return;
   try {
-    return await (deviceKey ??= loadDeviceKey());
-  } catch {
-    deviceKey = undefined;
-    throw new Error("이 브라우저에서 사이트 데이터 저장을 허용해 주세요");
-  }
+    const old = localStorage.getItem(rootKey);
+    if (!old) return;
+    const device = await oldDeviceKey();
+    if (!device) return;
+    const wrapped = decode(old);
+    const plain = await crypto.subtle.decrypt({
+      name: "AES-GCM", iv: wrapped.subarray(0,12), additionalData: utf8.encode(rootKey),
+    }, device, wrapped.subarray(12));
+    const secret = encode(new Uint8Array(plain));
+    if ((await owner("vault",secret)).id === member) return secret;
+  } catch { /* A blocked storage API must not prevent account access. */ }
 }
 
-async function storeRoot(secret: string) {
-  const iv = random(12);
-  const cipher = await crypto.subtle.encrypt({
-    name: "AES-GCM", iv, additionalData: utf8.encode(rootKey),
-  }, await wrappingKey(), decode(secret));
-  const wrapped = encode(join(iv, new Uint8Array(cipher)));
-  localStorage.setItem(rootKey, wrapped);
-  sessionRoot = wrapped;
+async function root() {
+  if (!sessionRoot) throw new Error("Google 계정으로 로그인해 주세요");
+  return sessionRoot;
 }
 
-async function root(create = false) {
-  const key = await wrappingKey();
-  const stored = localStorage.getItem(rootKey);
-  if (sessionRoot && sessionRoot !== stored) {
-    throw new Error("다른 창에서 기록 보관함을 바꿨어요. 새로고침해 주세요");
-  }
-  if (!stored) {
-    if (!create) throw new Error("로그인 후 기록을 열어 주세요");
-    const secret = encode(random(32));
-    await storeRoot(secret);
-    return secret;
-  }
+export async function useSessionKey(secret: string, expected: string) {
+  validateSecret(secret);
+  const access = await owner("vault", secret);
+  if (access.id !== expected) throw new Error(damaged);
+  if (sessionRoot !== secret) drafts.clear();
+  sessionRoot = secret;
   try {
-    const wrapped = decode(stored);
-    const secret = await crypto.subtle.decrypt({
-      name: "AES-GCM", iv: wrapped.subarray(0, 12), additionalData: utf8.encode(rootKey),
-    }, key, wrapped.subarray(12));
-    sessionRoot = stored;
-    return encode(new Uint8Array(secret));
-  } catch {
-    throw new Error("기기 키를 잃어버렸어요. 복구 코드로 기록을 다시 열어 주세요");
-  }
+    const old = localStorage.getItem(cacheKey(access));
+    if (old) {
+      const record = JSON.parse(old) as Cache;
+      if (record.pending && !drafts.has(access.id)) {
+        await unsealVault(access, record);
+        drafts.set(access.id, record);
+      }
+    }
+  } catch { /* Never delete an unreadable legacy draft. */ }
 }
-
 async function derive(secret: Bytes, label: string) {
   const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
   return new Uint8Array(await crypto.subtle.deriveBits({
@@ -195,7 +174,8 @@ async function api<T>(path: string, token?: string, method = "GET", body?: objec
     if (typeof window !== "undefined") window.dispatchEvent(new Event("adieu:session-ended"));
     throw new Error("다시 로그인해 주세요");
   }
-  if (response.status === 403) throw new Error("이 보관함의 복구 코드가 맞는지 확인해 주세요");
+  if (response.status === 422 && path.startsWith("mail/")) throw new Error("도착 시간이 지났어요. 미래의 시간을 다시 선택해 주세요");
+  if (response.status === 403) throw new Error("이 기록을 열 수 없어요. 로그인한 Google 계정을 확인해 주세요");
   if (response.status === 409) throw new VaultConflictError();
   if (response.status === 413) throw new Error("저장할 내용이 너무 커요");
   if (response.status === 429) throw new Error("요청이 많거나 편지함이 가득 찼어요. 잠시 후 다시 시도해 주세요");
@@ -240,19 +220,29 @@ function cacheKey(owner: Owner) {
   return "adieu:v1:cache:" + owner.id;
 }
 
-function cached(owner: Owner): Cache | null {
-  const value = localStorage.getItem(cacheKey(owner));
-  return value ? JSON.parse(value) : null;
+// Only keep an in-flight write in RAM. Never mark a change saved before
+// the server acknowledges it. A retry reuses its ciphertext and version.
+const drafts = new Map<string, Cache>();
+function cached(access: Owner) { return drafts.get(access.id) ?? null; }
+function cache(access: Owner, record: RecordBox, pending: boolean) {
+  if (pending) drafts.set(access.id, { ...record, pending });
+  else drafts.delete(access.id);
 }
-
-function cache(owner: Owner, record: RecordBox, pending: boolean) {
+async function finishMigration(access: Owner, acknowledged: RecordBox | null, resolved = false) {
   try {
-    localStorage.setItem(cacheKey(owner), JSON.stringify({ ...record, pending }));
-  } catch {
-    throw new Error(noSpace);
-  }
+    const old = localStorage.getItem(cacheKey(access));
+    if (old) {
+      const entry = JSON.parse(old) as Cache;
+      if (entry.pending && !resolved && entry.box !== acknowledged?.box) return;
+      if (!acknowledged && !resolved) return;
+      localStorage.removeItem(cacheKey(access));
+    }
+    if (localStorage.getItem(rootKey) && await legacyFor(access.id) === sessionRoot) {
+      localStorage.removeItem(rootKey);
+      indexedDB.deleteDatabase("adieu:v1");
+    }
+  } catch { /* Restricted storage is fine on a new browser. */ }
 }
-
 function unsealVault<T>(access: Owner, record: RecordBox) {
   return open<T>(decode(record.box), access.key, "vault/" + access.id + "/" + record.version);
 }
@@ -266,9 +256,11 @@ async function localState<T>(access: Owner, local: Cache | null, conflict = fals
 }
 
 async function save<T>(data: T, version: number, access: Owner) {
-  const box = encode(await seal(data, access.key, "vault/" + access.id + "/" + (version + 1)));
+  let box = encode(await seal(data, access.key, "vault/" + access.id + "/" + (version + 1)));
+  const draft = cached(access);
+  if (draft?.version === version + 1 && JSON.stringify(await unsealVault(access, draft)) === JSON.stringify(data))
+    box = draft.box;
   const record = { version: version + 1, box };
-  // Persist an encrypted draft first, including while the HTTP request is in flight.
   cache(access, record, true);
   try {
     await put("vault", access.token, record);
@@ -277,6 +269,7 @@ async function save<T>(data: T, version: number, access: Owner) {
     throw error;
   }
   cache(access, record, false);
+  await finishMigration(access, record, true);
   return { version: version + 1, offline: false };
 }
 
@@ -298,9 +291,10 @@ export function readVault<T>(): Promise<VaultState<T>> {
       )) return localState<T>(access, local, true);
       const data = remote ? await unsealVault<T>(access, remote) : null;
       if (remote) cache(access, remote, false);
+      await finishMigration(access, remote);
       return { data, version: remote?.version ?? 0, offline: false, pending: false, conflict: false };
     } catch (error) {
-      if (error instanceof OfflineError || error instanceof VaultConflictError) {
+      if (local && (error instanceof OfflineError || error instanceof VaultConflictError)) {
         return localState<T>(access, local, error instanceof VaultConflictError);
       }
       throw error;
@@ -330,31 +324,10 @@ export function resolveConflict<T>(choice: "local" | "remote"): Promise<VaultSta
     if (!remote) throw new Error("서버에 보관된 기록이 없어요");
     const data = await unsealVault<T>(access, remote);
     cache(access, remote, false);
+    await finishMigration(access, remote, true);
     return { data, version: remote.version, offline: false, pending: false, conflict: false };
   });
 }
-
-export function exportRecovery() {
-  return locked(async () => "AD26-" + await root());
-}
-
-export function importRecovery(code: string): Promise<void> {
-  return locked(async () => {
-    const secret = code.trim().replace(/^AD26-/, "");
-    validateSecret(secret);
-    const access = await owner("vault", secret);
-    const remote = await fetchBox("vault", access.token);
-    if (!remote) throw new Error("복구 코드를 확인해 주세요. 서버에 저장된 기록이 없어요");
-    await unsealVault(access, remote);
-    const previous = await root().catch(() => null);
-    if ((previous && cached(await owner("vault", previous))?.pending) || cached(access)?.pending) {
-      throw new Error("이 기기에서 저장을 마친 뒤에 복구해 주세요");
-    }
-    cache(access, remote, false);
-    await storeRoot(secret);
-  });
-}
-
 async function readRing(access: Owner): Promise<Ring | null> {
   const record = await fetchBox("keyring", access.token);
   if (!record) return null;
@@ -438,38 +411,73 @@ function validLetter(letter: Letter) {
     typeof letter.body === "string" && !!letter.body.trim() && letter.body.length <= 4000;
 }
 
-export async function sendLetter(publicKey: string, letter: Letter): Promise<void> {
+export type SealedLetter = { recipient: string; id: string; box: string; deliverAt?: number };
+export type ScheduledLetter = { id: string; createdAt: number; deliverAt: number };
+type MailRow = { id: string; createdAt: number; deliverAt?: number | null; box: string };
+
+function mailContext(publicKey: string, id: string, deliverAt?: number | null) {
+  return "mail/" + publicKey + "/" + id + (deliverAt == null ? "" : "/at/" + deliverAt);
+}
+
+export async function prepareLetter(destination: string, letter: Letter, deliverAt?: number): Promise<SealedLetter> {
+  if (deliverAt !== undefined && (!Number.isSafeInteger(deliverAt) || deliverAt < 1)) {
+    throw new Error("도착할 날짜와 시간을 확인해 주세요");
+  }
+  const publicKey = destination === "self" ? await locked(async () => mailbox(await root())) : destination;
   if (!publicFormat.test(publicKey)) throw new Error("편지함 주소를 확인해 주세요");
   if (!validLetter(letter)) throw new Error("보내는 이름은 60자, 편지 내용은 1자에서 4000자까지 적어 주세요");
   const [recipient, raw] = publicKey.split(".");
   const ephemeral = await crypto.subtle.generateKey(ecdh, false, ["deriveBits"]);
   const id = encode(random(16));
-  const context = "mail/" + publicKey + "/" + id;
+  const context = mailContext(publicKey, id, deliverAt);
   const key = await letterKey(ephemeral.privateKey, decode(raw), context);
   const encrypted = await seal({ from: letter.from, body: letter.body }, key, context);
   const box = encode(join(await exportPublic(ephemeral.publicKey), encrypted));
-  await api("mail/" + recipient, undefined, "POST", { id, box });
+  return { recipient, id, box, deliverAt };
 }
 
-export async function listLetters(): Promise<InboxLetter[]> {
-  const access = await locked(async () => owner("keyring", await root()));
-  const ring = await readRing(access);
-  if (!ring) return [];
+export async function postLetter({ recipient, id, box, deliverAt }: SealedLetter): Promise<void> {
+  validateSecret(recipient);
+  await api("mail/" + recipient, undefined, "POST", { id, box, deliverAt });
+}
+
+export async function sendLetter(publicKey: string, letter: Letter, deliverAt?: number): Promise<void> {
+  await postLetter(await prepareLetter(publicKey, letter, deliverAt));
+}
+
+async function openLetters(rows: MailRow[], ring: Ring): Promise<InboxLetter[]> {
   const privateKey = await crypto.subtle.importKey("jwk", ring.privateKey, ecdh, false, ["deriveBits"]);
-  const rows = await api<{ id: string; createdAt: number; box: string }[]>("mail", access.token);
-  return Promise.all(rows.map(async ({ id, createdAt, box }) => {
+  return Promise.all(rows.map(async ({ id, createdAt, box, deliverAt }) => {
+    const metadata = deliverAt == null ? { id, createdAt } : { id, createdAt, deliverAt };
     try {
       const bytes = decode(box);
-      const context = "mail/" + ring.publicKey + "/" + id;
+      const context = mailContext(ring.publicKey, id, deliverAt);
       const key = await letterKey(privateKey, bytes.subarray(0, 65), context);
       const letter = await open<Letter>(bytes.subarray(65), key, context);
       if (!validLetter(letter)) throw new Error(damaged);
-      return { id, createdAt, from: letter.from, body: letter.body };
+      return { ...metadata, from: letter.from, body: letter.body };
     } catch {
       // One malformed anonymous submission must not block deletion or other letters.
-      return { id, createdAt, unreadable: true, from: "", body: "손상되어 읽을 수 없는 편지예요" };
+      return { ...metadata, unreadable: true, from: "", body: "손상되어 읽을 수 없는 편지예요" };
     }
   }));
+}
+
+// Export deliberately uses the delivered-only API. No drafts, future rows,
+// recipient addresses or retry packets are included in an archive.
+export async function listLetters(): Promise<InboxLetter[]> {
+  const access = await locked(async () => owner("keyring", await root()));
+  const ring = await readRing(access);
+  return ring ? openLetters(await api<MailRow[]>("mail", access.token), ring) : [];
+}
+
+export async function readMailbox() {
+  const access = await locked(async () => owner("keyring", await root()));
+  const ring = await readRing(access);
+  const { serverTime, scheduled, letters } = await api<{
+    serverTime: number; scheduled: ScheduledLetter[]; letters: MailRow[];
+  }>("mail/inbox", access.token);
+  return { serverTime, scheduled, letters: ring ? await openLetters(letters, ring) : [] };
 }
 
 export async function deleteLetter(id: string): Promise<void> {
@@ -478,38 +486,11 @@ export async function deleteLetter(id: string): Promise<void> {
   await api("mail/" + id, access.token, "DELETE");
 }
 
-// Authentication proofs are derived independently of the keys used to seal data.
-// The browser never supplies its recovery code or any AES key to the Worker.
-export function hasLocalKey() {
-  return !!localStorage.getItem(rootKey);
+export async function accountProof() {
+  const secret = await root();
+  return { proof: encode(await derive(decode(secret), "account/login")) };
 }
 
-export function accountProof(code?: string) {
-  return locked(async () => {
-    const secret = code === undefined ? await root(true) : code.trim().replace(/^AD26-/, "");
-    validateSecret(secret);
-    const vault = await owner("vault", secret);
-    const ring = await owner("keyring", secret);
-    if (code !== undefined && hasLocalKey()) {
-      const old = await root().catch(() => null);
-      if (old && old !== secret && cached(await owner("vault", old))?.pending) {
-        throw new Error("기기에 남은 기록을 먼저 저장해 주세요");
-      }
-    }
-    const proof = encode(await derive(decode(secret), "account/login"));
-    return { id: vault.id, vault: vault.token, keyring: ring.token, proof };
-  });
-}
-
-export function acceptAccountKey(code: string) {
-  return locked(async () => {
-    const secret = code.trim().replace(/^AD26-/, "");
-    validateSecret(secret);
-    await storeRoot(secret);
-  });
-}
-
-// Existing pre-account diaries only know their share references on the client.
 // Revoke them before deleting the account. New shares are also tracked server-side.
 export async function revokeLegacyShares() {
   const { data, offline } = await readVault<{ result?: Share; home?: Share }>();
@@ -519,27 +500,9 @@ export async function revokeLegacyShares() {
   }
 }
 
-export function clearLocalVault(force = false) {
+export function clearLocalVault() {
   return locked(async () => {
-    if (!force && hasLocalKey()) {
-      const original = await root().catch(() => null);
-      if (original && cached(await owner("vault", original))?.pending) {
-        throw new Error("기기에 남은 기록을 먼저 저장해 주세요");
-      }
-    }
-    const keys = [rootKey];
-    for (let i = 0; i < localStorage.length; i++) {
-      const name = localStorage.key(i);
-      if (name?.startsWith("adieu:v1:cache:")) keys.push(name);
-    }
-    for (const key of keys) localStorage.removeItem(key);
+    drafts.clear();
     sessionRoot = undefined;
-    deviceKey = undefined;
-    if (typeof indexedDB.deleteDatabase === "function") {
-      await new Promise<void>(resolve => {
-        const request = indexedDB.deleteDatabase("adieu:v1");
-        request.onsuccess = request.onerror = request.onblocked = () => resolve();
-      });
-    }
   });
 }

@@ -17,7 +17,7 @@
   padding: 32px clamp(15px, 4vw, 40px) 66px;
   min-height: 100svh;
   color: var(--ink);
-  background: radial-gradient(ellipse at top, color-mix(in srgb, #9385ec 18%, transparent), transparent 69%), var(--paper);
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--focus) 18%, transparent), transparent 69%), var(--paper);
 }
 
 .brand {
@@ -52,6 +52,8 @@
 }
 
 .box {
+  width: min(100%, 770px);
+  margin-inline: auto;
   padding: clamp(18px, 4vw, 40px);
   color: var(--ink);
 }
@@ -375,7 +377,7 @@
   aspect-ratio: 1.66;
   perspective: 740px;
   background: var(--airmail);
-  box-shadow: 0 2px 2px #3726371a, 0 8px 15px -8px #532e293b, 0 22px 22px -16px #4322203b;
+  box-shadow: 0 2px 2px #132d431a, 0 8px 15px -8px #532e293b, 0 22px 22px -16px #4322203b;
   transition: transform .54s cubic-bezier(.22,1,.48,1.48);
   isolation: isolate;
 }
