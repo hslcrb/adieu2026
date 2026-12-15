@@ -140,7 +140,7 @@
   line-height: 1;
   text-decoration: none;
   font-size: clamp(25px, 2.15vw, 38px);
-  font-family: 'Dancing Script', cursive;
+  font-family: 'Pretendard GOV', sans-serif;
   font-weight: 700;
   color: white;
   letter-spacing: -0.04em;
@@ -150,7 +150,9 @@
   text-shadow: 0 1px 6px #15142144;
 }
 .logo sup {
-  font: normal 0.56em sans-serif;
+  font:
+    normal 0.56em 'Pretendard GOV',
+    sans-serif;
   color: #ffbf8a;
   margin-left: 3px;
   vertical-align: top;
@@ -231,7 +233,6 @@
   padding-bottom: 0.05em;
 }
 .star {
-  font-family: Arial, sans-serif;
   position: relative;
   display: inline-block;
   color: #ffd579;
@@ -547,5 +548,129 @@
   }
   .fly {
     display: none;
+  }
+}
+
+.logo {
+  font-weight: 850;
+  letter-spacing: -0.068em;
+  font-size: clamp(21px, 2vw, 34px);
+  color: inherit;
+  transform: skewX(-9deg) rotate(-3deg);
+}
+.logo span {
+  font-weight: 900;
+}
+.logo sup {
+  display: inline-block;
+  rotate: 15deg;
+}
+.copy h1,
+.copy p {
+  pointer-events: auto;
+  cursor: text;
+}
+.star svg {
+  vertical-align: -0.08em;
+  filter: drop-shadow(0 0 0.18em #ffb23655);
+}
+.portalVisual svg {
+  filter: drop-shadow(0 4px #d12357) drop-shadow(0 10px 10px #9f133866);
+}
+.header .member {
+  border-radius: 40px;
+  min-width: 38px;
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .memories {
+  background: radial-gradient(ellipse at 47% 53%, #fffef9 3%, #f2edff 44%, #d5ebfc 94%);
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .memories:after {
+  background: linear-gradient(#f8fcff73, transparent 22%, transparent 82%, #fff7);
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .speck {
+  color: #7b70bc;
+  background: #8a7fea;
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .frame {
+  background: linear-gradient(150deg, #fff, #ffffff96);
+  box-shadow:
+    0 16px 42px -20px #504a87a6,
+    0 3px 12px #5d507724;
+}
+:global(html[data-theme='light']) .hero[data-field='true'][data-peek='false'] .copy {
+  color: #202437;
+}
+:global(html[data-theme='light']) .hero[data-field='true'][data-peek='false'] .copy p {
+  color: #51506b;
+}
+:global(html[data-theme='light']) .hero[data-field='true'][data-peek='false'] .word {
+  background-image: linear-gradient(115deg, #c73579, #dd594f, #b26720);
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .star {
+  color: #ffae23;
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .star small {
+  color: #ff8773;
+}
+:global(html[data-theme='light']) .hero[data-field='true'][data-peek='false'] .start {
+  background: #191b30;
+  color: white;
+  box-shadow:
+    0 8px 24px #573c771a,
+    inset 0 2px 1px #ffffff50;
+}
+:global(html[data-theme='light'])
+  .hero[data-field='true'][data-launch='false']
+  :is(.logo, .bottom, .header button, .bottom a, .bottom button) {
+  color: #262340;
+  text-shadow: none;
+}
+:global(html[data-theme='light'])
+  .hero[data-field='true']
+  :is(.header .home, .controls button, .scene, .bottom a) {
+  background: #ffffff94;
+  border-color: #54476825;
+}
+:global(html[data-theme='light']) .hero[data-field='true'] .logo sup {
+  color: #ea703e;
+}
+@media (max-width: 860px) {
+  .header nav {
+    gap: 6px;
+  }
+  .header button span {
+    display: none;
+  }
+  .header button,
+  .header .home {
+    min-width: 39px;
+    padding: 0;
+  }
+}
+@media (max-width: 460px) {
+  .header {
+    left: 14px;
+    right: 14px;
+  }
+  .header nav {
+    gap: 1px;
+  }
+  .logo {
+    font-size: 19px;
+  }
+  .header button,
+  .header .member,
+  .header .home {
+    min-width: 37px;
+  }
+}
+@media (max-width: 350px) {
+  .logo {
+    font-size: 17px;
+  }
+  .header button,
+  .header .member,
+  .header .home {
+    min-width: 33px;
   }
 }

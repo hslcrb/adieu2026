@@ -18,9 +18,11 @@ import {
   MoonStar,
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
+import { ThemeButton } from './Atmosphere'
+import { CircleUserRound, LogIn } from 'lucide-react'
 import styles from './Hero.module.css'
 
-export type Panel = 'calendar' | 'inbox' | 'home' | 'key' | 'diary' | 'review'
+export type Panel = 'calendar' | 'inbox' | 'home' | 'key' | 'diary' | 'review' | 'export'
 const Landscapes = dynamic(() => import('./Landscapes'), { ssr: false })
 const names = ['추억의 조각들', '한여름의 별밤', '봄의 햇살', '푸른 물결']
 const sceneIcons = [Images, MoonStar, Sun, Waves]
@@ -47,10 +49,20 @@ const style = (values: Record<string, string | number>) => values as CSSProperti
 export const photoStyle = (index: number) =>
   style({ '--x': ((index % 4) * 100) / 3 + '%', '--y': (Math.floor(index / 4) * 100) / 3 + '%' })
 
+function Glint() {
+  return (
+    <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 40 40" fill="currentColor">
+      <path d="M20 0C24 15 25 16 40 20C25 24 24 25 20 40C16 25 15 24 0 20C15 16 16 15 20 0" />
+    </svg>
+  )
+}
 export function Logo() {
   return (
     <a className={styles.logo} href="/" aria-label="아듀 2026 처음으로">
-      <span>Adieu</span> 2026<sup>✦</sup>
+      <span>Adieu</span> 2026
+      <sup>
+        <Glint />
+      </sup>
     </a>
   )
 }
@@ -84,7 +96,7 @@ function MemoryField({ paused }: { paused: boolean }) {
             fontSize: 10 + (i % 10),
           })}
         >
-          {i % 10 === 0 ? '✦' : ''}
+          {i % 10 === 0 ? <Glint /> : ''}
         </i>
       ))}
       {frames.map(([x, y, w, a, p, mx, my, mw], i) => (
@@ -149,7 +161,9 @@ function Portal({ kind }: { kind: number }) {
               rotate: ((i * 123) % 70) - 30 + 'deg',
             })}
           >
-            ♥
+            <svg width="1em" height="1em" viewBox="0 0 64 64" fill="currentColor">
+              <path d="M32 57Q4 39 4 21C4 5 24 4 32 17C40 4 60 5 60 21Q60 39 32 57" />
+            </svg>
           </span>
         ))}
       {kind === 1 &&
@@ -224,10 +238,12 @@ export default function Hero({
   open,
   hasDraft,
   overlay,
+  signedIn,
 }: {
   open: (p: Panel) => void
   hasDraft: boolean
   overlay: boolean
+  signedIn: boolean
 }) {
   const [scene, setScene] = useState(0)
   const [pause, toggle] = useState(false)
@@ -281,6 +297,7 @@ export default function Hero({
     <section
       ref={outer}
       className={styles.hero}
+      data-field={!scene}
       data-pause={paused}
       data-launch={launch}
       data-peek={peek || launch}
@@ -309,6 +326,15 @@ export default function Hero({
             <House />
             <span>미니홈피</span>
           </button>
+          <ThemeButton />
+          <button
+            className={styles.member}
+            onClick={() => open('key')}
+            aria-label={signedIn ? '내 계정' : '로그인 · 회원가입'}
+          >
+            {signedIn ? <CircleUserRound /> : <LogIn />}
+            <span>{signedIn ? '내 계정' : '로그인'}</span>
+          </button>
         </nav>
       </header>
       <div className={styles.copy}>
@@ -317,7 +343,10 @@ export default function Hero({
           <br />
           <span className={styles.answer}>
             <span className={styles.star}>
-              ✦<small>✦</small>
+              <Glint />
+              <small>
+                <Glint />
+              </small>
             </span>
             <span className={styles.word}>{peek || launch ? ['사랑', '빛', '꿈'][kind] : ''}이었다</span>
           </span>

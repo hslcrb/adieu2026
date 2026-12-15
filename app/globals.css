@@ -14,8 +14,7 @@ body {
   background: #101017;
   color: #fff;
   font-family:
-    'Pretendard Variable',
-    Pretendard,
+    'Pretendard GOV',
     -apple-system,
     BlinkMacSystemFont,
     'Malgun Gothic',
@@ -493,8 +492,8 @@ dialog[data-panel='calendar'] .body {
 .signoff,
 .instant span {
   font:
-    700 23px/1.2 'Dancing Script',
-    cursive;
+    700 23px/1.2 'Pretendard GOV',
+    sans-serif;
   white-space: nowrap;
 }
 .stickerArea {
@@ -540,7 +539,7 @@ dialog[data-panel='calendar'] .body {
   position: absolute;
   translate: -50% -50%;
   font-size: clamp(31px, 4vw, 52px);
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+
   line-height: 1.15;
   touch-action: none;
   filter: drop-shadow(0 2px 1px #382f491e) drop-shadow(0 0 2px white);
@@ -601,7 +600,7 @@ button.mark:active {
   white-space: normal;
 }
 .signoff {
-  font-family: 'Dancing Script', 'Pretendard Variable', sans-serif;
+  font-family: 'Pretendard GOV', sans-serif;
 }
 .recovery h2,
 .inbox h2,

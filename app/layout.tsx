@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next'
-import 'pretendard/dist/web/variable/pretendardvariable.css'
-import '@fontsource/dancing-script/latin-700.css'
+import { WinterSelection } from '../components/Atmosphere'
 import './globals.css'
+import './winter.css'
+import './member.css'
 
 export const metadata: Metadata = {
   title: 'Adieu 2026 · 아듀 2026',
@@ -11,8 +12,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#101017', width: 'device-width', initialScale: 1 }
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko">
-      <body>{children}</body>
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{document.documentElement.dataset.theme=localStorage.getItem('adieu-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch{document.documentElement.dataset.theme='dark'}",
+          }}
+        />
+      </head>
+      <body>
+        {children}
+        <WinterSelection />
+      </body>
     </html>
   )
 }

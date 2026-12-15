@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowLeft, KeyRound, LockKeyhole, X } from 'lucide-react'
+import { ArrowLeft, LockKeyhole, X } from 'lucide-react'
 import Hero, { type Panel } from './Hero'
 import Countdown from './Countdown'
 import Footer from './Footer'
@@ -9,15 +9,14 @@ import Review from './Review'
 import Diary from './Diary'
 import { Visitor, Inbox } from './Letters'
 import { type Diary as Data, fresh } from '../lib/diary'
-import {
-  readVault,
-  writeVault,
-  exportRecovery,
-  importRecovery,
-  resolveConflict,
-  VaultConflictError,
-} from '../lib/vault'
+import { readVault, writeVault, exportRecovery, resolveConflict, VaultConflictError } from '../lib/vault'
 
+import { getAccount, type AccountState } from '../lib/account'
+import { Gate, SaveKey, Settings, returnPanel } from './Member'
+import { ThemeButton } from './Atmosphere'
+const Export = dynamic(() => import('./Export'), {
+  loading: () => <p className="empty">기록을 모으고 있어요</p>,
+})
 const Calendar = dynamic(() => import('./Calendar'), {
   loading: () => <p className="empty">캘린더를 펼치고 있어요</p>,
 })
@@ -28,6 +27,7 @@ const labels = {
   diary: '나의 다이어리',
   inbox: '편지함',
   key: '보관함과 개인정보',
+  export: '내 기록 내보내기',
 }
 type Status = 'loading' | 'ready' | 'busy' | 'saved' | 'offline' | 'conflict' | 'error'
 const statusText = {
@@ -40,114 +40,11 @@ const statusText = {
   error: '저장 확인',
 }
 
-function Recovery({
-  flush,
-  retry,
-  failed,
-}: {
-  flush: () => Promise<void>
-  retry: () => void
-  failed: boolean
-}) {
-  const [code, setCode] = useState('')
-  const [input, fill] = useState('')
-  const [message, note] = useState('')
-  const [busy, lock] = useState(false)
-  const run = async (fn: () => Promise<void>) => {
-    note('')
-    lock(true)
-    try {
-      await fn()
-    } catch (e) {
-      note((e as Error).message)
-    } finally {
-      lock(false)
-    }
-  }
-  return (
-    <section className="stack recovery">
-      <KeyRound size={32} />
-      <h2>기기를 바꿔도 만날 수 있게</h2>
-      <p>
-        이 기기에서 만든 열쇠로 기록과 편지를 열어요. 브라우저 데이터를 지우거나 기기를 바꾸기 전에 복구
-        코드를 비밀번호 관리 앱 등 안전한 곳에 보관해 주세요
-      </p>
-      <div className="notice">
-        코드를 아는 사람은 내 보관함 전체를 열 수 있어요. 친구에게는 공유 링크만 보내 주세요. 열쇠와
-        코드를 모두 잃으면 복구할 수 없어요
-      </div>
-      {code ? (
-        <>
-          <input aria-label="내 복구 코드" readOnly value={code} onFocus={(e) => e.target.select()} />
-          <button className="pill" onClick={() => setCode('')}>
-            코드 숨기기
-          </button>
-        </>
-      ) : (
-        <button
-          disabled={busy || failed}
-          className="solid"
-          onClick={() =>
-            run(async () => {
-              await flush()
-              setCode(await exportRecovery())
-            })
-          }
-        >
-          내 복구 코드 확인
-        </button>
-      )}
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (
-            confirm(
-              '현재 보관함을 떠나 입력한 보관함으로 전환할까요? 현재 기록으로 돌아오려면 기존 코드가 필요해요',
-            )
-          )
-            void run(async () => {
-              await importRecovery(input)
-              location.reload()
-            })
-        }}
-      >
-        <label>
-          다른 기기에서 이어 쓰기
-          <input
-            required
-            type="password"
-            autoComplete="off"
-            placeholder="AD26-로 시작하는 복구 코드"
-            value={input}
-            onChange={(e) => fill(e.target.value)}
-          />
-        </label>
-        <button disabled={busy || !input.trim()} className="pill">
-          코드로 열기
-        </button>
-      </form>
-      {message && <div role="alert">{message}</div>}
-      <button className="textBtn" disabled={busy} onClick={retry}>
-        저장 상태 다시 확인
-      </button>
-      <details>
-        <summary>어떻게 보호하나요?</summary>
-        <p>
-          회고, 일정, 사진, 편지 본문을 기기에서 암호화해요. 서버에는 암호문과 식별자, 시각, 크기 등의
-          정보가 남아요. 공유 주소의 # 뒤에는 해당 페이지의 열쇠만 들어가요. 링크를 닫아도 이미 복사된
-          내용은 회수할 수 없어요.
-        </p>
-        <p>
-          기기 잠금을 사용하고 공용 기기는 피하세요. 감염된 기기나 변조된 웹앱이 화면과 키를 읽는 위험은
-          암호화로 막을 수 없어요.
-        </p>
-      </details>
-    </section>
-  )
-}
-
 export default function Adieu() {
+  const [account, setAccount] = useState<AccountState | null>(null)
+  const [failure, fail] = useState('')
+  const [code, show] = useState('')
+  const signedIn = account?.signedIn ?? false
   const [visiting, visit] = useState(false)
   const [panel, set] = useState<Panel | null>(null)
   const [data, render] = useState(fresh)
@@ -158,7 +55,7 @@ export default function Adieu() {
   const draft = useRef(fresh),
     version = useRef(0),
     dirty = useRef(false),
-    blocked = useRef(false)
+    blocked = useRef(true)
   const pending = useRef(Promise.resolve())
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const synced = useRef(false)
@@ -220,12 +117,50 @@ export default function Adieu() {
       note((e as Error).message)
     }
   }, [])
-  useEffect(() => {
-    if (/^\/(home|result)\//.test(location.pathname)) {
-      visit(true)
-      return
+  const connected = useCallback(
+    async (state: AccountState, backup: boolean) => {
+      setAccount(state)
+      if (state.signedIn) {
+        if (backup) show(await exportRecovery())
+        await initialize()
+      }
+    },
+    [initialize],
+  )
+  const inspect = useCallback(async () => {
+    fail('')
+    const google = new URLSearchParams(location.search).has('adieu_google')
+    try {
+      const state = await getAccount()
+      const visitor = /^\/(home|result)\//.test(location.pathname)
+      visit(visitor)
+      if (google || state.needsKey || state.error) {
+        const destination = sessionStorage.getItem(returnPanel)
+        sessionStorage.removeItem(returnPanel)
+        set(destination && Object.hasOwn(labels, destination) ? (destination as Panel) : 'key')
+      }
+      await connected(state, google && state.signedIn && !state.error)
+    } catch (error) {
+      fail((error as Error).message)
+      visit(/^\/(home|result)\//.test(location.pathname))
     }
-    void initialize()
+  }, [connected])
+  useEffect(() => {
+    void inspect()
+    const expired = () => {
+      blocked.current = true
+      setAccount(null)
+      show('')
+      void inspect()
+    }
+    window.addEventListener('adieu:session-ended', expired)
+    const protect = (e: BeforeUnloadEvent) => {
+      if (dirty.current) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('beforeunload', protect)
     const online = () => {
       if (!blocked.current && dirty.current) void save().catch(() => {})
     }
@@ -236,10 +171,12 @@ export default function Adieu() {
     document.addEventListener('visibilitychange', hide)
     return () => {
       window.removeEventListener('online', online)
+      window.removeEventListener('adieu:session-ended', expired)
+      window.removeEventListener('beforeunload', protect)
       document.removeEventListener('visibilitychange', hide)
       clearTimeout(timer.current)
     }
-  }, [initialize, save])
+  }, [inspect, save])
   useEffect(() => {
     const el = dialog.current
     if (!el) return
@@ -247,29 +184,43 @@ export default function Adieu() {
       if (!el.open) el.showModal()
       scroll.current?.scrollTo(0, 0)
     } else el.close()
-  }, [panel])
+  }, [panel, code, signedIn])
   const open = (p: Panel) => {
     if (dirty.current && !blocked.current) void save().catch(() => {})
     set(p)
   }
   const close = () => {
+    if (code) return
     set(null)
     if (dirty.current && !blocked.current) void save().catch(() => {})
   }
-  if (visiting) return <Visitor />
+
   const ready = !blocked.current && status !== 'loading'
   const editor = { diary: data, change }
   return (
-    <main id="top">
-      <Hero open={open} hasDraft={data.answers.some((v) => v.trim())} overlay={!!panel} />
-      <div id="countdown">
-        <Countdown onOpen={() => open('calendar')} />
-      </div>
-      <Footer onOpen={() => open('key')} />
+    <>
+      {visiting ? (
+        <Visitor canSend={signedIn && !code} onJoin={() => open('key')} />
+      ) : (
+        <main id="top">
+          <Hero
+            signedIn={signedIn}
+            open={open}
+            hasDraft={data.answers.some((v) => v.trim())}
+            overlay={!!panel}
+          />
+          <div id="countdown">
+            <Countdown onOpen={() => open('calendar')} />
+          </div>
+          <Footer onOpen={() => open('key')} />
+        </main>
+      )}
       <dialog
         ref={dialog}
-        aria-label={panel ? labels[panel] : undefined}
-        data-panel={panel}
+        aria-label={
+          code ? '복구 코드 저장' : !signedIn ? '로그인 · 회원가입' : panel ? labels[panel] : undefined
+        }
+        data-panel={signedIn && !code ? panel : 'key'}
         onCancel={(e) => {
           e.preventDefault()
           close()
@@ -281,22 +232,30 @@ export default function Adieu() {
         {panel && (
           <div className="sheet">
             <div className="bar">
-              {panel === 'diary' && (
-                <button aria-label="회고로 돌아가기" onClick={() => open('review')}>
+              {signedIn && !code && (panel === 'diary' || panel === 'export') && (
+                <button
+                  aria-label="돌아가기"
+                  onClick={() => open(panel === 'export' ? 'key' : 'review')}
+                >
                   <ArrowLeft size={19} />
                 </button>
               )}
-              <b>{labels[panel]}</b>
-              <button className="saveState" title="복구 코드와 개인정보" onClick={() => open('key')}>
-                <LockKeyhole size={13} />
-                {statusText[status]}
-              </button>
-              <button className="close" aria-label="닫기" onClick={close}>
-                <X size={20} />
-              </button>
+              <b>{code ? '복구 코드 저장' : signedIn ? labels[panel] : '로그인 · 회원가입'}</b>
+              <ThemeButton />
+              {signedIn && !code && (
+                <button className="saveState" title="복구 코드와 개인정보" onClick={() => open('key')}>
+                  <LockKeyhole size={13} />
+                  {statusText[status]}
+                </button>
+              )}
+              {!code && (
+                <button className="close" aria-label="닫기" onClick={close}>
+                  <X size={20} />
+                </button>
+              )}
             </div>
             <div ref={scroll} className="body">
-              {message && (
+              {signedIn && message && (
                 <div role="alert" className="notice">
                   {message}{' '}
                   <button
@@ -309,7 +268,35 @@ export default function Adieu() {
                   </button>
                 </div>
               )}
-              {status === 'loading' ? (
+              {code ? (
+                <SaveKey
+                  code={code}
+                  done={() => {
+                    show('')
+                    if (visiting) set(null)
+                  }}
+                />
+              ) : !account ? (
+                failure ? (
+                  <section className="recovery stack">
+                    <p role="alert">계정 서버에 연결하지 못했어요</p>
+                    <button className="pill" onClick={() => void inspect()}>
+                      다시 시도
+                    </button>
+                  </section>
+                ) : (
+                  <p className="empty">계정을 확인하고 있어요</p>
+                )
+              ) : !signedIn ? (
+                <Gate
+                  account={account}
+                  panel={panel}
+                  done={async (state, newKey) => {
+                    await connected(state, newKey)
+                    if (visiting && !newKey) set(null)
+                  }}
+                />
+              ) : status === 'loading' ? (
                 <p className="empty">보관함을 열고 있어요</p>
               ) : status === 'conflict' ? (
                 <section className="stack recovery">
@@ -322,15 +309,12 @@ export default function Adieu() {
                     서버 기록 가져오기
                   </button>
                 </section>
-              ) : panel === 'key' || !ready ? (
-                <Recovery
-                  failed={!ready}
-                  flush={flush}
-                  retry={() => {
-                    if (!ready) void initialize()
-                    else void save(true).catch(() => {})
-                  }}
-                />
+              ) : !ready ? (
+                <p className="empty">보관함 상태를 확인해 주세요</p>
+              ) : panel === 'key' ? (
+                <Settings account={account} flush={flush} onExport={() => open('export')} />
+              ) : panel === 'export' ? (
+                <Export diary={data} />
               ) : panel === 'review' ? (
                 <Review {...editor} finish={() => open('diary')} />
               ) : panel === 'calendar' ? (
@@ -344,6 +328,6 @@ export default function Adieu() {
           </div>
         )}
       </dialog>
-    </main>
+    </>
   )
 }

@@ -1,5 +1,5 @@
 import Art from './Art'
-import {stickerLabel} from '../lib/stickers'
+import { stickerLabel } from '../lib/stickers'
 import { useState, useRef, type CSSProperties, type PointerEvent } from 'react'
 import {
   Camera,
@@ -96,11 +96,11 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
                 })
               }}
             >
-              <Art id={m.icon} size={53}/>
+              <Art id={m.icon} size={53} />
             </button>
           ) : (
             <span className="mark" key={i} style={style}>
-              <Art id={m.icon} size={53}/>
+              <Art id={m.icon} size={53} />
             </span>
           )
         })}
@@ -117,7 +117,9 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
       {d.answers.slice(1).map((a, i) =>
         a.trim() ? (
           <section className="memory" key={i}>
-            <b><Art id="star" size={18} decorative/> {questions[i + 1].label}</b>
+            <b>
+              <Art id="star" size={18} decorative /> {questions[i + 1].label}
+            </b>
             <p>{a}</p>
           </section>
         ) : null,
@@ -129,7 +131,9 @@ export function PageCard({ page: d, edit }: { page: PageData; edit?: Editor['cha
           ))}
         </div>
       )}
-      <div className="signoff">with love, {d.name.trim() || 'me'} <Art id="heart" size={24} decorative/></div>
+      <div className="signoff">
+        with love, {d.name.trim() || 'me'} <Art id="heart" size={24} decorative />
+      </div>
     </article>
   )
 }
@@ -348,7 +352,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                       })
                     }
                   >
-                    <Art id={icon} size={34}/>
+                    <Art id={icon} size={34} />
                   </button>
                 ))}
               </div>
@@ -400,8 +404,8 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
               </label>
             )}
             <p className="notice">
-              전체 링크를 가진 사람은 누구나 이 페이지를 읽을 수 있고, 회원은 편지도 보낼 수 있어요. 답변이나 사진을
-              바꿨다면 링크를 업데이트해 주세요
+              전체 링크를 가진 사람은 누구나 이 페이지를 읽을 수 있고, 회원은 편지도 보낼 수 있어요.
+              답변이나 사진을 바꿨다면 링크를 업데이트해 주세요
             </p>
             <button className="solid" disabled={busy || loading} onClick={() => publish()}>
               <Link2 />

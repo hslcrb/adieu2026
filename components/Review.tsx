@@ -28,9 +28,16 @@ export default function Review({ diary: d, change, finish }: Editor & { finish: 
         <h2>{q.title}</h2>
         {q.options && (
           <div className="pills">
-            {q.options.map((m,j) => (
+            {q.options.map((m, j) => (
               <button key={m} className="pill" aria-pressed={answer === m} onClick={() => update(m)}>
-                {i===3&&<Art id={['flower','wave','clover','planet','star','heart'][j]} size={23} decorative/>}{m}
+                {i === 3 && (
+                  <Art
+                    id={['flower', 'wave', 'clover', 'planet', 'star', 'heart'][j]}
+                    size={23}
+                    decorative
+                  />
+                )}
+                {m}
               </button>
             ))}
           </div>

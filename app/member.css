@@ -1,0 +1,178 @@
+.join {
+  gap: 14px;
+  background: linear-gradient(172deg, var(--mist), var(--paper) 48%);
+}
+.joinHeading {
+  display: flex;
+  gap: 17px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.joinHeading h2 {
+  letter-spacing: -0.05em;
+  line-height: 1.24;
+}
+.joinHeading p {
+  margin-top: 6px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.consents {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  display: grid;
+  gap: 11px;
+  background: var(--paper);
+  padding: 18px;
+}
+.consents label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.consents label input {
+  width: 19px;
+  height: 19px;
+  accent-color: #7461ce;
+  margin: 0;
+}
+.consents a,
+.policyLinks a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.consents small {
+  line-height: 1.63;
+  font-size: 13px;
+  color: var(--dim);
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.googleLogin {
+  height: 46px;
+  background: white;
+  border: 1px solid #747775;
+  color: #1f1f1f;
+}
+.googleLogin:not(:disabled):hover {
+  background: #f5f8fd;
+  color: #152140;
+}
+.policyLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+  padding: 6px 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.recovery .textBtn {
+  min-height: 40px;
+}
+.recovery .solid,
+.recovery .pill {
+  min-height: 44px;
+}
+.guide {
+  padding: 0 max(5vw, 18px);
+  background: linear-gradient(var(--mist), transparent 600px), var(--paper);
+  color: var(--ink);
+  min-height: 100svh;
+}
+.guide > header,
+.guide > nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1130px;
+  margin: auto;
+  padding: 25px 0;
+}
+.guide > nav {
+  justify-content: center;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  font-size: 14px;
+  padding: 32px 0 52px;
+}
+.guide > article {
+  margin: clamp(24px, 6vh, 100px) auto 100px;
+  max-width: 740px;
+  font-size: clamp(16px, 1.35vw, 18px);
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.guide h1,
+.guide h2,
+.guide h3 {
+  line-height: 1.36;
+  letter-spacing: -0.04em;
+}
+.guide h1 {
+  font-size: clamp(32px, 5vw, 54px);
+  margin: 16px 0 8px;
+  font-weight: 830;
+}
+.guide h1 + p {
+  font-size: 1.1em;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.guide h2 {
+  font-size: clamp(22px, 2.5vw, 28px);
+  margin: 50px 0 18px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+.guide h3 {
+  font-size: 1.15em;
+  margin: 30px 0 10px;
+}
+.guide p,
+.guide li {
+  color: color-mix(in srgb, var(--ink), var(--muted) 37%);
+}
+.guide p {
+  margin: 12px 0;
+}
+.guide li {
+  margin: 9px 0;
+}
+.guide strong {
+  color: var(--ink);
+}
+.guide ul,
+.guide ol {
+  padding-left: 1.3em;
+}
+.guide article a,
+.guide nav a:hover {
+  color: var(--iris);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 520px) {
+  .joinHeading .art {
+    width: 46px;
+    height: auto;
+  }
+  .joinHeading {
+    gap: 12px;
+  }
+  .consents {
+    padding: 14px;
+  }
+  .join {
+    padding: 20px;
+  }
+  .policyLinks {
+    gap: 12px;
+  }
+  .guide > nav {
+    gap: 16px;
+  }
+}

@@ -41,8 +41,8 @@ export const questions = [
   },
 ]
 export const themes = ['#fef5d5', '#ffe3ee', '#eae4ff', '#d9f6e8', '#d9edff']
-import {stickers, knownSticker} from './stickers'
-export {stickers}
+import { stickers, knownSticker } from './stickers'
+export { stickers }
 export type Sticker = { icon: string; x: number; y: number; angle: number }
 export type PageData = {
   name: string
