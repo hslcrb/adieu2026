@@ -8,7 +8,11 @@ export const metadata: Metadata = {
   description: '당신에게 올해는 어떤 의미였나요? 우리의 2026년을 모아 한 권의 다이어리로 남겨요',
   referrer: 'no-referrer',
 }
-export const viewport: Viewport = {themeColor: '#101017',width:'device-width',initialScale:1}
+export const viewport: Viewport = { themeColor: '#101017', width: 'device-width', initialScale: 1 }
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="ko"><body>{children}</body></html>
+  return (
+    <html lang="ko">
+      <body>{children}</body>
+    </html>
+  )
 }

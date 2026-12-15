@@ -223,8 +223,8 @@ async function put(path: string, token: string, record: RecordBox) {
 
 // Web Locks serialize writes across tabs. The API also enforces compare-and-swap.
 let localQueue = Promise.resolve();
-function locked<T>(run: () => Promise<T>): Promise<T> {
-  if (globalThis.navigator?.locks) return navigator.locks.request(rootKey, run);
+async function locked<T>(run: () => Promise<T>): Promise<T> {
+  if (globalThis.navigator?.locks) return await navigator.locks.request(rootKey, run);
   const next = localQueue.then(run);
   localQueue = next.then(() => undefined, () => undefined);
   return next;
