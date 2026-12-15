@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getAccount, openAfterGoogle, startGoogle } from '../lib/account'
+import { googleProblem, getAccount, openAfterGoogle, startGoogle } from '../lib/account'
 
 test('neither a local key nor a recovery code can start an unauthenticated session', async () => {
   const original = globalThis.fetch
@@ -42,4 +42,13 @@ test('a Google ticket without a matching key pauses for an explicit vault choice
     else Reflect.deleteProperty(globalThis, 'localStorage')
     globalThis.fetch = original
   }
+})
+
+test('callback messages distinguish account, cookie and provider failures without reflecting arbitrary input', () => {
+  assert.match(googleProblem('cookie')!, /쿠키/)
+  assert.match(googleProblem('cancelled')!, /취소/)
+  assert.match(googleProblem('client')!, /G04/)
+  assert.match(googleProblem('token')!, /G07/)
+  for (const key of ['ready', '__proto__', 'malicious text', '', null])
+    assert.equal(googleProblem(key), undefined)
 })

@@ -12,7 +12,7 @@ Google에 연결된 보관함이 있으면 그 주소에 맞는 인증값만 허
 
 [Google 웹 서버 인증 흐름](https://developers.google.com/identity/protocols/oauth2/web-server)에 따라 무작위 상태값과 PKCE 검증값을 발급한다. 10분짜리 HttpOnly 쿠키에 보관하고 Google에는 검증값의 SHA-256 챌린지를 보낸다. 콜백에서 상태값과 시간을 대조하고 Worker가 인증 코드를 검증값과 클라이언트 비밀값으로 교환한다.
 
-이때 받은 접근 토큰으로 [Google UserInfo](https://developers.google.com/identity/openid-connect/openid-connect)에 직접 요청한다. 요청 범위는 `openid` 하나다. Google의 응답에서 이용자 식별자만 해시로 변환해 쓴다. 접근 토큰과 프로필, 이메일은 저장하지 않는다.
+[Google의 OpenID Connect 명세](https://developers.google.com/identity/openid-connect/reference)에 맞춰 `openid email`과 로그인 요청마다 다른 nonce를 보낸다. Worker가 토큰 교환으로 받은 ID 토큰을 Google 공개키로 검증한다. 서명 알고리즘은 RS256으로 고정한다. 발급자와 수신자, 발급 시각과 만료 시각, nonce가 일치해야 한다. 사용자 식별자는 기존과 같은 방식으로 sub를 해시해 연결한다. 별도의 UserInfo 요청은 생략한다. 인증 처리 후 ID 토큰, 접근 토큰과 이메일을 저장하지 않는다.
 
 인증이 끝나면 Worker는 10분짜리 일회용 확인값을 발급한다. 처음 연결할 때 계정 조회 결과에는 `pending: true`만 표시하고 연결 대상인 `target`은 비워 둔다. 이때는 아직 개인 기록 조회나 편지 전송이 허용되지 않는다.
 

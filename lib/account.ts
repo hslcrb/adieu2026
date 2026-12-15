@@ -78,6 +78,25 @@ async function connect(status: Status, code?: string): Promise<AccountState> {
   }
 }
 
+const issues: Record<string, string> = {
+  cancelled: 'Google 인증이 취소됐어요. 계속하려면 계정을 다시 선택해 주세요',
+  state:
+    '인증을 시작한 브라우저와 연결이 끊겼어요. 같은 브라우저에서 쿠키를 허용하고 한 탭에서 다시 시작해 주세요',
+  expired: '인증 시간이 지났어요. Google에서 다시 인증해 주세요',
+  client: 'Google 로그인 설정을 확인해야 해요. 도움말의 문의처에 G04를 알려 주세요',
+  grant: 'Google에서 로그인 요청의 유효기간이 지났거나 이미 처리됐어요. 처음부터 다시 시도해 주세요',
+  provider: 'Google 인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요',
+  token: 'Google의 본인 확인 정보를 검증하지 못했어요. 다시 시도해도 같다면 G07을 알려 주세요',
+  keys: 'Google 서명 확인용 키를 가져오지 못했어요. 잠시 후 다시 시도해 주세요',
+  storage: 'Google 인증은 끝났지만 보관함 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요',
+  cookie:
+    'Google 인증 후 연결 정보가 사라졌어요. 브라우저에서 사이트 쿠키를 허용하고 다시 로그인해 주세요',
+  invalid: '이전 로그인 요청을 마무리하지 못했어요. Google에서 다시 시작해 주세요',
+}
+export function googleProblem(result: string | null) {
+  return result && Object.hasOwn(issues, result) ? issues[result] : undefined
+}
+
 async function inspectAccount(): Promise<AccountState> {
   const status = await auth<Status>('status')
   const local = hasLocalKey()
@@ -105,9 +124,10 @@ async function inspectAccount(): Promise<AccountState> {
     pending: false,
     needsKey: false,
   }
-  if (googleResult === 'invalid' || (googleResult === 'ready' && !status.pending && !signedIn)) {
-    return { ...state, error: 'Google 로그인을 마치지 못했어요. 다시 시도해 주세요' }
-  }
+  const problem = googleProblem(
+    googleResult === 'ready' && !status.pending && !signedIn ? 'cookie' : googleResult,
+  )
+  if (problem) return { ...state, error: problem }
   if (status.pending && status.googleEnabled) {
     // Only a confirmed, previously linked Google subject may reopen this device automatically.
     if (current && status.target === current.id) return connect(status)

@@ -1,3 +1,4 @@
+import { exchangeCode, authorizationURL, callbackPath } from "./google";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
@@ -142,18 +143,14 @@ async function googleTicket(request: Request, ns: Namespace) {
   return info.ok ? { ...ticket, member: info.member } : null;
 }
 
-const callbackPath = "/api/auth/google/callback";
 
 async function start(url: URL, client: string) {
   const verifier = random();
   const state = random();
-  const params = new URLSearchParams({
-    client_id: client, response_type: "code", scope: "openid", redirect_uri: url.origin + callbackPath,
-    state, code_challenge_method: "S256", code_challenge: await digest(verifier), prompt: "select_account",
-  });
-  const response = result({ url: "https://accounts.google.com/o/oauth2/v2/auth?" + params });
+  const nonce = random();
+  const response = result({ url: authorizationURL(url.origin,client,state,nonce,await digest(verifier)) });
   setCookie(response, ticketCookie);
-  return setCookie(response, flowCookie, [state, verifier, Date.now()].join("."), oauthSeconds);
+  return setCookie(response, flowCookie, [state, verifier, Date.now(), nonce].join("."), oauthSeconds);
 }
 
 async function callback(request: Request, ns: Namespace, env: AuthEnv) {
@@ -166,37 +163,30 @@ async function callback(request: Request, ns: Namespace, env: AuthEnv) {
     return setCookie(response, flowCookie);
   };
   const parts = cookie(request, flowCookie)?.split(".");
-  const code = url.searchParams.get("code");
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !parts || parts.length !== 3 ||
-      !credential.test(parts[0]) || !credential.test(parts[1]) || !/^\d{13}$/.test(parts[2]) ||
-      Date.now() < Number(parts[2]) || Date.now() - Number(parts[2]) > oauthSeconds * 1000 ||
-      url.searchParams.getAll("state").length !== 1 || parts[0] !== url.searchParams.get("state") ||
-      !code || code.length > 4096 || url.searchParams.getAll("code").length !== 1) return redirect("invalid");
+  const params = url.searchParams;
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return redirect("client");
+  if (!parts || parts.length !== 4 || !credential.test(parts[0]) || !credential.test(parts[1]) ||
+      !credential.test(parts[3]) || !/^\d{13}$/.test(parts[2]) ||
+      params.getAll("state").length !== 1 || parts[0] !== params.get("state")) return redirect("state");
+  const age = Date.now()-Number(parts[2]);
+  if (age < -30000 || age > oauthSeconds * 1000) return redirect("expired");
+  if (params.has("error")) return redirect(params.get("error")==="access_denied"?"cancelled":"provider");
+  const code = params.get("code");
+  if (!code || code.length > 4096 || params.getAll("code").length !== 1 ||
+    (params.has("iss") && (params.getAll("iss").length !== 1 || params.get("iss") !== "https://accounts.google.com"))) return redirect("state");
+  const identity = await exchangeCode({
+    origin:url.origin, client:env.GOOGLE_CLIENT_ID, secret:env.GOOGLE_CLIENT_SECRET, code,
+    verifier:parts[1], nonce:parts[3],
+  });
+  if ("error" in identity) return redirect(identity.error);
   try {
-    const response = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
-      body: new URLSearchParams({
-        client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
-        grant_type: "authorization_code", redirect_uri: url.origin + callbackPath,
-        code_verifier: parts[1], code,
-      }),
-    });
-    if (!response.ok) return redirect("invalid");
-    const { access_token } = await response.json() as { access_token?: string };
-    if (!access_token || typeof access_token !== "string") return redirect("invalid");
-    // Trust only Google's HTTPS UserInfo response to our direct code exchange.
-    const user = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-      headers: { Authorization: "Bearer " + access_token }, redirect: "error", signal: AbortSignal.timeout(10000),
-    });
-    if (!user.ok) return redirect("invalid");
-    const { sub } = await user.json() as { sub?: string };
-    if (typeof sub !== "string" || !sub || sub.length > 255) return redirect("invalid");
-    const google = await digest("adieu/google/" + sub);
+    const google = await digest("adieu/google/" + identity.sub);
     const token = random();
-    await ns.getByName("google:" + google).auth({ op: "issue", ticket: await digest(ticketCookie + "/" + token) });
+    const issued = await ns.getByName("google:" + google).auth({ op: "issue", ticket: await digest(ticketCookie + "/" + token) });
+    if(!issued.ok) return redirect("storage");
     return setCookie(redirect("ready"), ticketCookie, google + "." + token, oauthSeconds);
   } catch {
-    return redirect("invalid");
+    return redirect("storage");
   }
 }
 
@@ -269,6 +259,7 @@ function clearCookies() {
 
 export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) {
   const url = new URL(request.url);
+  env={GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID?.trim(), GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET?.trim()};
   const enabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
   if (url.pathname === callbackPath && request.method === "GET") return callback(request, ns, env);
   if (url.pathname === "/api/auth/status" && request.method === "GET") {

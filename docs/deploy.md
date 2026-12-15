@@ -10,7 +10,7 @@ Cloudflare에 등록된 사용자 소유 빌드 토큰을 사용한다. 이 자�
 
 1. [Google Cloud에서 웹 클라이언트](https://console.cloud.google.com/auth/clients)를 만들고 승인된 리디렉션 URI를 `https://adieu2026.rhee.life/api/auth/google/callback`으로 등록한다. 외부 사용자에게 제공할 때는 동의 화면에 홈페이지와 이 서비스의 /privacy, /terms 주소를 적고 대상 사용자와 게시 상태를 확인한다.
 2. [예시](../.env.example)의 두 키를 Worker **adieu2026 → Settings → Variables and Secrets**에 추가하고 변경을 배포한다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 모두 Secret으로 설정해도 된다. 빌드 변수나 저장소 파일에 실제 값을 넣지 않는다.
-3. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 처음 기기의 열쇠를 보관한 다음 별도 브라우저에서 같은 계정으로 Google 로그인과 코드 복구를 확인한다. Google 로그인은 캘린더 접근 권한을 요청하지 않는다.
+3. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 처음 기기의 열쇠를 보관한 다음 별도 브라우저에서 같은 계정으로 Google 로그인과 코드 복구를 확인한다. Google 로그인은 openid와 email 권한만 요청한다. 캘린더와 메일함 접근은 요청하지 않는다. G04는 웹 애플리케이션용 클라이언트 ID와 Secret이 한 쌍인지, 리디렉션 URI가 일치하는지 점검한다. G07은 ID 토큰 검증에 실패한 경우다. 오류 분석을 위해 인증 URL이나 토큰을 수집하지 않는다.
 
 두 값이 모두 있어야 가입과 로그인이 가능하다. Google 인증에 성공한 뒤에만 기존 복구 코드로 보관함을 열 수 있다. 복구 코드만으로 세션을 만들 수 없다. 인증 원리와 검증 범위는 [계정 개발기](auth-devlog.md)에 있다.
 

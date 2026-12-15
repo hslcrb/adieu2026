@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { fixtureEmail, oidcKeys, signIdentity } from "./oidc-fixture";
 import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import type { SqlStorage } from "@cloudflare/workers-types";
@@ -13,6 +14,7 @@ import {
 // Run the Worker, real Web Crypto and a separate SQLite database per object.
 // A fresh stub accesses the same persisted state on each request.
 const stores = new Map<string, DatabaseSync>();
+let rejectTicket = false;
 const db = {
   getByName(name: string) {
     const sqlite = stores.get(name) ?? new DatabaseSync(":memory:");
@@ -28,7 +30,7 @@ const db = {
     stores.set(name, sqlite);
     return {
       execute: async (command: StorageCommand) => runStorage(sql, command),
-      auth: async (command: AuthCommand) => runAuth(sql, command),
+      auth: async (command: AuthCommand) => rejectTicket && command.op === "issue" ? { ok: false } : runAuth(sql, command),
     };
   },
 } as unknown as Parameters<typeof handleApi>[1];
@@ -79,15 +81,35 @@ const firstUser = "test-google-account-id";
 let googleSub = firstUser;
 let authEnv: AuthEnv = {};
 let exchange: URLSearchParams | undefined;
+let nonce = "";
+let badSignature = false;
+let keysUnavailable = false;
+let claimOverrides: Partial<Parameters<typeof signIdentity>[0]> = {};
+let tokenError = "";
 globalThis.fetch = async (path, options) => {
-  if (String(path) === "https://oauth2.googleapis.com/token") {
-    exchange = options?.body as URLSearchParams;
-    return Response.json({ access_token: "fixture" });
+  const dest = path instanceof Request ? path.url : String(path);
+  if (dest === "https://www.googleapis.com/oauth2/v3/certs") {
+    assert.equal(new Request(path, options).method, "GET");
+    return keysUnavailable ? new Response(null, { status: 503 }) : oidcKeys();
   }
-  if (String(path) === "https://openidconnect.googleapis.com/v1/userinfo") {
-    assert.equal((options?.headers as Record<string, string>).Authorization, "Bearer fixture");
-    return Response.json({ sub: googleSub });
+  if (dest === "https://oauth2.googleapis.com/token") {
+    const request = new Request(path, options);
+    assert.equal(request.method, "POST");
+    assert.match(request.headers.get("Content-Type")!, /^application\/x-www-form-urlencoded/i);
+    exchange = new URLSearchParams(await request.text());
+    assert.equal(exchange.get("client_id"), configured.GOOGLE_CLIENT_ID);
+    assert.equal(exchange.get("client_secret"), configured.GOOGLE_CLIENT_SECRET);
+    assert.equal(exchange.get("redirect_uri"), origin + "/api/auth/google/callback");
+    assert.equal(exchange.get("grant_type"), "authorization_code");
+    if (tokenError) {
+      return Response.json({ error: tokenError }, { status: tokenError === "server_error" ? 503 : 400 });
+    }
+    const id_token = signIdentity({
+      sub: googleSub, aud: configured.GOOGLE_CLIENT_ID, nonce, ...claimOverrides,
+    }, badSignature);
+    return Response.json({ id_token });
   }
+  if (!dest.startsWith("/api/")) throw new Error("Unexpected provider endpoint in offline test");
   if (offline) throw new TypeError("disconnected");
   const request = new Request(origin + path, options);
   if (request.method !== "GET" && !request.headers.has("origin")) request.headers.set("Origin", origin);
@@ -111,7 +133,13 @@ const jsonPost = (path: string, body: object) => fetch("/api/auth/" + path, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 const status = async () => (await fetch("/api/auth/status")).json();
-const begin = async () => new URL((await (await jsonPost("google/start", { consent: true })).json()).url);
+const begin = async () => {
+  const target = new URL((await (await jsonPost("google/start", { consent: true })).json()).url);
+  nonce = target.searchParams.get("nonce") ?? "";
+  assert.ok(nonce);
+  assert.equal(target.searchParams.get("scope"), "openid email");
+  return target;
+};
 const finish = (state: string) => fetch("/api/auth/google/callback?code=fixture&state=" + state,
   { headers: { "Sec-Fetch-Site": "cross-site" } });
 
@@ -137,6 +165,11 @@ async function redeem(code?: string) {
 beforeEach(async () => {
   cookies.clear();
   authEnv = configured;
+  rejectTicket = false;
+  keysUnavailable = false;
+  tokenError = "";
+  badSignature = false;
+  claimOverrides = {};
   clearStorage();
   await clearLocalVault(true);
   offline = false;
@@ -158,6 +191,8 @@ after(() => {
 function dump() {
   return JSON.stringify(Array.from(stores, ([name, sqlite]) => [
     name, sqlite.prepare("SELECT * FROM document").all(), sqlite.prepare("SELECT * FROM letters").all(),
+    sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='identity_record'").get()
+      ? sqlite.prepare("SELECT payload FROM identity_record").all() : [],
   ]));
 }
 
@@ -364,12 +399,14 @@ test("Google checks state and PKCE, then requires a matching root for a linked i
   await signOut();
   assert.equal((await jsonPost("google/start", { consent: false })).status, 400);
   await begin();
-  assert.match((await finish("wrong")).headers.get("Location")!, /invalid/);
+  const oldNonce = nonce;
+  assert.match((await finish("wrong")).headers.get("Location")!, /adieu_google=state$/);
   assert.equal(exchange, undefined);
   const target = await begin();
+  assert.notEqual(nonce, oldNonce);
   assert.equal(target.origin, "https://accounts.google.com");
   assert.equal(target.searchParams.get("redirect_uri"), origin + "/api/auth/google/callback");
-  assert.equal(target.searchParams.get("scope"), "openid");
+  assert.equal(target.searchParams.get("scope"), "openid email");
   assert.equal(target.searchParams.get("code_challenge_method"), "S256");
   const state = target.searchParams.get("state")!;
   assert.match((await finish(state)).headers.get("Location")!, /ready/);
@@ -381,11 +418,13 @@ test("Google checks state and PKCE, then requires a matching root for a linked i
   assert.equal(waiting.signedIn, false);
   assert.equal(waiting.pending, true);
   assert.equal(waiting.target, vault);
+  assert.ok(!dump().includes(firstUser));
+  assert.ok(!dump().includes(fixtureEmail));
   const wrongRoot = await loginBody("AD26-" + "A".repeat(43));
   assert.equal((await jsonPost("session", { ...wrongRoot, create: true })).status, 403);
   await redeem(code);
   assert.equal((await status()).pending, false);
-  assert.match((await finish(state)).headers.get("Location")!, /invalid/);
+  assert.match((await finish(state)).headers.get("Location")!, /adieu_google=state$/);
   await deleteAccount();
   const google = [...stores].find(([name]) => name.startsWith("google:"))![1];
   assert.ok(!google.prepare("SELECT * FROM identity_record").get());
@@ -495,4 +534,83 @@ test("an empty account can be restored only after the linked Google sign-in", as
   await deleteAccount();
   await verifyGoogle();
   assert.equal((await jsonPost("session", await loginBody(code))).status, 403);
+});
+
+test("Google rejection, missing state and expired browser flow never exchange a code", async t => {
+  await signOut();
+  const target = await begin();
+  const denied = await fetch("/api/auth/google/callback?error=access_denied&state=" + target.searchParams.get("state"),
+    { headers: { "Sec-Fetch-Site": "cross-site" } });
+  assert.match(denied.headers.get("Location")!, /adieu_google=cancelled$/);
+  await begin();
+  const missing = await fetch("/api/auth/google/callback?code=fixture");
+  assert.match(missing.headers.get("Location")!, /adieu_google=state$/);
+  const old = await begin();
+  const future = Date.now() + 620_000;
+  t.mock.method(Date, "now", () => future);
+  assert.match((await finish(old.searchParams.get("state")!)).headers.get("Location")!, /adieu_google=expired$/);
+  assert.equal(exchange, undefined);
+  assert.equal((await status()).pending, false);
+  assert.equal((await status()).signedIn, false);
+});
+
+test("token exchange failures expose only actionable error categories", async () => {
+  await signOut();
+  for (const [provider, code] of [
+    ["invalid_client", "client"], ["invalid_grant", "grant"], ["server_error", "provider"],
+  ]) {
+    tokenError = provider;
+    const target = await begin();
+    const response = await finish(target.searchParams.get("state")!);
+    assert.equal(response.headers.get("Location"), origin + "/?adieu_google=" + code);
+    assert.equal((await status()).pending, false);
+    assert.equal((await status()).signedIn, false);
+  }
+});
+
+test("a signed ID token must match the nonce, timestamps, issuer, client and signature", async () => {
+  await signOut();
+  const now = Math.floor(Date.now() / 1000);
+  const cases: [string, typeof claimOverrides][] = [
+    ["nonce", { nonce: "different-nonce" }],
+    ["expired token", { iat: now - 7200, exp: now - 3600 }],
+    ["too old", { iat: now - 1800 }],
+    ["future issuance", { iat: now + 1800 }],
+    ["empty subject", { sub: "" }],
+    ["wrong authorized party", { azp: "another-client" }],
+    ["issuer", { iss: "https://example.invalid" }],
+    ["audience", { aud: "different-client" }],
+    ["signature", {}],
+  ];
+  for (const [label, overrides] of cases) {
+    claimOverrides = overrides;
+    badSignature = label === "signature";
+    const target = await begin();
+    const response = await finish(target.searchParams.get("state")!);
+    assert.equal(response.headers.get("Location"), origin + "/?adieu_google=token", label);
+    const user = await status();
+    assert.equal(user.pending, false, label);
+    assert.equal(user.signedIn, false, label);
+  }
+  assert.ok(!dump().includes(firstUser));
+  assert.ok(!dump().includes(fixtureEmail));
+});
+
+test("key retrieval and ticket storage failures do not issue a login ticket", async t => {
+  await signOut();
+  rejectTicket = true;
+  const start = await begin();
+  const noStorage = await finish(start.searchParams.get("state")!);
+  assert.equal(noStorage.headers.get("Location"), origin + "/?adieu_google=storage");
+  assert.equal((await status()).pending, false);
+  rejectTicket = false;
+  // Move beyond the cached JWKS lifetime without waiting or contacting a provider.
+  const future = Date.now() + 3_600_000;
+  t.mock.method(Date, "now", () => future);
+  keysUnavailable = true;
+  const retry = await begin();
+  const noKeys = await finish(retry.searchParams.get("state")!);
+  assert.equal(noKeys.headers.get("Location"), origin + "/?adieu_google=keys");
+  assert.equal((await status()).pending, false);
+  assert.equal((await status()).signedIn, false);
 });
