@@ -12,7 +12,7 @@ Cloudflare에 등록된 사용자 소유 빌드 토큰을 사용한다. 이 자�
 2. [예시](../.env.example)의 두 키를 Worker **adieu2026 → Settings → Variables and Secrets**에 추가하고 변경을 배포한다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 모두 Secret으로 설정해도 된다. 빌드 변수나 저장소 파일에 실제 값을 넣지 않는다.
 3. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 처음 기기의 열쇠를 보관한 다음 별도 브라우저에서 같은 계정으로 Google 로그인과 코드 복구를 확인한다. Google 로그인은 캘린더 접근 권한을 요청하지 않는다.
 
-실제 값이 없으면 Google 버튼에 준비 중이라고 표시된다. 코드 가입과 로그인은 계속 동작한다. 인증 원리와 검증 범위는 [계정 개발기](auth-devlog.md)에 있다.
+두 값이 모두 있어야 가입과 로그인이 가능하다. Google 인증에 성공한 뒤에만 기존 복구 코드로 보관함을 열 수 있다. 복구 코드만으로 세션을 만들 수 없다. 인증 원리와 검증 범위는 [계정 개발기](auth-devlog.md)에 있다.
 
 Node.js 24에서 `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `npm run worker`를 차례로 실행한다. `node scripts/deploy.mjs --check`는 외부 요청 없이 빌드 산출물과 파일 목록을 검사한다. 작업 디렉터리는 저장소 루트다.
 

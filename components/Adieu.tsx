@@ -134,12 +134,13 @@ export default function Adieu() {
       const state = await getAccount()
       const visitor = /^\/(home|result)\//.test(location.pathname)
       visit(visitor)
-      if (google || state.needsKey || state.error) {
+      if (google || state.pending || state.error) {
         const destination = sessionStorage.getItem(returnPanel)
         sessionStorage.removeItem(returnPanel)
-        set(destination && Object.hasOwn(labels, destination) ? (destination as Panel) : 'key')
+        if (!visitor || !state.signedIn)
+          set(destination && Object.hasOwn(labels, destination) ? (destination as Panel) : 'key')
       }
-      await connected(state, google && state.signedIn && !state.error)
+      await connected(state, false)
     } catch (error) {
       fail((error as Error).message)
       visit(/^\/(home|result)\//.test(location.pathname))
@@ -312,7 +313,7 @@ export default function Adieu() {
               ) : !ready ? (
                 <p className="empty">보관함 상태를 확인해 주세요</p>
               ) : panel === 'key' ? (
-                <Settings account={account} flush={flush} onExport={() => open('export')} />
+                <Settings flush={flush} onExport={() => open('export')} />
               ) : panel === 'export' ? (
                 <Export diary={data} />
               ) : panel === 'review' ? (
