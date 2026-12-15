@@ -1,34 +1,83 @@
-# Cloudflare 배포
+# Cloudflare 배포 안내
 
-## main 자동 배포
+이 저장소의 패스키 금고와 배포 전 검사 절차는 운영 적용을 준비 중이다. 아래는 새 버전을 위한 설정과 검증 순서다. 현재 배포본과 대시보드의 설정이 일치한다고 가정하지 않는다.
 
-GitHub의 `hslcrb/adieu2026`과 Cloudflare Workers Builds를 연결했다. 프로덕션 트리거는 `main`에만 반응한다. 루트에서 패키지를 설치한 뒤 `npm test && npm run typecheck && npm run build && npm run worker`를 실행한다. 어느 단계든 실패하면 뒤로 넘어가지 않는다. 배포 명령은 `node scripts/deploy.mjs`다. [Workers Builds 설정](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)에서 배포 이력과 로그를 확인한다. GitHub Actions는 비활성화했다.
+## 배포 대상
 
-Cloudflare에 등록된 사용자 소유 빌드 토큰을 사용한다. 이 자격 증명은 다른 빌드에서도 쓰므로 삭제하거나 교체할 때 연결된 프로젝트를 함께 확인한다. 배포 권한이 있으므로 main에 병합하기 전에 배포 코드 변경을 검토해야 한다. 앱의 Google 인증 정보와 별개다. 업로드 메타데이터의 `keep_bindings`가 대시보드의 Secret과 일반 텍스트 설정을 유지한다.
+| 구분 | 운영 | 공개 프리뷰 |
+| --- | --- | --- |
+| Worker | `adieu2026` | `adieu2026-preview` |
+| 브랜치 | `main` | 검토한 `main` 외 브랜치 |
+| 내용 | 정적 화면, API, 공유 경로, SQLite Durable Objects | 공개 정적 화면과 제한 경로를 차단하는 별도 Worker |
+| 업로드 자격 증명 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | 별도 계정의 `ADIEU_PREVIEW_ACCOUNT_ID`, `ADIEU_PREVIEW_API_TOKEN` |
+| 도메인 | `adieu2026.rhee.life` | 운영 도메인과 OAuth 콜백을 연결하지 않음 |
 
-## Google 로그인 활성화
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)에서 `hslcrb/adieu2026` 저장소와 연결한 트리거를 확인한다. 운영 권한은 대상 계정에 한정한다. 승인되지 않은 브랜치나 외부 기여의 코드는 토큰 없이 검사만 한다. 업로드할 때 운영과 프리뷰 자격 증명이 함께 있으면 배포 도구가 중단된다. 빌드 시스템이 운영 토큰을 자동 주입한다면 프리뷰를 격리할 수 있는 별도 환경을 먼저 준비한다.
 
-1. [Google Cloud에서 웹 클라이언트](https://console.cloud.google.com/auth/clients)를 만들고 승인된 리디렉션 URI를 `https://adieu2026.rhee.life/api/auth/google/callback`으로 등록한다. 외부 사용자에게 제공할 때는 동의 화면에 홈페이지와 이 서비스의 /privacy, /terms 주소를 적고 대상 사용자와 게시 상태를 확인한다.
-2. [예시](../.env.example)의 세 값을 Worker **adieu2026 → Settings → Variables and Secrets**에 추가하고 변경을 배포한다. `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`은 모두 Secret으로 설정해도 된다. 빌드 변수나 저장소 파일에 실제 값을 넣지 않는다.
-3. `VAULT_WRAPPING_KEY`에는 안전한 난수 32바이트를 64자리 16진수로 변환해 Worker Secret으로 한 번만 설정한다. Google Secret과 다른 값이어야 한다. 현재 운영 Worker에는 이미 설정되어 있다. 재배포할 때 새 값으로 덮어쓰지 않는다. 이 값이 바뀌면 기존 계정의 키를 열 수 없다. 교체하려면 두 버전의 키를 준비하고 저장된 키를 다시 감싸는 이관부터 해야 한다.
-4. `/api/auth/status`의 `googleEnabled`가 true인지 확인하고 브라우저에서 로그인한다. 새 기록을 쓰고 서버 저장 완료를 본 다음 별도 브라우저에서 같은 Google 계정으로 로그인하여 해당 기록을 확인한다. Google 로그인은 openid와 email 권한만 요청한다. 캘린더와 메일함 접근은 요청하지 않는다. G04는 웹 애플리케이션용 클라이언트 ID와 Secret이 한 쌍인지, 리디렉션 URI가 일치하는지 점검한다. G07은 ID 토큰 검증에 실패한 경우다. 오류 분석을 위해 인증 URL이나 토큰을 수집하지 않는다.
+## 로컬에서 검사하기
 
-세 값이 모두 있어야 가입과 로그인이 가능하다. 인증 원리와 검증 범위는 [계정 개발기](account-devlog.md)에 있다.
+Node.js 24와 npm이 있는 환경에서 저장소 루트를 작업 디렉터리로 사용한다. 실제 계정과 비밀값은 필요 없다. 단계가 실패하면 다음 명령을 실행하기 전에 문제를 해결한다.
 
-Node.js 24에서 `npm ci`, `npm test`, `npm run typecheck`, `npm run build`, `npm run worker`를 차례로 실행한다. `node scripts/deploy.mjs --check`는 외부 요청 없이 빌드 산출물과 파일 목록을 검사한다. 작업 디렉터리는 저장소 루트다.
+```sh
+npm ci
+node scripts/security-preflight.mjs
+npm test
+npm run typecheck
+npm run build
+npm run worker
+node scripts/deploy.mjs --check
+```
 
-## 기존 서비스 업데이트
+`security-preflight.mjs`는 잠금 파일의 의존성 출처와 무결성 정보, 소스의 비밀값 패턴을 검사한다. `deploy.mjs --check`는 사전 검사를 반복하고 `out/`과 `dist/worker.mjs`를 읽어 업로드용 헤더, 정적 파일 목록과 공개 빌드 정보를 메모리에서 구성한다. 프리뷰 검사도 두 산출물이 필요하다. 아래 두 명령은 배포 요청을 보내지 않는다.
 
-1. Cloudflare의 대상 계정에 한정된 Workers Scripts Write 권한과 계정 ID를 준비한다. 비밀 저장소에서 배포 프로세스에만 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` 환경 변수를 전달한다. 두 변수 모두 브라우저에 노출되는 `NEXT_PUBLIC_` 접두사를 사용하지 않는다.
-2. 위 검증 후 `node scripts/deploy.mjs`를 실행한다. [Direct Upload](https://developers.cloudflare.com/workers/static-assets/direct-upload/) 세션에 변경된 자산을 올리고 발급된 완료 토큰을 Worker 코드에 연결한다. 실행 중인 Worker 이름은 `adieu2026`이다. DNS와 저장소는 유지된다.
-3. HTTPS 첫 화면과 `/api/vault`의 미인증 응답 401을 확인한다. 두 기기에서 링크 발행과 열기, 편지 남기기와 받기, 링크 닫기를 점검한다. 검증용 계정에 실사용자의 기록이나 인증 정보를 입력하지 않는다.
+```sh
+node scripts/security-preflight.mjs --preview
+node scripts/deploy.mjs --check --preview
+```
 
-## 빈 계정에서 시작할 때
+패스키 검증, 암호문 형식, 배포 정책만 확인하려면 의존성을 설치한 뒤 다음 명령을 실행한다.
 
-아직 Worker가 없는 계정에만 최초 1회 `node scripts/deploy.mjs --first`를 쓴다. 이때 v1 마이그레이션으로 SQLite 기반 `VaultStorage` 클래스를 만든다. [사용자 지정 도메인](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)은 Workers 설정에서 직접 연결한다. 배포 스크립트는 기존 DNS 레코드를 교체하지 않는다.
+```sh
+node --import tsx --test tests/webauthn.test.ts tests/envelopes.test.ts tests/build-security.test.ts
+```
 
-정적 파일은 ASSETS, 암호화 문서와 받은 편지는 VAULT, 쓰기 요청 빈도 제한은 API_LIMIT 바인딩을 사용한다. 유료 플랜 전환이나 D1 추가가 필요 없다. 무료 한도가 소진되면 저장과 읽기가 일시 중단될 수 있다. 요청 제한은 Cloudflare 위치별 IP 기준 분당 60회이며 공유 네트워크에서는 여러 사용자가 합산될 수 있다.
+`npm run dev`는 Next.js 화면을 확인하는 용도다. Worker API와 SQLite를 실행하지 않는다. 로그인과 저장을 함께 시험할 때는 격리된 로컬 workerd에 `VaultStorage`를 SQLite 클래스로 연결한다. [패스키 검증 기록](webauthn-devlog.md)에서는 테스트용 RSA 공개키와 서명된 응답을 사용했고 Google과 운영 서버에 접속하지 않았다. 실제 브라우저 시험과 자동 단위 시험의 범위는 서로 다르다.
 
-## 배포와 보관의 경계
+## Workers Builds 명령
 
-정적 자산과 Worker 코드는 이전 배포 버전으로 되돌릴 수 있다. 이미 받은 편지, 저장한 회고, 발행된 공유 링크는 코드 롤백만으로 되돌아가지 않는다. 암호문 형식, 키 파생 라벨, SQLite 스키마를 변경할 때는 기존 자료를 읽을 수 있도록 호환 마이그레이션을 먼저 준비한다.
+루트에서 잠금 파일에 따라 패키지를 설치한 뒤 운영 빌드 명령을 아래처럼 설정한다. `&&`로 연결하면 앞 단계가 실패할 때 배포용 산출물을 만들거나 검사하는 다음 단계를 건너뛴다.
+
+```sh
+node scripts/security-preflight.mjs && npm test && npm run typecheck && npm run build && npm run worker && node scripts/deploy.mjs --check
+```
+
+운영 배포 명령은 `node scripts/deploy.mjs`다. 실제 업로드에는 `WORKERS_CI=1`과 유효한 `WORKERS_CI_COMMIT_SHA`, `WORKERS_CI_BUILD_UUID`, `WORKERS_CI_BRANCH`가 필요하다. 로컬 업로드를 위해 이 값을 임의로 만들지 않는다. 배포 권한 관리와 브랜치 검토도 필요하다. 환경 변수 검사만으로 소스의 출처를 증명할 수는 없다.
+
+공개 프리뷰의 빌드 명령에는 검사 두 곳에 모두 `--preview`를 붙인다.
+
+```sh
+node scripts/security-preflight.mjs --preview && npm test && npm run typecheck && npm run build && npm run worker && node scripts/deploy.mjs --check --preview
+```
+
+검토한 프리뷰를 실제로 공개할 때의 배포 명령은 `node scripts/deploy.mjs --preview`다. 이 대상은 `/api/*`, `/home/*`, `/result/*`에 404를 반환한다. 로그인과 패스키 등록, 편지와 공유 링크 시험은 공개 프리뷰에서 진행할 수 없다. 검색 색인 제외 설정은 접근을 차단하지 않으므로 공개할 수 있는 자료만 넣는다.
+
+## Worker 런타임과 로그인
+
+1. [Google Cloud의 웹 클라이언트](https://console.cloud.google.com/auth/clients)에 승인된 리디렉션 URI `https://adieu2026.rhee.life/api/auth/google/callback`을 등록한다. 동의 화면의 홈페이지, `/privacy`와 `/terms`, 사용자 범위와 게시 상태를 점검한다. 요청 범위는 `openid email`이다.
+2. 운영 Worker의 **Settings → Variables and Secrets**에서 [설정 예시](../.env.example)의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`을 같은 클라이언트의 값으로 설정한다. Google 클라이언트 Secret과 서버 열쇠는 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)로 보관한다. 런타임 설정을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다.
+3. 이전 방식의 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`를 그대로 보존한다. Google 설정과 독립적인 난수 32바이트를 나타내는 64자리 16진수다. 이 값을 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 교체 전에는 버전별 재포장과 복구 검증이 필요하다. 새 패스키 금고의 복호화에는 이 값을 쓰지 않는다.
+4. `GET /api/auth/status`의 `googleEnabled`는 Google 설정 두 값이 주어졌는지만 나타낸다. 실제 로그인, 등록, 저장, 다시 열기를 별도로 확인한다. G04가 나타나면 클라이언트 ID와 Secret의 조합과 콜백 URI를 확인한다. G07은 ID 토큰 검증 실패다. 인증 주소, 응답 원문, 쿠키나 개인 데이터를 로그로 수집하지 않는다.
+
+운영 Worker는 정적 파일에 `ASSETS`, SQLite에 `VAULT`, 요청 제한에 `API_LIMIT`을 쓴다. 배포 도구가 생성하는 `SHELL_CSP`와 문서별 헤더가 있어야 Next.js 스크립트를 올바르게 허용한다. `out/_headers`만 다른 호스트로 복사하면 인라인 스크립트가 차단될 수 있다. 기존 운영 배포에서는 `keep_bindings`로 런타임 Secret과 일반 설정을 유지한다.
+
+운영 Worker를 빈 계정에 처음 만들 때에만 Workers Builds 운영 배포 명령에 `--first`를 추가한다. 이때 `v1` 마이그레이션이 SQLite 기반 `VaultStorage`를 만든다. 기존 Worker 업데이트에는 사용하지 않는다. [사용자 지정 도메인](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)은 별도로 연결한다. 업로드 스크립트가 DNS 레코드를 교체하지 않는다.
+
+## 패스키 전환과 배포 후 확인
+
+- 새 계정은 Google 인증 후 `setup` 상태에서 시작한다. PRF를 지원하는 패스키를 등록하고 같은 패스키로 두 번 확인해 임시 사본을 여는 데 성공해야 `sealed`로 바뀐다. Google 인증만으로 새 금고가 열리지 않는지 점검한다.
+- 기존 `legacy` 계정은 자동 전환하지 않는다. **내 계정 → 기억의 열쇠로 전환 → 동의하고 기록 옮기기**에서 사용자가 시작한다. 시험용 계정으로 이관 취소·재시도와 전환 후 다시 열기를 확인한다. 기존 공유 링크, 사진, 달력, 받은 편지와 예약 편지도 대조한다.
+- 이전 열쇠 정리 상태가 남아 있으면 다음 상태 조회에서 정리를 다시 시도한다. 전환을 마친 계정은 과거 서버 관리형 키 반환 경로를 다시 활성화하지 않는다. 전환 전 백업과 외부로 내보낸 사본의 보호 수준은 그대로다.
+- 다른 기기와 패스키 제공자의 동기화는 별도로 시험한다. 패스키가 보여도 PRF가 재현된다는 보장은 없다. 추가 패스키와 선택형 복구 키로도 다시 열리는지 확인한다. 모든 복구 수단을 잃으면 운영자가 복원해 줄 수 없다.
+- `/build-info.json`의 커밋, 빌드 UUID, 브랜치, 대상과 해시를 배포 이력과 대조한다. HTTPS 화면, CSP, API의 `no-store`, 로그아웃과 유휴 잠금, 서비스 워커 갱신도 확인한다. 무료 한도 소진이나 공유 네트워크에서의 요청 제한은 별도로 살핀다.
+
+문제가 생기면 배포를 중지하고 마지막 검증 버전을 확인한다. 코드와 정적 파일을 되돌려도 계정의 암호문과 철회 상태까지 돌아가지는 않는다. 전환한 금고를 처리할 수 없는 이전 서버로 되돌리지 않는다. [운영 보안 점검](operations-security.md)과 [암호문 형식](envelopes.md)을 함께 확인한다.
