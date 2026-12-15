@@ -7,6 +7,7 @@
     "build": "next build --webpack",
     "worker": "esbuild worker/index.ts --bundle --format=esm --external:cloudflare:* --outfile=dist/worker.mjs",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/security-preflight.mjs",
     "test": "tsx --test tests/*.test.ts",
     "security:check": "node scripts/deploy.mjs --check",
     "security:preflight": "node scripts/security-preflight.mjs"

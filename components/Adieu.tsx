@@ -1,4 +1,6 @@
 'use client'
+import { MemoryKey } from './MemoryKey'
+import { keySession, memoryCall, forgetMemory } from '../lib/memory-session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Notice } from './ui/Notice'
@@ -12,9 +14,25 @@ import Review from './Review'
 import Diary from './Diary'
 import { Visitor, Inbox } from './Letters'
 import { type Diary as Data, fresh } from '../lib/diary'
-import { readVault, writeVault, clearLocalVault, resolveConflict, VaultConflictError } from '../lib/vault'
+import {
+  readVault,
+  writeVault,
+  clearLocalVault,
+  resolveConflict,
+  suspendDraft,
+  VaultConflictError,
+} from '../lib/vault'
 
-import { startGoogle, getAccount, type AccountState } from '../lib/account'
+import {
+  startGoogle,
+  getAccount,
+  invalidateAccountInspection,
+  notifyTabs,
+  sessionChanged,
+  sessionChannel,
+  signOut,
+  type AccountState,
+} from '../lib/account'
 import { Settings, Welcome } from './Member'
 
 const Export = dynamic(() => import('./Export'), {
@@ -40,7 +58,16 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [failure, fail] = useState('')
   const [starting, begin] = useState(false)
   const startingNow = useRef(false)
+  const waitingForFriend = useRef(false)
+  const sessionEpoch = useRef(0)
+  const loggedOut = useRef(false)
+  const [logoutIssue, setLogoutIssue] = useState(false)
+  const [lockIssue, setLockIssue] = useState(false)
   const signedIn = account?.signedIn ?? false
+  const [unlocked, grant] = useState(false)
+  const [returnToFriend, afterUnlock] = useState(false)
+  const protectedAccount = signedIn && account?.mode !== 'legacy'
+  const needsKey = protectedAccount && !unlocked
   const [visiting, visit] = useState(false)
   const [panel, set] = useState<Panel | null>(initial)
   const [data, render] = useState(fresh)
@@ -55,12 +82,15 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const synced = useRef(false)
   const save = useCallback((required = false) => {
     clearTimeout(timer.current)
+    const epoch = sessionEpoch.current
     const task = pending.current.then(async () => {
-      if (blocked.current) throw new Error('보관함 상태를 먼저 확인해 주세요')
+      if (epoch !== sessionEpoch.current || blocked.current)
+        throw new Error('보관함 상태를 먼저 확인해 주세요')
       if (!dirty.current && (!required || synced.current)) return
       const value = draft.current
       update('busy')
       const result = await writeVault(value, version.current)
+      if (epoch !== sessionEpoch.current) throw new Error('보관함을 다시 열어 주세요')
       version.current = result.version
       synced.current = !result.offline
       if (value === draft.current) {
@@ -71,6 +101,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       if (required && result.offline) throw new Error('서버에 연결한 뒤 다시 시도해 주세요')
     })
     pending.current = task.catch((e) => {
+      if (epoch !== sessionEpoch.current) return
       if (e instanceof VaultConflictError) {
         blocked.current = true
         update('conflict')
@@ -93,12 +124,15 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     timer.current = setTimeout(() => void save().catch(() => {}), 350)
   }
   const initialize = useCallback(async (choice?: 'local' | 'remote') => {
+    const epoch = sessionEpoch.current
     blocked.current = true
     update('loading')
     note('')
     try {
       await pending.current
+      if (epoch !== sessionEpoch.current) return
       const state = choice ? await resolveConflict<Data>(choice) : await readVault<Data>()
+      if (epoch !== sessionEpoch.current) return
       draft.current = state.data ?? fresh
       render(draft.current)
       version.current = state.version
@@ -107,16 +141,19 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       blocked.current = state.conflict
       update(state.conflict ? 'conflict' : state.offline ? 'offline' : state.data ? 'saved' : 'ready')
     } catch (e) {
+      if (epoch !== sessionEpoch.current) return
       update('error')
       note((e as Error).message)
     }
   }, [])
 
   const inspect = useCallback(async () => {
+    const epoch = sessionEpoch.current
     fail('')
     const google = new URLSearchParams(location.search).has('adieu_google')
     try {
       const state = await getAccount()
+      if (epoch !== sessionEpoch.current) return
       if (google) {
         const path = state.error ? '/account' : state.destination || '/review'
         history.replaceState(null, '', path)
@@ -124,8 +161,15 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       visit(/^\/(home|result)\//.test(location.pathname))
       set(pageOf(location.pathname))
       setAccount(state)
-      if (state.signedIn) await initialize()
+      const ready = state.mode === 'legacy' || (!!keySession() && keySession()?.vault === state.vault)
+      grant(ready)
+      if (state.signedIn && waitingForFriend.current) {
+        waitingForFriend.current = false
+        if (!ready && /^\/(home|result)\//.test(location.pathname)) afterUnlock(true)
+      }
+      if (state.signedIn && ready) await initialize()
     } catch (error) {
+      if (epoch !== sessionEpoch.current) return
       fail((error as Error).message)
       if (google) {
         history.replaceState(null, '', '/account')
@@ -144,11 +188,23 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     const recheck = (e: PageTransitionEvent) => {
       if (e.persisted) location.reload()
     }
+    const hideSnapshot = (e: PageTransitionEvent) => {
+      if (!e.persisted) return
+      // A history restore must not display the old account before revalidation.
+      document.documentElement.hidden = true
+      sessionEpoch.current++
+      blocked.current = true
+      clearTimeout(timer.current)
+      invalidateAccountInspection()
+      void clearLocalVault()
+    }
     window.addEventListener('popstate', navigated)
     window.addEventListener('pageshow', recheck)
+    window.addEventListener('pagehide', hideSnapshot)
     return () => {
       window.removeEventListener('popstate', navigated)
       window.removeEventListener('pageshow', recheck)
+      window.removeEventListener('pagehide', hideSnapshot)
     }
   }, [save])
   useEffect(() => {
@@ -157,16 +213,80 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     window.scrollTo(0, 0)
     document.querySelector<HTMLElement>('.pageTitle h1')?.focus({ preventScroll: true })
   }, [panel])
+  const resetEditor = useCallback(() => {
+    sessionEpoch.current++
+    blocked.current = true
+    clearTimeout(timer.current)
+    draft.current = fresh
+    version.current = 0
+    dirty.current = false
+    synced.current = false
+    render(fresh)
+    grant(false)
+    update('loading')
+    note('')
+  }, [])
+
+  const lockNow = useCallback(
+    async (remote = false) => {
+      if (!keySession()) {
+        if (remote) forgetMemory()
+        return
+      }
+      // The vault captures the sealed session for this one encryption and
+      // detaches it synchronously. No network call or Web Lock delays the UI.
+      const value = draft.current
+      const versionAtLock = version.current
+      const unsaved = dirty.current
+      resetEditor()
+      const epoch = sessionEpoch.current
+      setLockIssue(false)
+      if (!remote) void memoryCall('lock').catch(() => {})
+      if (unsaved) {
+        void suspendDraft(value, versionAtLock).catch(() => {
+          if (epoch === sessionEpoch.current) setLockIssue(true)
+        })
+      } else forgetMemory()
+      if (!remote) notifyTabs('locked')
+    },
+    [resetEditor],
+  )
+
+  const expire = useCallback(
+    (signedOut = false) => {
+      invalidateAccountInspection()
+      resetEditor()
+      void clearLocalVault()
+      setLockIssue(false)
+      setLogoutIssue(false)
+      loggedOut.current = signedOut
+      begin(false)
+      startingNow.current = false
+      fail('')
+      afterUnlock(false)
+      if (signedOut) {
+        waitingForFriend.current = false
+        setAccount({ signedIn: false, googleEnabled: true })
+      } else {
+        setAccount(null)
+        void inspect()
+      }
+    },
+    [inspect, resetEditor],
+  )
+
   useEffect(() => {
     void inspect()
-    const expired = () => {
-      blocked.current = true
-      setAccount(null)
-      void clearLocalVault()
-      render(fresh)
-      void inspect()
+    const ended = (event: Event) => expire((event as CustomEvent).detail === 'signed-out')
+    const failedLogout = () => setLogoutIssue(true)
+    const channel = sessionChannel()
+    const receive = ({ data }: MessageEvent) => {
+      if (data === 'locked') void lockNow(true)
+      else if (data === 'changed' || data === 'signed-out') expire(data === 'signed-out')
     }
-    window.addEventListener('adieu:session-ended', expired)
+    channel?.addEventListener('message', receive)
+    window.addEventListener('adieu:session-ended', ended)
+    window.addEventListener('adieu:logout-failed', failedLogout)
     const protect = (e: BeforeUnloadEvent) => {
       if (dirty.current) {
         e.preventDefault()
@@ -183,30 +303,122 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     window.addEventListener('online', online)
     document.addEventListener('visibilitychange', hide)
     return () => {
+      channel?.removeEventListener('message', receive)
       window.removeEventListener('online', online)
-      window.removeEventListener('adieu:session-ended', expired)
+      window.removeEventListener('adieu:session-ended', ended)
+      window.removeEventListener('adieu:logout-failed', failedLogout)
       window.removeEventListener('beforeunload', protect)
       document.removeEventListener('visibilitychange', hide)
       clearTimeout(timer.current)
     }
-  }, [inspect, save])
+  }, [expire, inspect, lockNow, save])
+
+  useEffect(() => {
+    if (!account) return
+    let active = true
+    let checking = false
+    const recheck = () => {
+      if (document.hidden || checking || loggedOut.current) return
+      checking = true
+      const epoch = sessionEpoch.current
+      void sessionChanged(account)
+        .then((changed) => {
+          if (changed && active && epoch === sessionEpoch.current) expire()
+        })
+        .catch(() => {
+          // A disconnected browser is not proof that another account signed in.
+        })
+        .finally(() => {
+          checking = false
+        })
+    }
+    window.addEventListener('focus', recheck)
+    window.addEventListener('online', recheck)
+    document.addEventListener('visibilitychange', recheck)
+    return () => {
+      active = false
+      window.removeEventListener('focus', recheck)
+      window.removeEventListener('online', recheck)
+      document.removeEventListener('visibilitychange', recheck)
+    }
+  }, [account, expire])
+
+  const opened = async () => {
+    if (!keySession() || keySession()?.vault !== account?.vault) return
+    setAccount((old) => (old ? { ...old, mode: 'sealed' } : old))
+    grant(true)
+    afterUnlock(false)
+    await initialize()
+  }
+  useEffect(() => {
+    if (!unlocked || !protectedAccount) return
+    const idleMs = 15 * 60_000
+    const channel = sessionChannel()
+    let deadline = Date.now() + idleMs
+    let timer: ReturnType<typeof setTimeout>
+    let lastPulse = 0
+    const check = () => {
+      clearTimeout(timer)
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) void lockNow()
+      else timer = setTimeout(check, remaining)
+    }
+    const receive = ({ data }: MessageEvent) => {
+      if (data === 'activity' && Date.now() < deadline) deadline = Date.now() + idleMs
+    }
+    const touch = () => {
+      const now = Date.now()
+      if (now >= deadline) {
+        void lockNow()
+        return
+      }
+      deadline = now + idleMs
+      if (now - lastPulse >= 1000) {
+        lastPulse = now
+        notifyTabs('activity')
+      }
+    }
+    channel?.addEventListener('message', receive)
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel']
+    for (const event of events) window.addEventListener(event, touch, { passive: true })
+    document.addEventListener('visibilitychange', check)
+    check()
+    return () => {
+      clearTimeout(timer)
+      channel?.removeEventListener('message', receive)
+      for (const event of events) window.removeEventListener(event, touch)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [unlocked, protectedAccount, lockNow])
 
   const login = async (target: string) => {
     if (startingNow.current) return
     startingNow.current = true
+    loggedOut.current = false
+    waitingForFriend.current = visiting
     begin(true)
     fail('')
     try {
       await startGoogle(target)
+      if (waitingForFriend.current) {
+        begin(false)
+        startingNow.current = false
+        fail('새 탭에서 로그인한 뒤 이 화면으로 돌아와 주세요')
+      }
     } catch (e) {
+      waitingForFriend.current = false
       begin(false)
       startingNow.current = false
       fail((e as Error).message)
     }
   }
   const open = (p: Panel) => {
+    if (signedIn && visiting) {
+      afterUnlock(true)
+      return
+    }
     if (!signedIn && !panel) {
-      void login(visiting ? location.pathname + location.hash : pages[p === 'key' ? 'review' : p].path)
+      void login(visiting ? location.pathname : pages[p === 'key' ? 'review' : p].path)
       return
     }
     if (dirty.current && !blocked.current) void save().catch(() => {})
@@ -214,17 +426,44 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     set(p)
   }
   const editor = { diary: data, change }
+  const warning = logoutIssue ? (
+    <Notice>
+      화면은 닫았지만 서버 로그아웃을 확인하지 못했어요. 인터넷을 연결한 뒤 다시 시도하세요.{' '}
+      <Button
+        variant="textBtn"
+        onClick={() =>
+          void signOut()
+            .then(() => location.replace('/'))
+            .catch(() => {})
+        }
+      >
+        로그아웃 다시 시도
+      </Button>
+    </Notice>
+  ) : lockIssue ? (
+    <Notice>잠그기 전에 마지막 변경 내용을 보관하지 못했어요. 다시 열어 저장 상태를 확인해 주세요</Notice>
+  ) : null
   const banner =
-    failure || starting ? (
+    warning ||
+    (failure || starting ? (
       <div className="routeBanner" role="status">
         {failure || 'Google 로그인으로 이동하고 있어요'}
       </div>
-    ) : null
+    ) : null)
   if (visiting)
     return (
       <>
         {banner}
-        <Visitor canSend={signedIn} onJoin={() => open('key')} />
+        {needsKey && returnToFriend ? (
+          <main className="pageBody">
+            <MemoryKey onOpen={opened} />
+            <Button variant="textBtn" onClick={() => afterUnlock(false)}>
+              친구의 페이지로 돌아가기
+            </Button>
+          </main>
+        ) : (
+          <Visitor canSend={signedIn && !needsKey} onJoin={() => open('key')} />
+        )}
       </>
     )
   if (!panel)
@@ -248,11 +487,17 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     <PageFrame
       panel={panel}
       open={open}
-      status={signedIn ? statusText[status] : undefined}
+      status={signedIn ? (needsKey ? '잠김' : statusText[status]) : undefined}
       waiting={status === 'loading' || status === 'busy'}
       alert={['offline', 'conflict', 'error'].includes(status)}
     >
-      {signedIn && message && (
+      {warning}
+      {signedIn && account?.friendReturn && (
+        <Notice>
+          로그인했어요. 친구의 페이지가 열린 탭으로 돌아가거나 친구가 보낸 링크를 다시 열어 주세요
+        </Notice>
+      )}
+      {signedIn && !needsKey && message && (
         <Notice>
           {message}{' '}
           <Button
@@ -273,6 +518,8 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
           busy={starting}
           onLogin={() => void login(pages[panel].path)}
         />
+      ) : needsKey ? (
+        <MemoryKey onOpen={opened} />
       ) : status === 'loading' ? (
         <p className="empty">기록을 열고 있어요</p>
       ) : status === 'conflict' ? (
@@ -289,7 +536,12 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       ) : !ready ? (
         <p className="empty">서버 연결을 확인해 주세요</p>
       ) : panel === 'key' ? (
-        <Settings flush={flush} onExport={() => open('export')} />
+        <Settings
+          unsaved={dirty.current}
+          security={<MemoryKey manage onOpen={opened} onLock={() => lockNow()} flush={flush} />}
+          flush={flush}
+          onExport={() => open('export')}
+        />
       ) : panel === 'export' ? (
         <Export diary={data} />
       ) : panel === 'review' ? (
