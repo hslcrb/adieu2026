@@ -104,13 +104,14 @@ async function storeRoot(secret: string) {
   sessionRoot = wrapped;
 }
 
-async function root() {
+async function root(create = false) {
   const key = await wrappingKey();
   const stored = localStorage.getItem(rootKey);
   if (sessionRoot && sessionRoot !== stored) {
     throw new Error("다른 창에서 기록 보관함을 바꿨어요. 새로고침해 주세요");
   }
   if (!stored) {
+    if (!create) throw new Error("로그인 후 기록을 열어 주세요");
     const secret = encode(random(32));
     await storeRoot(secret);
     return secret;
@@ -184,12 +185,17 @@ async function api<T>(path: string, token?: string, method = "GET", body?: objec
   try {
     response = await fetch("/api/" + path, {
       method, headers, body: body && JSON.stringify(body),
-      cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      cache: "no-store", credentials: "same-origin", redirect: "error", referrerPolicy: "strict-origin",
       signal: AbortSignal.timeout(12000),
     });
   } catch {
     throw new OfflineError();
   }
+  if (response.status === 401) {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("adieu:session-ended"));
+    throw new Error("다시 로그인해 주세요");
+  }
+  if (response.status === 403) throw new Error("이 보관함의 복구 코드가 맞는지 확인해 주세요");
   if (response.status === 409) throw new VaultConflictError();
   if (response.status === 413) throw new Error("저장할 내용이 너무 커요");
   if (response.status === 429) throw new Error("요청이 많거나 편지함이 가득 찼어요. 잠시 후 다시 시도해 주세요");
@@ -470,4 +476,70 @@ export async function deleteLetter(id: string): Promise<void> {
   if (!/^[\w-]{22}$/.test(id)) throw new Error("편지 번호를 확인해 주세요");
   const access = await locked(async () => owner("keyring", await root()));
   await api("mail/" + id, access.token, "DELETE");
+}
+
+// Authentication proofs are derived independently of the keys used to seal data.
+// The browser never supplies its recovery code or any AES key to the Worker.
+export function hasLocalKey() {
+  return !!localStorage.getItem(rootKey);
+}
+
+export function accountProof(code?: string) {
+  return locked(async () => {
+    const secret = code === undefined ? await root(true) : code.trim().replace(/^AD26-/, "");
+    validateSecret(secret);
+    const vault = await owner("vault", secret);
+    const ring = await owner("keyring", secret);
+    if (code !== undefined && hasLocalKey()) {
+      const old = await root().catch(() => null);
+      if (old && old !== secret && cached(await owner("vault", old))?.pending) {
+        throw new Error("기기에 남은 기록을 먼저 저장해 주세요");
+      }
+    }
+    const proof = encode(await derive(decode(secret), "account/login"));
+    return { id: vault.id, vault: vault.token, keyring: ring.token, proof };
+  });
+}
+
+export function acceptAccountKey(code: string) {
+  return locked(async () => {
+    const secret = code.trim().replace(/^AD26-/, "");
+    validateSecret(secret);
+    await storeRoot(secret);
+  });
+}
+
+// Existing pre-account diaries only know their share references on the client.
+// Revoke them before deleting the account. New shares are also tracked server-side.
+export async function revokeLegacyShares() {
+  const { data, offline } = await readVault<{ result?: Share; home?: Share }>();
+  if (offline) throw new Error("기록을 동기화한 뒤 탈퇴할 수 있어요");
+  for (const share of [data?.home, data?.result]) {
+    if (share) await revokeShare(share);
+  }
+}
+
+export function clearLocalVault(force = false) {
+  return locked(async () => {
+    if (!force && hasLocalKey()) {
+      const original = await root().catch(() => null);
+      if (original && cached(await owner("vault", original))?.pending) {
+        throw new Error("기기에 남은 기록을 먼저 저장해 주세요");
+      }
+    }
+    const keys = [rootKey];
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (name?.startsWith("adieu:v1:cache:")) keys.push(name);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+    sessionRoot = undefined;
+    deviceKey = undefined;
+    if (typeof indexedDB.deleteDatabase === "function") {
+      await new Promise<void>(resolve => {
+        const request = indexedDB.deleteDatabase("adieu:v1");
+        request.onsuccess = request.onerror = request.onblocked = () => resolve();
+      });
+    }
+  });
 }

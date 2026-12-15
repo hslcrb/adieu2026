@@ -42,6 +42,7 @@ const config = {
   run_worker_first: ['/api/*', '/result/*', '/home/*'],
 }
 const metadata = {
+  keep_bindings: ['secret_text', 'plain_text'],
   main_module: 'worker.mjs',
   compatibility_date: '2026-12-15',
   bindings: [

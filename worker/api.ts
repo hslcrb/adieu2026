@@ -1,3 +1,4 @@
+import { activeSession, handleAuth, type AuthEnv } from "./auth";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
@@ -74,7 +75,7 @@ type DocumentRow = { version: number; box: string };
 type LetterRow = { id: string; createdAt: number; box: string };
 
 export type StorageCommand =
-  | { op: "read" }
+  | { op: "read" | "exists" | "purge" }
   | { op: "write"; version: number; box: string }
   | { op: "revoke" }
   | { op: "post"; id: string; box: string }
@@ -93,6 +94,12 @@ export function initializeStorage(sql: SqlStorage) {
 // between them. Conditional statements protect against stale browser versions.
 export function runStorage(sql: SqlStorage, command: StorageCommand) {
   switch (command.op) {
+    case "exists":
+      return sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length > 0;
+    case "purge":
+      sql.exec("DELETE FROM letters");
+      sql.exec("DELETE FROM document");
+      return true;
     case "read":
       return sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
     case "write": {
@@ -136,6 +143,11 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
   }
   const id = kind === "share" && method === "GET" ? pathId! : await ownedId(request, kind);
   if (pathId && id !== pathId) throw new InvalidRequest(403);
+  const session = kind === "share" && method === "GET" ? null : await activeSession(request, namespace);
+  if (!session && !(kind === "share" && method === "GET")) throw new InvalidRequest(401);
+  if ((kind === "vault" && id !== session?.id) || (kind === "keyring" && id !== session?.mailbox)) {
+    throw new InvalidRequest(403);
+  }
   const stub = namespace.getByName(kind + ":" + id);
   if (method === "GET") {
     const row = await stub.execute({ op: "read" });
@@ -144,6 +156,7 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
   }
   if (kind === "share" && method === "DELETE") {
     await stub.execute({ op: "revoke" });
+    await namespace.getByName("member:" + session!.id).auth({ op: "forget", hash: session!.hash, share: id });
     return json({ ok: true });
   }
   if (method !== "PUT") throw new InvalidRequest(405);
@@ -152,11 +165,18 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
     !Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER ||
     (kind === "keyring" && version !== 0)
   ) throw new InvalidRequest(400);
+  if (kind === "share") {
+    const tracked = await namespace.getByName("member:" + session!.id)
+      .auth({ op: "track", hash: session!.hash, share: id });
+    if (!tracked.ok) throw new InvalidRequest(429);
+  }
   if (!await stub.execute({ op: "write", box, version })) throw new InvalidRequest(409);
   return json({ version: version + 1 });
 }
 
 async function mailApi(request: Request, namespace: Namespace, pathId?: string) {
+  const session = await activeSession(request, namespace);
+  if (!session) throw new InvalidRequest(401);
   if (request.method === "POST" && pathId && idPattern.test(pathId)) {
     const { box, id } = await payload(request, maxLetter);
     if (typeof id !== "string" || !/^[\w-]{22}$/.test(id) || box.length < 126) throw new InvalidRequest(400);
@@ -164,7 +184,8 @@ async function mailApi(request: Request, namespace: Namespace, pathId?: string) 
     if (!await stub.execute({ op: "post", id, box })) throw new InvalidRequest(429);
     return json({ ok: true }, 201);
   }
-  const stub = namespace.getByName("keyring:" + await ownedId(request, "keyring"));
+  if (session.mailbox !== await ownedId(request, "keyring")) throw new InvalidRequest(403);
+  const stub = namespace.getByName("keyring:" + session.mailbox);
   if (request.method === "GET" && !pathId) {
     return json(await stub.execute({ op: "list" }));
   }
@@ -175,19 +196,23 @@ async function mailApi(request: Request, namespace: Namespace, pathId?: string) 
   throw new InvalidRequest(405);
 }
 
-export async function handleApi(request: Request, namespace: Namespace, limiter?: Limiter): Promise<Response> {
+export async function handleApi(request: Request, namespace: Namespace, limiter?: Limiter, env: AuthEnv = {}): Promise<Response> {
   try {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    if ((origin && origin !== url.origin) || request.headers.get("Sec-Fetch-Site") === "cross-site") {
+    const callback = request.method === "GET" && url.pathname === "/api/auth/google/callback";
+    if (!callback && (((request.method !== "GET" || origin) && origin !== url.origin) ||
+      request.headers.get("Sec-Fetch-Site") === "cross-site")) {
       throw new InvalidRequest(403);
     }
     const parts = /^\/api\/(vault|keyring|share|mail)(?:\/([\w-]+))?$/.exec(url.pathname);
-    if (!parts) throw new InvalidRequest(404);
+
     if (limiter && request.method !== "GET") {
       const key = request.headers.get("CF-Connecting-IP") || "unknown";
       if (!(await limiter.limit({ key })).success) throw new InvalidRequest(429);
     }
+    if (url.pathname.startsWith("/api/auth/")) return await handleAuth(request, namespace, env);
+    if (!parts) throw new InvalidRequest(404);
     if (parts[1] === "mail") return await mailApi(request, namespace, parts[2]);
     return await documentApi(request, namespace, parts[1] as Kind, parts[2]);
   } catch (error) {

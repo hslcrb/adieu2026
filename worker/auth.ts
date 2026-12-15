@@ -1,0 +1,300 @@
+import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
+import type { VaultStorage } from "./storage";
+
+export type AuthEnv = { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
+type Namespace = DurableObjectNamespace<VaultStorage>;
+type Session = { id: string; hash: string; mailbox: string; google?: string };
+type Member = {
+  login: string; mailbox: string; google?: string; joined: number;
+  sessions: { hash: string; expires: number }[]; shares: string[]; removing?: boolean;
+};
+type Google = { member?: string; ticket?: string; expires?: number };
+type AuthReply = {
+  ok: boolean; mailbox?: string; google?: string; member?: string; shares?: string[]; missing?: boolean;
+};
+export type AuthCommand =
+  | { op: "login"; login: string; mailbox: string; google?: string; hash: string; create: boolean }
+  | { op: "check" | "logout"; hash: string }
+  | { op: "track" | "forget"; hash: string; share: string }
+  | { op: "remove" | "finish"; hash: string; login: string }
+  | { op: "issue" | "ticket"; ticket: string }
+  | { op: "link"; member: string; ticket: string }
+  | { op: "unlink"; member: string };
+
+const sessionSeconds = 30 * 86400;
+const oauthSeconds = 600;
+const sessionCookie = "__Host-adieu";
+const flowCookie = "__Host-adieu-oauth";
+const ticketCookie = "__Host-adieu-google";
+const credential = /^[\w-]{43}$/;
+const denied = { ok: false };
+
+// A single SQLite row per pseudonymous identity. All updates run synchronously
+// inside a Durable Object. Only hashes, timestamps and share references persist.
+export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
+  sql.exec("CREATE TABLE IF NOT EXISTS identity_record (slot INTEGER PRIMARY KEY, payload TEXT NOT NULL) STRICT");
+  const row = sql.exec<{ payload: string }>("SELECT payload FROM identity_record WHERE slot = 1").toArray()[0];
+  const store = (value: Member | Google) => {
+    sql.exec("INSERT INTO identity_record (slot, payload) VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET payload = excluded.payload", JSON.stringify(value));
+    return { ok: true };
+  };
+  const drop = () => {
+    sql.exec("DELETE FROM identity_record");
+    return { ok: true };
+  };
+  const now = Date.now();
+  if (command.op === "issue" || command.op === "ticket" || command.op === "link" || command.op === "unlink") {
+    const google: Google = row ? JSON.parse(row.payload) : {};
+    if (command.op === "unlink") return google.member === command.member ? drop() : denied;
+    if (command.op === "issue") return store({ ...google, ticket: command.ticket, expires: now + oauthSeconds * 1000 });
+    if (google.ticket !== command.ticket || !google.expires || google.expires <= now) return denied;
+    if (command.op === "ticket") return { ok: true, member: google.member };
+    if (command.op !== "link" || (google.member && google.member !== command.member)) return denied;
+    return store({ member: command.member });
+  }
+  let member: Member | undefined = row && JSON.parse(row.payload);
+  if (command.op === "login") {
+    if (!member && !command.create) return { ok: false, missing: true };
+    member ??= { login: command.login, mailbox: command.mailbox, sessions: [], shares: [], joined: now };
+    if (member.login !== command.login || member.mailbox !== command.mailbox ||
+        (member.google && command.google && member.google !== command.google)) return denied;
+    member.google ??= command.google;
+    member.sessions = member.sessions.filter(s => s.expires > now).slice(-9);
+    member.sessions.push({ hash: command.hash, expires: now + sessionSeconds * 1000 });
+    return { ...store(member), google: member.google };
+  }
+  if (!("hash" in command) || !member ||
+      !member.sessions.some(s => s.hash === command.hash && s.expires > now)) return denied;
+  if (command.op === "logout") {
+    member.sessions = member.sessions.filter(s => s.hash !== command.hash && s.expires > now);
+    return store(member);
+  }
+  if (command.op === "remove" || command.op === "finish") {
+    if (command.login !== member.login) return denied;
+    if (command.op === "finish") return member.removing ? drop() : denied;
+    member.removing = true;
+    return { ...store(member), mailbox: member.mailbox, shares: member.shares, google: member.google };
+  }
+  if (member.removing) return denied;
+  if (command.op === "track" && !member.shares.includes(command.share)) {
+    // Reserve space for the complete deletion cascade within the Free subrequest budget.
+    if (member.shares.length >= 32) return denied;
+    member.shares.push(command.share);
+    return store(member);
+  }
+  if (command.op === "forget") {
+    member.shares = member.shares.filter(id => id !== command.share);
+    return store(member);
+  }
+  return { ok: true, mailbox: member.mailbox, google: member.google };
+}
+
+function base64(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+function random() { return base64(crypto.getRandomValues(new Uint8Array(32))); }
+
+async function digest(value: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return base64(new Uint8Array(bytes));
+}
+
+function cookie(request: Request, name: string) {
+  return (request.headers.get("Cookie") ?? "").split(";").map(part => part.trim())
+    .find(part => part.startsWith(name + "="))?.slice(name.length + 1);
+}
+
+function setCookie(response: Response, name: string, value = "", seconds = 0) {
+  response.headers.append("Set-Cookie", name + "=" + value + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=" + seconds);
+  return response;
+}
+
+function result(data: object, status = 200) {
+  return Response.json(data, { status, headers: {
+    "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
+  } });
+}
+
+async function parseCookie(request: Request, name: string) {
+  const parts = cookie(request, name)?.split(".");
+  if (!parts || parts.length !== 2 || !parts.every(v => credential.test(v))) return null;
+  return { id: parts[0], hash: await digest(name + "/" + parts[1]) };
+}
+
+export async function activeSession(request: Request, ns: Namespace): Promise<Session | null> {
+  const session = await parseCookie(request, sessionCookie);
+  if (!session) return null;
+  const info = await ns.getByName("member:" + session.id).auth({ op: "check", hash: session.hash });
+  return info.ok && info.mailbox ? { ...session, mailbox: info.mailbox, google: info.google } : null;
+}
+
+async function googleTicket(request: Request, ns: Namespace) {
+  const ticket = await parseCookie(request, ticketCookie);
+  if (!ticket) return null;
+  const info = await ns.getByName("google:" + ticket.id).auth({ op: "ticket", ticket: ticket.hash });
+  return info.ok ? { ...ticket, member: info.member } : null;
+}
+
+const callbackPath = "/api/auth/google/callback";
+
+async function start(url: URL, client: string) {
+  const verifier = random();
+  const state = random();
+  const params = new URLSearchParams({
+    client_id: client, response_type: "code", scope: "openid", redirect_uri: url.origin + callbackPath,
+    state, code_challenge_method: "S256", code_challenge: await digest(verifier), prompt: "select_account",
+  });
+  const response = result({ url: "https://accounts.google.com/o/oauth2/v2/auth?" + params });
+  setCookie(response, ticketCookie);
+  return setCookie(response, flowCookie, [state, verifier, Date.now()].join("."), oauthSeconds);
+}
+
+async function callback(request: Request, ns: Namespace, env: AuthEnv) {
+  const url = new URL(request.url);
+  const redirect = (status: string) => {
+    const response = new Response(null, { status: 303, headers: {
+      Location: url.origin + "/?adieu_google=" + status,
+      "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    } });
+    return setCookie(response, flowCookie);
+  };
+  const parts = cookie(request, flowCookie)?.split(".");
+  const code = url.searchParams.get("code");
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !parts || parts.length !== 3 ||
+      !credential.test(parts[0]) || !credential.test(parts[1]) || !/^\d{13}$/.test(parts[2]) ||
+      Date.now() < Number(parts[2]) || Date.now() - Number(parts[2]) > oauthSeconds * 1000 ||
+      url.searchParams.getAll("state").length !== 1 || parts[0] !== url.searchParams.get("state") ||
+      !code || code.length > 4096 || url.searchParams.getAll("code").length !== 1) return redirect("invalid");
+  try {
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
+        grant_type: "authorization_code", redirect_uri: url.origin + callbackPath,
+        code_verifier: parts[1], code,
+      }),
+    });
+    if (!response.ok) return redirect("invalid");
+    const { access_token } = await response.json() as { access_token?: string };
+    if (!access_token || typeof access_token !== "string") return redirect("invalid");
+    // Trust only Google's HTTPS UserInfo response to our direct code exchange.
+    const user = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: "Bearer " + access_token }, redirect: "error", signal: AbortSignal.timeout(10000),
+    });
+    if (!user.ok) return redirect("invalid");
+    const { sub } = await user.json() as { sub?: string };
+    if (typeof sub !== "string" || !sub || sub.length > 255) return redirect("invalid");
+    const google = await digest("adieu/google/" + sub);
+    const token = random();
+    await ns.getByName("google:" + google).auth({ op: "issue", ticket: await digest(ticketCookie + "/" + token) });
+    return setCookie(redirect("ready"), ticketCookie, google + "." + token, oauthSeconds);
+  } catch {
+    return redirect("invalid");
+  }
+}
+
+async function login(request: Request, ns: Namespace, body: Record<string, unknown>) {
+  const { vault, keyring, proof, consent, create, google } = body;
+  if (consent !== true || typeof vault !== "string" || !credential.test(vault) ||
+      typeof keyring !== "string" || !credential.test(keyring) ||
+      typeof proof !== "string" || !credential.test(proof)) return result({ error: "invalid" }, 400);
+  const id = await digest("adieu:v1/vault/" + vault);
+  const mailbox = await digest("adieu:v1/keyring/" + keyring);
+  const login = await digest("adieu/login/" + proof);
+  const ticket = google === true ? await googleTicket(request, ns) : null;
+  if (google === true && (!ticket || (ticket.member && ticket.member !== id))) return result({ error: "google" }, 403);
+  const secret = random();
+  const hash = await digest(sessionCookie + "/" + secret);
+  const member = ns.getByName("member:" + id);
+  const command = { op: "login" as const, login, hash, mailbox, google: ticket?.id, create: create === true };
+  let registered = await member.auth(command);
+  if (registered.missing && await ns.getByName("vault:" + id).execute({ op: "exists" })) {
+    registered = await member.auth({ ...command, create: true });
+  }
+  if (!registered.ok) return result({ error: registered.missing ? "missing" : "account" }, 403);
+  if (ticket) {
+    const linked = await ns.getByName("google:" + ticket.id).auth({ op: "link", ticket: ticket.hash, member: id });
+    if (!linked.ok) {
+      await member.auth({ op: "logout", hash });
+      return result({ error: "google" }, 403);
+    }
+  }
+  const previous = await parseCookie(request, sessionCookie);
+  if (previous) await ns.getByName("member:" + previous.id).auth({ op: "logout", hash: previous.hash });
+  const response = result({ signedIn: true, googleLinked: !!registered.google });
+  setCookie(response, ticketCookie);
+  return setCookie(response, sessionCookie, id + "." + secret, sessionSeconds);
+}
+
+async function remove(request: Request, ns: Namespace, body: Record<string, unknown>) {
+  const session = await parseCookie(request, sessionCookie);
+  if (!session || body.confirm !== true || typeof body.proof !== "string" || !credential.test(body.proof)) {
+    return result({ error: "login" }, 401);
+  }
+  const member = ns.getByName("member:" + session.id);
+  const proof = { hash: session.hash, login: await digest("adieu/login/" + body.proof) };
+  const account = await member.auth({ op: "remove", ...proof });
+  if (!account.ok || !account.mailbox) return result({ error: "login" }, 401);
+  await Promise.all([
+    ns.getByName("vault:" + session.id).execute({ op: "purge" }),
+    ns.getByName("keyring:" + account.mailbox).execute({ op: "purge" }),
+    ...(account.shares ?? []).map(id => ns.getByName("share:" + id).execute({ op: "purge" })),
+  ]);
+  if (account.google) {
+    await ns.getByName("google:" + account.google).auth({ op: "unlink", member: session.id });
+  }
+  await member.auth({ op: "finish", ...proof });
+  return clearCookies();
+}
+
+function clearCookies() {
+  const response = result({ ok: true });
+  for (const name of [sessionCookie, flowCookie, ticketCookie]) setCookie(response, name);
+  return response;
+}
+
+export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) {
+  const url = new URL(request.url);
+  const enabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  if (url.pathname === callbackPath && request.method === "GET") return callback(request, ns, env);
+  if (url.pathname === "/api/auth/status" && request.method === "GET") {
+    const session = await activeSession(request, ns);
+    const ticket = await googleTicket(request, ns);
+    return result({
+      signedIn: !!session, googleEnabled: enabled, googleLinked: !!session?.google,
+      vault: session?.id, pending: !!ticket, target: ticket?.member,
+    });
+  }
+  if (request.method !== "POST") return result({ error: "method" }, 405);
+  if (url.pathname === "/api/auth/logout") {
+    const session = await parseCookie(request, sessionCookie);
+    if (session) await ns.getByName("member:" + session.id).auth({ op: "logout", hash: session.hash });
+    return clearCookies();
+  }
+  if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json" ||
+      Number(request.headers.get("Content-Length")) > 2048) return result({ error: "type" }, 400);
+  const reader = request.body?.getReader();
+  if (!reader) return result({ error: "input" }, 400);
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (text.length + value.length > 2048) {
+      void reader.cancel().catch(() => undefined);
+      return result({ error: "size" }, 413);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  let body;
+  try { body = JSON.parse(text); } catch { return result({ error: "input" }, 400); }
+  if (!body || typeof body !== "object") return result({ error: "input" }, 400);
+  if (url.pathname === "/api/auth/session") return login(request, ns, body);
+  if (url.pathname === "/api/auth/delete") return remove(request, ns, body);
+  if (url.pathname === "/api/auth/google/start" && body.consent === true) {
+    if (!enabled) return result({ error: "unavailable" }, 503);
+    return start(url, env.GOOGLE_CLIENT_ID!);
+  }
+  return result({ error: "input" }, 400);
+}

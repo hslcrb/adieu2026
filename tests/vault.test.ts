@@ -2,6 +2,8 @@ import { strict as assert } from "node:assert";
 import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import type { SqlStorage } from "@cloudflare/workers-types";
+import { runAuth, type AuthCommand, type AuthEnv } from "../worker/auth";
+import { getAccount, signUp, signIn, signOut, deleteAccount } from "../lib/account";
 import { handleApi, initializeStorage, runStorage, type StorageCommand } from "../worker/api";
 import {
   deleteLetter, exportRecovery, importRecovery, listLetters, readShare, readVault,
@@ -24,7 +26,10 @@ const db = {
     } as unknown as SqlStorage;
     initializeStorage(sql);
     stores.set(name, sqlite);
-    return { execute: async (command: StorageCommand) => runStorage(sql, command) };
+    return {
+      execute: async (command: StorageCommand) => runStorage(sql, command),
+      auth: async (command: AuthCommand) => runAuth(sql, command),
+    };
   },
 } as unknown as Parameters<typeof handleApi>[1];
 
@@ -61,15 +66,37 @@ let offline = false;
 let loseResponse = false;
 
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  get length() { return storage.size; },
+  key: (index: number) => [...storage.keys()][index],
+  removeItem: (key: string) => storage.delete(key),
   getItem: (key: string) => storage.get(key) ?? null,
   setItem: (key: string, value: string) => storage.set(key, value),
 } });
 Object.defineProperty(globalThis, "location", { configurable: true, value: { origin } });
+const cookies = new Map<string, string>();
+let authEnv: AuthEnv = {};
+let exchange: URLSearchParams | undefined;
 globalThis.fetch = async (path, options) => {
+  if (String(path) === "https://oauth2.googleapis.com/token") {
+    exchange = options?.body as URLSearchParams;
+    return Response.json({ access_token: "fixture" });
+  }
+  if (String(path) === "https://openidconnect.googleapis.com/v1/userinfo") {
+    assert.equal((options?.headers as Record<string, string>).Authorization, "Bearer fixture");
+    return Response.json({ sub: "test-google-account-id" });
+  }
   if (offline) throw new TypeError("disconnected");
   const request = new Request(origin + path, options);
+  if (request.method !== "GET" && !request.headers.has("origin")) request.headers.set("Origin", origin);
+  request.headers.set("Cookie", Array.from(cookies).map(([k, v]) => k + "=" + v).join("; "));
   requests.push(request.clone());
-  const response = await handleApi(request, db);
+  const response = await handleApi(request, db, undefined, authEnv);
+  for (const cookie of response.headers.getSetCookie()) {
+    assert.match(cookie, /; Path=\/; Secure; HttpOnly; SameSite=Lax/);
+    const [key, value] = cookie.split(";")[0].split("=");
+    if (value) cookies.set(key, value);
+    else cookies.delete(key);
+  }
   if (loseResponse) {
     loseResponse = false;
     throw new TypeError("response lost");
@@ -77,12 +104,17 @@ globalThis.fetch = async (path, options) => {
   return response;
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  cookies.clear();
+  authEnv = {};
+  exchange = undefined;
   clearStorage();
   for (const key of storage.keys()) if (!key.endsWith(":root")) storage.delete(key);
   requests.length = 0;
   offline = false;
   loseResponse = false;
+  await signUp(true);
+  requests.length = 0;
 });
 
 after(() => {
@@ -172,7 +204,7 @@ test("letters require the recipient keyring, deduplicate retries and isolate mal
   assert.equal(inbox[0].body, letter.body);
   assert.equal(inbox[0].from, letter.from);
   const stranger = { Authorization: "Bearer " + share.key };
-  assert.deepEqual(await (await fetch("/api/mail", { headers: stranger })).json(), []);
+  assert.equal((await fetch("/api/mail", { headers: stranger })).status, 403);
   await fetch("/api/mail/" + inbox[0].id, { method: "DELETE", headers: stranger });
   assert.equal((await listLetters()).length, 1);
   await sendLetter(publicKey, { from: "", body: "두 번째" });
@@ -223,7 +255,8 @@ test("conflicting drafts are retained until an explicit decision", async () => {
 });
 
 test("input bounds, cross-origin rejection and anonymous mail quotas", async (t) => {
-  t.mock.method(Date, "now", () => 1_800_000_000_000);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const share = await saveShare("home");
   const path = "/api/share/" + share.id;
   assert.equal((await fetch(path, { headers: { Origin: "https://elsewhere.example" } })).status, 403);
@@ -238,4 +271,99 @@ test("input bounds, cross-origin rejection and anonymous mail quotas", async (t)
     assert.equal((await fetch(mailbox, { ...options, body })).status, 201);
   }
   await assert.rejects(sendLetter(publicKey, { from: "", body: "안녕" }), /요청/);
+});
+
+test("session-bound access, explicit consent, logout, code restore, and complete deletion", async () => {
+  await assert.rejects(signUp(false), /안내/);
+  await assert.rejects(signIn("bad", true), /복구/);
+  const state = await getAccount();
+  assert.equal(state.signedIn, true);
+  assert.equal(state.googleEnabled, false);
+  const code = await exportRecovery();
+  const home = await saveShare({ name: "집" });
+  const page = await readShare(home.id, home.key);
+  await sendLetter(page.publicKey, { from: "별", body: "고마워" });
+  await writeVault({ home, diary: "함께" }, 0);
+  const saved = requests.at(-1)!;
+  const privateHeaders = { Authorization: saved.headers.get("Authorization")! };
+  const session = cookies.get("__Host-adieu")!;
+  assert.ok(!dump().includes(session.split(".")[1]));
+  await signOut();
+  assert.equal((await getAccount()).signedIn, false);
+  assert.equal(storage.size, 0);
+  assert.equal((await handleApi(saved, db)).status, 401);
+  assert.equal((await fetch("/api/vault", { headers: privateHeaders })).status, 401);
+  assert.equal((await readShare(home.id, home.key)).publicKey, page.publicKey);
+  await assert.rejects(sendLetter(page.publicKey, { from: "별", body: "안녕" }), /로그인/);
+  await signUp(true);
+  assert.equal((await fetch("/api/vault", { headers: privateHeaders })).status, 403);
+  await signOut();
+  await signIn(code, true);
+  assert.deepEqual((await readVault()).data, { home, diary: "함께" });
+  assert.equal((await listLetters()).length, 1);
+  await deleteAccount();
+  assert.equal(storage.size, 0);
+  await assert.rejects(readShare(home.id, home.key), /공유/);
+  await assert.rejects(signIn(code, true), /복구/);
+  assert.ok([...stores.values()].every(s => !s.prepare("SELECT * FROM letters").get()));
+});
+
+test("existing vault bearer holders can associate pre-account encrypted data", async () => {
+  const code = await exportRecovery();
+  await writeVault("작년 초안", 0);
+  await signOut();
+  for (const [name, sqlite] of stores) {
+    if (name.startsWith("member:")) sqlite.prepare("DELETE FROM identity_record").run();
+  }
+  await signIn(code, true);
+  assert.equal((await readVault()).data, "작년 초안");
+});
+
+test("Google authorization validates state, binds PKCE and still needs the recovery key on a new device", async () => {
+  const code = await exportRecovery();
+  const start = () => fetch("/api/auth/google/start", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"consent":true}',
+  });
+  assert.equal((await start()).status, 503);
+  authEnv = { GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "fixture-only" };
+  const begin = async () => new URL((await (await start()).json()).url);
+  const finish = (state: string) => fetch("/api/auth/google/callback?code=fixture&state=" + state,
+    { headers: { "Sec-Fetch-Site": "cross-site" } });
+  await begin();
+  assert.match((await finish("wrong")).headers.get("Location")!, /invalid/);
+  assert.equal(exchange, undefined);
+  const target = await begin();
+  assert.equal(target.origin, "https://accounts.google.com");
+  assert.equal(target.searchParams.get("redirect_uri"), origin + "/api/auth/google/callback");
+  assert.equal(target.searchParams.get("scope"), "openid");
+  assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+  const state = target.searchParams.get("state")!;
+  assert.match((await finish(state)).headers.get("Location")!, /ready/);
+  const verifier = (exchange as URLSearchParams | undefined)?.get("code_verifier");
+  assert.ok(verifier);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  assert.equal(target.searchParams.get("code_challenge"), Buffer.from(hash).toString("base64url"));
+  assert.equal((await getAccount()).googleLinked, true);
+  assert.match((await finish(state)).headers.get("Location")!, /invalid/);
+  await signOut();
+  const next = await begin();
+  await finish(next.searchParams.get("state")!);
+  const status = await getAccount();
+  assert.equal(status.needsKey, true);
+  assert.equal(status.signedIn, false);
+  await assert.rejects(signIn("AD26-" + "A".repeat(43), true), /Google/);
+  assert.equal((await signIn(code, true)).googleLinked, true);
+  await deleteAccount();
+  const google = [...stores].find(([name]) => name.startsWith("google:"))![1];
+  assert.ok(!google.prepare("SELECT * FROM identity_record").get());
+});
+
+test("a new account can be restored without ever saving a diary", async () => {
+  const code = await exportRecovery();
+  assert.equal([...stores.keys()].some(key => key.startsWith("vault:")), false);
+  await signOut();
+  assert.equal((await signIn(code, true)).signedIn, true);
+  assert.equal((await readVault()).data, null);
+  await deleteAccount();
+  await assert.rejects(signIn(code, true), /복구/);
 });
