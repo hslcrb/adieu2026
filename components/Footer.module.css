@@ -1,7 +1,10 @@
 .footer {
   --gutter: clamp(18px, 5vw, 80px);
-  --sunset: linear-gradient(105deg, #ee78c7 2%, #ff7396 34%, #ff9260 70%, #ffd174 98%);
-  --spark: #ffbcd9;
+  --night: #111211;
+  --night-line: #ffcc9c20;
+  --star-text: #fff6ed;
+  --sunset: linear-gradient(105deg, #ff7971 2%, #ff916b 35%, #ffac62 71%, #ffcf79 98%);
+  --spark: #ffbe81;
   position: relative;
   isolation: isolate;
   padding: 0 var(--gutter);
@@ -11,13 +14,16 @@
 }
 
 :global([data-theme='light']) .footer {
-  --sunset: linear-gradient(105deg, #87346b, #ad285a 34%, #b13829 68%, #955007);
-  --spark: #a11c60;
+  --night: #fff9ef;
+  --night-line: #8f391a21;
+  --star-text: #301a13;
+  --sunset: linear-gradient(105deg, #9f2526, #ae3324 34%, #a53d14 68%, #8c4909);
+  --spark: #a02e16;
 }
 
 .stage {
   position: relative;
-  height: clamp(510px, 72svh, 770px);
+  height: clamp(540px, 76svh, 790px);
   margin-inline: calc(-1 * var(--gutter));
 }
 
@@ -31,7 +37,7 @@
 }
 
 .dots {
-  background-image: radial-gradient(circle at center, var(--night-line) 0 .8px, transparent 1.55px);
+  background-image: radial-gradient(circle at center, var(--night-line) 0 .48px, transparent 1.05px);
   background-size: 7px 7px;
   touch-action: pan-y pinch-zoom;
 }
@@ -50,17 +56,13 @@
 .quote:has([data-winter-selection]) cite { opacity: 1 !important; }
 .quote:has([data-winter-selection]) + .mist { visibility: hidden; }
 
-:global([data-theme='light']) .dots {
-  filter: brightness(.64) saturate(1.42);
-}
-
 :global([data-theme='light']) .mist {
-  filter: sepia(.12) hue-rotate(288deg) brightness(.68);
+  filter: sepia(.67) brightness(.69);
 }
 
 .quote {
   position: absolute;
-  top: 35%;
+  top: 31%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: max-content;
@@ -200,7 +202,7 @@
 }
 
 @media (width <= 570px) {
-  .stage { height: clamp(425px, 60svh, 585px); }
+  .stage { height: clamp(460px, 64svh, 610px); }
   .quote p { line-height: 1.45; }
   .dots { background-image: radial-gradient(circle at center, var(--night-line) 0 .45px, transparent 1px); }
   .toTop span { display: none; }
