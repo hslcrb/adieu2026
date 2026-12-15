@@ -3,10 +3,10 @@ import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import type { SqlStorage } from "@cloudflare/workers-types";
 import { runAuth, type AuthCommand, type AuthEnv } from "../worker/auth";
-import { getAccount, signUp, signIn, signOut, deleteAccount } from "../lib/account";
+import { signOut, deleteAccount } from "../lib/account";
 import { handleApi, initializeStorage, runStorage, type StorageCommand } from "../worker/api";
 import {
-  deleteLetter, exportRecovery, importRecovery, listLetters, readShare, readVault,
+  acceptAccountKey, accountProof, clearLocalVault, deleteLetter, exportRecovery, importRecovery, listLetters, readShare, readVault,
   resolveConflict, revokeShare, saveShare, sendLetter, shareUrl, VaultConflictError, writeVault,
 } from "../lib/vault";
 
@@ -74,6 +74,9 @@ Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
 } });
 Object.defineProperty(globalThis, "location", { configurable: true, value: { origin } });
 const cookies = new Map<string, string>();
+const configured = { GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "fixture-only" };
+const firstUser = "test-google-account-id";
+let googleSub = firstUser;
 let authEnv: AuthEnv = {};
 let exchange: URLSearchParams | undefined;
 globalThis.fetch = async (path, options) => {
@@ -83,7 +86,7 @@ globalThis.fetch = async (path, options) => {
   }
   if (String(path) === "https://openidconnect.googleapis.com/v1/userinfo") {
     assert.equal((options?.headers as Record<string, string>).Authorization, "Bearer fixture");
-    return Response.json({ sub: "test-google-account-id" });
+    return Response.json({ sub: googleSub });
   }
   if (offline) throw new TypeError("disconnected");
   const request = new Request(origin + path, options);
@@ -104,16 +107,43 @@ globalThis.fetch = async (path, options) => {
   return response;
 };
 
+const jsonPost = (path: string, body: object) => fetch("/api/auth/" + path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+const status = async () => (await fetch("/api/auth/status")).json();
+const begin = async () => new URL((await (await jsonPost("google/start", { consent: true })).json()).url);
+const finish = (state: string) => fetch("/api/auth/google/callback?code=fixture&state=" + state,
+  { headers: { "Sec-Fetch-Site": "cross-site" } });
+
+async function verifyGoogle(sub = firstUser) {
+  googleSub = sub;
+  const target = await begin();
+  const response = await finish(target.searchParams.get("state")!);
+  assert.match(response.headers.get("Location")!, /ready/);
+}
+
+async function loginBody(code?: string) {
+  const { vault, keyring, proof } = await accountProof(code);
+  return { vault, keyring, proof, consent: true, create: code === undefined, google: true };
+}
+
+async function redeem(code?: string) {
+  const response = await jsonPost("session", await loginBody(code));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { signedIn: true, googleLinked: true });
+  if (code) await acceptAccountKey(code);
+}
+
 beforeEach(async () => {
   cookies.clear();
-  authEnv = {};
-  exchange = undefined;
+  authEnv = configured;
   clearStorage();
-  for (const key of storage.keys()) if (!key.endsWith(":root")) storage.delete(key);
-  requests.length = 0;
+  await clearLocalVault(true);
   offline = false;
   loseResponse = false;
-  await signUp(true);
+  await verifyGoogle();
+  await redeem();
+  exchange = undefined;
   requests.length = 0;
 });
 
@@ -273,12 +303,10 @@ test("input bounds, cross-origin rejection and anonymous mail quotas", async (t)
   await assert.rejects(sendLetter(publicKey, { from: "", body: "안녕" }), /요청/);
 });
 
-test("session-bound access, explicit consent, logout, code restore, and complete deletion", async () => {
-  await assert.rejects(signUp(false), /안내/);
-  await assert.rejects(signIn("bad", true), /복구/);
-  const state = await getAccount();
+test("session-bound access, logout, Google with recovery, and complete deletion", async () => {
+  const state = await status();
   assert.equal(state.signedIn, true);
-  assert.equal(state.googleEnabled, false);
+  assert.equal(state.googleEnabled, true);
   const code = await exportRecovery();
   const home = await saveShare({ name: "집" });
   const page = await readShare(home.id, home.key);
@@ -289,46 +317,52 @@ test("session-bound access, explicit consent, logout, code restore, and complete
   const session = cookies.get("__Host-adieu")!;
   assert.ok(!dump().includes(session.split(".")[1]));
   await signOut();
-  assert.equal((await getAccount()).signedIn, false);
+  assert.equal((await status()).signedIn, false);
   assert.equal(storage.size, 0);
   assert.equal((await handleApi(saved, db)).status, 401);
   assert.equal((await fetch("/api/vault", { headers: privateHeaders })).status, 401);
   assert.equal((await readShare(home.id, home.key)).publicKey, page.publicKey);
   await assert.rejects(sendLetter(page.publicKey, { from: "별", body: "안녕" }), /로그인/);
-  await signUp(true);
+  await verifyGoogle("another-google-id");
+  await redeem();
   assert.equal((await fetch("/api/vault", { headers: privateHeaders })).status, 403);
   await signOut();
-  await signIn(code, true);
+  await verifyGoogle();
+  await redeem(code);
   assert.deepEqual((await readVault()).data, { home, diary: "함께" });
   assert.equal((await listLetters()).length, 1);
   await deleteAccount();
   assert.equal(storage.size, 0);
   await assert.rejects(readShare(home.id, home.key), /공유/);
-  await assert.rejects(signIn(code, true), /복구/);
+  await verifyGoogle();
+  assert.equal((await jsonPost("session", await loginBody(code))).status, 403);
   assert.ok([...stores.values()].every(s => !s.prepare("SELECT * FROM letters").get()));
 });
 
-test("existing vault bearer holders can associate pre-account encrypted data", async () => {
+test("local keys and recovery codes alone never grant an account session", async () => {
   const code = await exportRecovery();
-  await writeVault("작년 초안", 0);
+  const device = await loginBody();
   await signOut();
-  for (const [name, sqlite] of stores) {
-    if (name.startsWith("member:")) sqlite.prepare("DELETE FROM identity_record").run();
+  const recovery = await loginBody(code);
+  for (const body of [device, recovery]) {
+    for (const google of [false, true, undefined]) {
+      assert.equal((await jsonPost("session", { ...body, google })).status, 403);
+    }
   }
-  await signIn(code, true);
-  assert.equal((await readVault()).data, "작년 초안");
+  assert.equal((await status()).signedIn, false);
+  await verifyGoogle();
+  assert.equal((await jsonPost("session", { ...recovery, consent: false })).status, 400);
+  authEnv = {};
+  assert.equal((await jsonPost("google/start", { consent: true })).status, 503);
+  assert.equal((await jsonPost("session", recovery)).status, 403);
+  assert.equal((await status()).pending, false);
 });
 
-test("Google authorization validates state, binds PKCE and still needs the recovery key on a new device", async () => {
+test("Google checks state and PKCE, then requires a matching root for a linked identity", async () => {
   const code = await exportRecovery();
-  const start = () => fetch("/api/auth/google/start", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"consent":true}',
-  });
-  assert.equal((await start()).status, 503);
-  authEnv = { GOOGLE_CLIENT_ID: "fixture", GOOGLE_CLIENT_SECRET: "fixture-only" };
-  const begin = async () => new URL((await (await start()).json()).url);
-  const finish = (state: string) => fetch("/api/auth/google/callback?code=fixture&state=" + state,
-    { headers: { "Sec-Fetch-Site": "cross-site" } });
+  const { vault } = await status();
+  await signOut();
+  assert.equal((await jsonPost("google/start", { consent: false })).status, 400);
   await begin();
   assert.match((await finish("wrong")).headers.get("Location")!, /invalid/);
   assert.equal(exchange, undefined);
@@ -343,27 +377,122 @@ test("Google authorization validates state, binds PKCE and still needs the recov
   assert.ok(verifier);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   assert.equal(target.searchParams.get("code_challenge"), Buffer.from(hash).toString("base64url"));
-  assert.equal((await getAccount()).googleLinked, true);
+  const waiting = await status();
+  assert.equal(waiting.signedIn, false);
+  assert.equal(waiting.pending, true);
+  assert.equal(waiting.target, vault);
+  const wrongRoot = await loginBody("AD26-" + "A".repeat(43));
+  assert.equal((await jsonPost("session", { ...wrongRoot, create: true })).status, 403);
+  await redeem(code);
+  assert.equal((await status()).pending, false);
   assert.match((await finish(state)).headers.get("Location")!, /invalid/);
-  await signOut();
-  const next = await begin();
-  await finish(next.searchParams.get("state")!);
-  const status = await getAccount();
-  assert.equal(status.needsKey, true);
-  assert.equal(status.signedIn, false);
-  await assert.rejects(signIn("AD26-" + "A".repeat(43), true), /Google/);
-  assert.equal((await signIn(code, true)).googleLinked, true);
   await deleteAccount();
   const google = [...stores].find(([name]) => name.startsWith("google:"))![1];
   assert.ok(!google.prepare("SELECT * FROM identity_record").get());
 });
 
-test("a new account can be restored without ever saving a diary", async () => {
+test("a verified Google ticket is short-lived, one-use and cannot be replayed concurrently", async t => {
+  const code = await exportRecovery();
+  await signOut();
+  const body = await loginBody(code);
+  const now = Date.now();
+  let clock = now;
+  t.mock.method(Date, "now", () => clock);
+  await verifyGoogle();
+  clock += 600_001;
+  assert.equal((await status()).pending, false);
+  assert.equal((await jsonPost("session", body)).status, 403);
+  await verifyGoogle();
+  const abandoned = cookies.get("__Host-adieu-google")!;
+  await jsonPost("logout", {});
+  cookies.set("__Host-adieu-google", abandoned);
+  assert.equal((await jsonPost("session", body)).status, 403);
+  await verifyGoogle();
+  const ticket = cookies.get("__Host-adieu-google")!;
+  const both = await Promise.all([jsonPost("session", body), jsonPost("session", body)]);
+  assert.deepEqual(both.map(response => response.status).sort(), [200, 403]);
+  cookies.set("__Host-adieu-google", ticket);
+  assert.equal((await jsonPost("session", body)).status, 403);
+});
+
+test("another verified Google identity cannot claim a linked vault, even with its recovery code", async () => {
+  const code = await exportRecovery();
+  const original = await status();
+  await signOut();
+  await verifyGoogle("another-id");
+  assert.deepEqual(await status(), {
+    signedIn: false, googleEnabled: true, googleLinked: false, pending: true,
+  });
+  const body = await loginBody(code);
+  assert.equal((await jsonPost("session", body)).status, 403);
+  assert.equal((await jsonPost("session", { ...body, create: true })).status, 403);
+  assert.equal((await status()).target, undefined);
+  await redeem();
+  assert.notEqual((await status()).vault, original.vault);
+  await signOut();
+  await verifyGoogle();
+  await redeem(code);
+  assert.equal((await status()).vault, original.vault);
+});
+
+test("legacy session cookies are denied both before and after linking a local vault", async () => {
+  await writeVault("지난 기록", 0);
+  const oldCookie = cookies.get("__Host-adieu")!;
+  const { vault } = await status();
+  const member = stores.get("member:" + vault)!;
+  const old = JSON.parse(String(member.prepare("SELECT payload FROM identity_record").get()!.payload));
+  delete old.sessions[0].google;
+  const rewrite = () => member.prepare("UPDATE identity_record SET payload = ?").run(JSON.stringify(old));
+  rewrite();
+  // A legacy cookie remains invalid even when the old account had a Google link.
+  assert.equal((await status()).signedIn, false);
+  delete old.google;
+  rewrite();
+  for (const [name, sqlite] of stores) {
+    if (name.startsWith("google:")) sqlite.prepare("DELETE FROM identity_record").run();
+  }
+  const proof = await loginBody();
+  assert.equal((await jsonPost("session", proof)).status, 403);
+  assert.equal((await jsonPost("delete", { proof: proof.proof, confirm: true })).status, 401);
+  await verifyGoogle();
+  assert.equal((await status()).target, undefined);
+  await redeem();
+  assert.equal((await readVault()).data, "지난 기록");
+  const replacement = cookies.get("__Host-adieu")!;
+  cookies.set("__Host-adieu", oldCookie);
+  assert.equal((await status()).signedIn, false);
+  await assert.rejects(readVault(), /로그인/);
+  cookies.set("__Host-adieu", replacement);
+  assert.equal((await status()).signedIn, true);
+});
+
+test("pre-account encrypted data migrates with the old code after Google verification", async () => {
+  const code = await exportRecovery();
+  await writeVault("작년 초안", 0);
+  await signOut();
+  for (const [name, sqlite] of stores) {
+    if (name.startsWith("member:") || name.startsWith("google:")) {
+      sqlite.prepare("DELETE FROM identity_record").run();
+    }
+  }
+  assert.equal((await jsonPost("session", await loginBody(code))).status, 403);
+  await verifyGoogle();
+  const waiting = await status();
+  assert.equal(waiting.pending, true);
+  assert.equal(waiting.target, undefined);
+  assert.equal((await jsonPost("session", await loginBody("AD26-" + "A".repeat(43)))).status, 403);
+  await redeem(code);
+  assert.equal((await readVault()).data, "작년 초안");
+});
+
+test("an empty account can be restored only after the linked Google sign-in", async () => {
   const code = await exportRecovery();
   assert.equal([...stores.keys()].some(key => key.startsWith("vault:")), false);
   await signOut();
-  assert.equal((await signIn(code, true)).signedIn, true);
+  await verifyGoogle();
+  await redeem(code);
   assert.equal((await readVault()).data, null);
   await deleteAccount();
-  await assert.rejects(signIn(code, true), /복구/);
+  await verifyGoogle();
+  assert.equal((await jsonPost("session", await loginBody(code))).status, 403);
 });

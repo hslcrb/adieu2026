@@ -3,21 +3,21 @@ import type { VaultStorage } from "./storage";
 
 export type AuthEnv = { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
 type Namespace = DurableObjectNamespace<VaultStorage>;
-type Session = { id: string; hash: string; mailbox: string; google?: string };
+type Session = { id: string; hash: string; mailbox: string; google: string };
 type Member = {
   login: string; mailbox: string; google?: string; joined: number;
-  sessions: { hash: string; expires: number }[]; shares: string[]; removing?: boolean;
+  sessions: { hash: string; expires: number; google?: string }[]; shares: string[]; removing?: boolean;
 };
 type Google = { member?: string; ticket?: string; expires?: number };
 type AuthReply = {
   ok: boolean; mailbox?: string; google?: string; member?: string; shares?: string[]; missing?: boolean;
 };
 export type AuthCommand =
-  | { op: "login"; login: string; mailbox: string; google?: string; hash: string; create: boolean }
+  | { op: "prepare" | "login"; login: string; mailbox: string; google: string; hash: string; create: boolean }
   | { op: "check" | "logout"; hash: string }
   | { op: "track" | "forget"; hash: string; share: string }
   | { op: "remove" | "finish"; hash: string; login: string }
-  | { op: "issue" | "ticket"; ticket: string }
+  | { op: "issue" | "ticket" | "cancel"; ticket: string }
   | { op: "link"; member: string; ticket: string }
   | { op: "unlink"; member: string };
 
@@ -43,28 +43,34 @@ export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
     return { ok: true };
   };
   const now = Date.now();
-  if (command.op === "issue" || command.op === "ticket" || command.op === "link" || command.op === "unlink") {
+  if (command.op === "issue" || command.op === "cancel" || command.op === "ticket" || command.op === "link" || command.op === "unlink") {
     const google: Google = row ? JSON.parse(row.payload) : {};
     if (command.op === "unlink") return google.member === command.member ? drop() : denied;
     if (command.op === "issue") return store({ ...google, ticket: command.ticket, expires: now + oauthSeconds * 1000 });
     if (google.ticket !== command.ticket || !google.expires || google.expires <= now) return denied;
+    if (command.op === "cancel") return google.member ? store({ member: google.member }) : drop();
     if (command.op === "ticket") return { ok: true, member: google.member };
     if (command.op !== "link" || (google.member && google.member !== command.member)) return denied;
+    // Consume and bind in the same turn. A concurrent redemption sees no ticket.
     return store({ member: command.member });
   }
   let member: Member | undefined = row && JSON.parse(row.payload);
-  if (command.op === "login") {
+  if (command.op === "prepare" || command.op === "login") {
+    if (!credential.test(command.google)) return denied;
     if (!member && !command.create) return { ok: false, missing: true };
     member ??= { login: command.login, mailbox: command.mailbox, sessions: [], shares: [], joined: now };
-    if (member.login !== command.login || member.mailbox !== command.mailbox ||
-        (member.google && command.google && member.google !== command.google)) return denied;
-    member.google ??= command.google;
-    member.sessions = member.sessions.filter(s => s.expires > now).slice(-9);
-    member.sessions.push({ hash: command.hash, expires: now + sessionSeconds * 1000 });
+    if (member.login !== command.login || member.mailbox !== command.mailbox || member.removing ||
+        (member.google && member.google !== command.google)) return denied;
+    if (command.op === "prepare") return { ok: true };
+    member.google = command.google;
+    // Earlier releases issued unmarked sessions, including for some linked users.
+    // Signing in again must never promote those old sessions to verified sessions.
+    member.sessions = member.sessions.filter(s => s.google === command.google && s.expires > now).slice(-9);
+    member.sessions.push({ hash: command.hash, google: command.google, expires: now + sessionSeconds * 1000 });
     return { ...store(member), google: member.google };
   }
-  if (!("hash" in command) || !member ||
-      !member.sessions.some(s => s.hash === command.hash && s.expires > now)) return denied;
+  if (!("hash" in command) || !member?.google || !credential.test(member.google) ||
+      !member.sessions.some(s => s.google === member.google && s.hash === command.hash && s.expires > now)) return denied;
   if (command.op === "logout") {
     member.sessions = member.sessions.filter(s => s.hash !== command.hash && s.expires > now);
     return store(member);
@@ -126,7 +132,7 @@ export async function activeSession(request: Request, ns: Namespace): Promise<Se
   const session = await parseCookie(request, sessionCookie);
   if (!session) return null;
   const info = await ns.getByName("member:" + session.id).auth({ op: "check", hash: session.hash });
-  return info.ok && info.mailbox ? { ...session, mailbox: info.mailbox, google: info.google } : null;
+  return info.ok && info.mailbox && info.google ? { ...session, mailbox: info.mailbox, google: info.google } : null;
 }
 
 async function googleTicket(request: Request, ns: Namespace) {
@@ -199,26 +205,33 @@ async function login(request: Request, ns: Namespace, body: Record<string, unkno
   if (consent !== true || typeof vault !== "string" || !credential.test(vault) ||
       typeof keyring !== "string" || !credential.test(keyring) ||
       typeof proof !== "string" || !credential.test(proof)) return result({ error: "invalid" }, 400);
+  const ticket = google === true ? await googleTicket(request, ns) : null;
+  if (!ticket) return result({ error: "google" }, 403);
   const id = await digest("adieu:v1/vault/" + vault);
+  if (ticket.member && ticket.member !== id) return result({ error: "google" }, 403);
   const mailbox = await digest("adieu:v1/keyring/" + keyring);
   const login = await digest("adieu/login/" + proof);
-  const ticket = google === true ? await googleTicket(request, ns) : null;
-  if (google === true && (!ticket || (ticket.member && ticket.member !== id))) return result({ error: "google" }, 403);
   const secret = random();
   const hash = await digest(sessionCookie + "/" + secret);
   const member = ns.getByName("member:" + id);
-  const command = { op: "login" as const, login, hash, mailbox, google: ticket?.id, create: create === true };
-  let registered = await member.auth(command);
-  if (registered.missing && await ns.getByName("vault:" + id).execute({ op: "exists" })) {
-    registered = await member.auth({ ...command, create: true });
+  const identity = ns.getByName("google:" + ticket.id);
+  const command = { login, hash, mailbox, google: ticket.id, create: create === true };
+  // Check proofs and ownership before consuming a ticket. A mistyped recovery
+  // code must not permanently attach a Google identity to a nonexistent vault.
+  let prepared = await member.auth({ op: "prepare", ...command });
+  if (prepared.missing && await ns.getByName("vault:" + id).execute({ op: "exists" })) {
+    command.create = true;
+    prepared = await member.auth({ op: "prepare", ...command });
   }
-  if (!registered.ok) return result({ error: registered.missing ? "missing" : "account" }, 403);
-  if (ticket) {
-    const linked = await ns.getByName("google:" + ticket.id).auth({ op: "link", ticket: ticket.hash, member: id });
-    if (!linked.ok) {
-      await member.auth({ op: "logout", hash });
-      return result({ error: "google" }, 403);
-    }
+  if (!prepared.ok) return result({ error: prepared.missing ? "missing" : "account" }, 403);
+  const linked = await identity.auth({ op: "link", ticket: ticket.hash, member: id });
+  if (!linked.ok) return result({ error: "google" }, 403);
+  // Recheck atomically at session creation, in case another Google identity
+  // claimed a previously unlinked legacy vault while the ticket was redeemed.
+  const registered = await member.auth({ op: "login", ...command });
+  if (!registered.ok) {
+    if (!ticket.member) await identity.auth({ op: "unlink", member: id });
+    return result({ error: "account" }, 403);
   }
   const previous = await parseCookie(request, sessionCookie);
   if (previous) await ns.getByName("member:" + previous.id).auth({ op: "logout", hash: previous.hash });
@@ -260,7 +273,7 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   if (url.pathname === callbackPath && request.method === "GET") return callback(request, ns, env);
   if (url.pathname === "/api/auth/status" && request.method === "GET") {
     const session = await activeSession(request, ns);
-    const ticket = await googleTicket(request, ns);
+    const ticket = enabled ? await googleTicket(request, ns) : null;
     return result({
       signedIn: !!session, googleEnabled: enabled, googleLinked: !!session?.google,
       vault: session?.id, pending: !!ticket, target: ticket?.member,
@@ -270,6 +283,8 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   if (url.pathname === "/api/auth/logout") {
     const session = await parseCookie(request, sessionCookie);
     if (session) await ns.getByName("member:" + session.id).auth({ op: "logout", hash: session.hash });
+    const ticket = await parseCookie(request, ticketCookie);
+    if (ticket) await ns.getByName("google:" + ticket.id).auth({ op: "cancel", ticket: ticket.hash });
     return clearCookies();
   }
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json" ||
@@ -290,7 +305,10 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   let body;
   try { body = JSON.parse(text); } catch { return result({ error: "input" }, 400); }
   if (!body || typeof body !== "object") return result({ error: "input" }, 400);
-  if (url.pathname === "/api/auth/session") return login(request, ns, body);
+  if (url.pathname === "/api/auth/session") {
+    if (!enabled) return result({ error: "google" }, 403);
+    return login(request, ns, body);
+  }
   if (url.pathname === "/api/auth/delete") return remove(request, ns, body);
   if (url.pathname === "/api/auth/google/start" && body.consent === true) {
     if (!enabled) return result({ error: "unavailable" }, 503);
