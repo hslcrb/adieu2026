@@ -4,7 +4,7 @@ import { stickerLabel } from '../../lib/stickers'
 import Art from '../Art'
 import { IconButton } from './Button'
 
-const colors = ['버터', '분홍', '라벤더', '민트', '하늘']
+const colors = ['버터', '복숭아', '아이보리', '민트', '하늘']
 
 export function PaperSwatches({
   value,

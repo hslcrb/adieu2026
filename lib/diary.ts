@@ -40,7 +40,7 @@ export const questions = [
     hint: '새해 첫날, 눈을 뜨면 이 말을 기억해 줘',
   },
 ]
-export const themes = ['#fef5d5', '#ffe3ee', '#eae4ff', '#d9f6e8', '#d9edff']
+export const themes = ['#fef5d5', '#ffdfd1', '#fffefa', '#d9f6e8', '#d9edff']
 import { stickers, knownSticker } from './stickers'
 export { stickers }
 export type Sticker = { icon: string; x: number; y: number; angle: number }

@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, type CSSProperties } from 'react'
+import { useState, useEffect, useRef, type CSSProperties } from 'react'
 import {
   BookHeart,
   ListFilter,
@@ -16,8 +16,16 @@ import {
   Sticker,
   TextCursorInput,
   ArrowUpRight,
+  ChevronRight,
+  Grid3X3,
   PanelLeftClose,
   PanelLeftOpen,
+  Ruler,
+  SlidersHorizontal,
+  SquareCheck,
+  CodeXml,
+  LoaderCircle,
+  LockKeyhole,
 } from 'lucide-react'
 import { Logo } from '../../components/Hero'
 import { ThemeButton } from '../../components/Atmosphere'
@@ -32,13 +40,14 @@ import { PaperSwatches, StickerPalette } from '../../components/ui/DiaryControls
 import { fresh, questions, type Diary } from '../../lib/diary'
 import { stickerLabel } from '../../lib/stickers'
 import s from './studio.module.css'
+
 const stories = [
   {
     id: 'stickers',
-    group: '그림',
+    group: '그래픽',
     name: '스티커',
     label: 'Art',
-    desc: '그림을 하나 골라 크기와 각도를 바꿔 보세요',
+    desc: '다이어리 속 그림을 고르고 크기와 각도를 조절해 보세요',
     icon: Sticker,
   },
   {
@@ -46,23 +55,31 @@ const stories = [
     group: '기본 요소',
     name: '색상',
     label: 'Color',
-    desc: '색을 누르면 지금 테마의 색상 값을 복사해요',
+    desc: '색상을 누르면 현재 테마의 색상 값을 복사해요',
     icon: Paintbrush,
   },
   {
     id: 'type',
     group: '기본 요소',
     name: '글자와 선택',
-    label: 'Type',
-    desc: '문장을 드래그하면 눈송이가 내려앉아요',
+    label: 'Typography',
+    desc: '내가 쓴 문장을 다양한 굵기로 살펴보고 드래그해 보세요',
     icon: CaseSensitive,
+  },
+  {
+    id: 'space',
+    group: '기본 요소',
+    name: '간격과 모서리',
+    label: 'Spacing',
+    desc: '같은 글이 여백과 모서리에 따라 어떻게 달라지는지 비교해 보세요',
+    icon: Ruler,
   },
   {
     id: 'button',
     group: '컴포넌트',
     name: '버튼',
     label: 'Button',
-    desc: '눌렀다 놓을 때의 탄성과 선택 여부를 확인하세요',
+    desc: '버튼을 누르거나 키보드로 선택해 동작을 확인하세요',
     icon: MousePointer2,
   },
   {
@@ -70,15 +87,23 @@ const stories = [
     group: '컴포넌트',
     name: '선택 버튼 묶음',
     label: 'ChoiceGroup',
-    desc: '올해를 표현하는 단어 하나를 골라 보세요. 회고 첫 질문에도 반영돼요',
+    desc: '여기서 고른 한 단어로 회고와 다이어리를 시작해요',
     icon: ListFilter,
   },
   {
-    id: 'review',
+    id: 'field',
     group: '컴포넌트',
+    name: '체크박스',
+    label: 'CheckField',
+    desc: '문구를 누르거나 스페이스 키로 선택을 바꿔 보세요',
+    icon: SquareCheck,
+  },
+  {
+    id: 'review',
+    group: '장면',
     name: '회고 질문',
     label: 'Review',
-    desc: '일곱 개의 질문을 넘기며 한 해에 이름을 붙여요',
+    desc: '질문을 넘기며 남긴 답이 다이어리 예제에도 이어져요',
     icon: TextCursorInput,
   },
   {
@@ -86,7 +111,7 @@ const stories = [
     group: '장면',
     name: '다이어리',
     label: 'PageCard',
-    desc: '종이 색을 바꾸거나 그림을 직접 끌어서 옮겨 보세요',
+    desc: '종이 색을 바꾸거나 스티커를 직접 끌어서 옮겨 보세요',
     icon: BookHeart,
   },
   {
@@ -94,10 +119,57 @@ const stories = [
     group: '장면',
     name: '편지 접기',
     label: 'LetterPaper',
-    desc: '직접 적은 편지를 봉투에 넣어 보세요',
+    desc: '마음을 담아 쓴 편지를 봉투에 넣어 보세요',
     icon: Mail,
   },
 ] as const
+
+const palette = [
+  ['paper', '종이'],
+  ['surface', '패널'],
+  ['wash', '바탕'],
+  ['mist', '선택 배경'],
+  ['ink', '본문'],
+  ['muted', '보조 글자'],
+  ['line', '경계선'],
+  ['focus', '키보드 초점'],
+  ['blue', '링크'],
+  ['accent', '강조 글자'],
+  ['persimmon', '포인트'],
+  ['danger', '경고'],
+  ['night', '페이지 배경'],
+  ['star-text', '페이지 글자'],
+  ['selection', '선택 영역'],
+  ['selection-text', '선택 글자'],
+] as const
+const spaces = [1, 2, 3, 4, 6, 8, 12]
+const radii = [
+  ['control', '입력창'],
+  ['panel', '패널'],
+  ['pill', '버튼'],
+] as const
+
+function useTokens() {
+  const [tokens, set] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const read = () => {
+      const computed = getComputedStyle(document.documentElement)
+      const names = [
+        ...palette.map(([name]) => name),
+        ...spaces.map((i) => 'space-' + i),
+        ...radii.map(([r]) => 'radius-' + r),
+      ]
+      set(
+        Object.fromEntries(names.map((name) => [name, computed.getPropertyValue('--' + name).trim()])),
+      )
+    }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  return tokens
+}
 
 function RangeControl({
   label,
@@ -115,7 +187,7 @@ function RangeControl({
   suffix: string
 }) {
   return (
-    <label>
+    <label className={s.range}>
       {label}
       <input
         aria-label={label}
@@ -134,259 +206,480 @@ function RangeControl({
 }
 
 const initial = { ...fresh, name: '하루', answers: ['첫걸음', ...fresh.answers.slice(1)] }
-function Playground({ story, go }: { story: (typeof stories)[number]; go: (id: string) => void }) {
-  const [size, scale] = useState(128),
-    [angle, rotate] = useState(-12),
-    [image, pick] = useState('star')
+
+function Playground({
+  story,
+  go,
+  reset,
+  phone,
+  resize,
+}: {
+  story: (typeof stories)[number]
+  go: (id: string) => void
+  reset: () => void
+  phone: boolean
+  resize: (phone: boolean) => void
+}) {
+  const [size, scale] = useState(184)
+  const [angle, rotate] = useState(-12)
+  const [image, pick] = useState('star')
   const [value, type] = useState('눈이 오면 네가 제일 먼저 생각나')
+  const [space, setSpace] = useState(6)
+  const [radius, setRadius] = useState('panel')
   const [diary, write] = useState<Diary>(initial)
-  const [active, toggle] = useState(false),
-    [disabled, disable] = useState(false),
-    [copied, note] = useState('')
+  const [active, toggle] = useState(false)
+  const [checked, check] = useState(true)
+  const [disabled, disable] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [copied, note] = useState('')
+  const [grid, showGrid] = useState(true)
   const [variant, set] = useState<ButtonVariant>('solid')
+  const tokens = useTokens()
   const id = story.id
   const change = (patch: Partial<Diary>) => write((v) => ({ ...v, ...patch }))
+  useEffect(() => {
+    note('')
+  }, [id])
+  useEffect(() => {
+    if (!copied.endsWith('복사 완료')) return
+    const timer = window.setTimeout(() => note(''), 2400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
   async function copy(t: string, label: string) {
     try {
       await navigator.clipboard.writeText(t)
       note(label + ' 복사 완료')
     } catch {
-      note(t)
+      note('직접 선택해 복사해 주세요 · ' + t)
     }
   }
   const examples = {
-    stickers: '<Art id="' + image + '" size={' + size + '} />',
+    stickers: `<span style={{ display: 'inline-block', rotate: '${angle}deg' }}>\n  <Art id="${image}" size={${size}} />\n</span>`,
     card: '<PageCard page={diary} edit={change} />',
-    letter: '<LetterPaper />',
+    letter: '<LetterPaper defaultFrom="하루" defaultText="올해의 마지막 눈이 올 때" />',
     review: '<Review diary={diary} change={change} finish={finish} />',
-    button:
-      '<Button variant="' +
-      variant +
-      '" aria-pressed={selected} onClick={() => toggle(!selected)}' +
-      (disabled ? ' disabled' : '') +
-      '>기억하기</Button>',
-    choice:
-      '<ChoiceGroup label="한 단어" options={options} value={answer} onChange={update} variant="pill"' +
-      (disabled ? ' disabled' : '') +
-      ' />',
-    color: 'color: var(--ink); background: var(--paper);',
-    type: "font-family: 'Pretendard GOV', sans-serif;",
+    button: `<Button variant="${variant}" aria-pressed={active} onClick={() => toggle(!active)}${disabled ? ' disabled' : ''}${busy ? ' busy busyLabel="기억하는 중"' : ''}>\n  {active ? '기억했어요' : '기억하기'}\n</Button>`,
+    field: `<CheckField checked={checked} onChange={check}${disabled ? ' disabled' : ''}>\n  회고 카드에 이 답변 담기\n</CheckField>`,
+    choice: `<ChoiceGroup label="한 단어" options={options} value={answer} onChange={update} className="pills" variant="pill"${disabled ? ' disabled' : ''} />`,
+    color: 'color: var(--ink);\nbackground: var(--paper);',
+    space: `padding: var(--space-${space});\nborder-radius: var(--radius-${radius});`,
+    type: 'font-family: var(--font-body);',
   }
   const sample = examples[id]
+  const source = id === 'color' || id === 'type' || id === 'space' ? 'CSS' : 'TSX'
   return (
-    <>
-      <div className={s.stage} data-id={id}>
-        {id === 'stickers' ? (
-          <div className={s.sheet}>
-            <div className={s.focus}>
-              <div className={s.cross} style={{ '--degree': angle + 'deg' } as CSSProperties}>
-                <Art id={image} size={size} />
-              </div>
-              <span>{stickerLabel(image)}</span>
-            </div>
-            <StickerPalette
-              className={s.album}
-              size={52}
-              selected={image}
-              onPick={(value) => pick(value)}
-            />
+    <div className={s.demo}>
+      <section className={s.preview} aria-label="미리 보기">
+        <div className={s.tools}>
+          <strong>미리 보기</strong>
+          <div role="group" aria-label="미리 보기 너비">
+            <IconButton
+              title="전체 너비"
+              label="전체 너비"
+              aria-pressed={!phone}
+              onClick={() => resize(false)}
+            >
+              <Monitor />
+            </IconButton>
+            <IconButton
+              title="스마트폰 너비"
+              label="스마트폰 너비"
+              aria-pressed={phone}
+              onClick={() => resize(true)}
+            >
+              <Smartphone />
+            </IconButton>
           </div>
-        ) : id === 'color' ? (
-          <div className={s.colors}>
-            {[
-              'paper',
-              'ink',
-              'muted',
-              'iris',
-              'wash',
-              'line',
-              'night',
-              'star-text',
-              'accent',
-              'danger',
-            ].map((v) => (
-              <Button
-                key={v}
-                onClick={() =>
-                  copy(
-                    getComputedStyle(document.documentElement)
-                      .getPropertyValue('--' + v)
-                      .trim(),
-                    v,
-                  )
-                }
-              >
-                <i style={{ background: 'var(--' + v + ')' }} />
-                <span>--{v}</span>
-              </Button>
-            ))}
-          </div>
-        ) : id === 'type' ? (
-          <div className={s.specimen}>
-            {[840, 660, 460].map((w, i) => (
-              <div key={w}>
-                <small>Pretendard GOV · {w}</small>
-                <p style={{ fontWeight: w, fontSize: ['clamp(28px,3vw,48px)', '24px', '16px'][i] }}>
-                  {value || 'Adieu 2026'}
-                </p>
-              </div>
-            ))}
-          </div>
-        ) : id === 'button' ? (
-          <Button
-            variant={variant}
-            aria-pressed={active}
-            disabled={disabled}
-            onClick={() => toggle(!active)}
+          <IconButton
+            title="점선 격자"
+            label="점선 격자"
+            aria-pressed={grid}
+            onClick={() => showGrid(!grid)}
           >
-            {active ? <Check /> : <Art id="heart" size={24} decorative />}
-            {active ? '기억했어요' : '기억하기'}
-          </Button>
-        ) : id === 'choice' ? (
-          <ChoiceGroup
-            className="pills"
-            label="한 단어"
-            variant="pill"
-            options={(questions[0].options || []).map((value) => ({ value, content: value }))}
-            value={diary.answers[0]}
-            onChange={(word) => change({ answers: [word, ...diary.answers.slice(1)] })}
-            disabled={disabled}
-          />
-        ) : id === 'card' ? (
-          <PageCard page={diary} edit={change} />
-        ) : id === 'review' ? (
-          <div className={s.real}>
-            <Review diary={diary} change={change} finish={() => go('card')} />
+            <Grid3X3 />
+          </IconButton>
+          <IconButton title="예제 초기화" label="예제 초기화" onClick={reset}>
+            <RotateCcw />
+          </IconButton>
+        </div>
+        <div className={s.view} data-grid={grid} data-phone={phone}>
+          <div className={s.stage} data-id={id}>
+            {id === 'stickers' ? (
+              <figure className={s.figure}>
+                <div className={s.cross} style={{ '--degree': angle + 'deg' } as CSSProperties}>
+                  <Art id={image} size={size} />
+                </div>
+                <figcaption>
+                  {stickerLabel(image)}
+                  <code>{image}</code>
+                </figcaption>
+              </figure>
+            ) : id === 'color' ? (
+              <div className={s.colors}>
+                {palette.map(([name, role]) => (
+                  <Button
+                    key={name}
+                    onClick={() => copy(tokens[name] || 'var(--' + name + ')', role)}
+                    title={role + ' 색상 값 복사'}
+                  >
+                    <i style={{ background: 'var(--' + name + ')' }} />
+                    <strong>{role}</strong>
+                    <code>--{name}</code>
+                    <code>{tokens[name]}</code>
+                  </Button>
+                ))}
+              </div>
+            ) : id === 'type' ? (
+              <div className={s.specimen}>
+                {[840, 660, 460].map((w, i) => (
+                  <div key={w}>
+                    <small>
+                      {['큰 제목', '제목', '본문'][i]} · Pretendard GOV {w}
+                    </small>
+                    <p
+                      style={{ fontWeight: w, fontSize: ['clamp(28px,7cqi,46px)', '24px', '16px'][i] }}
+                    >
+                      {value || 'Adieu 2026'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : id === 'space' ? (
+              <div className={s.spacing}>
+                <div
+                  style={{
+                    padding: 'var(--space-' + space + ')',
+                    borderRadius: 'var(--radius-' + radius + ')',
+                  }}
+                >
+                  <Art id="letter" size={30} decorative />
+                  올해의 마지막 편지
+                </div>
+                <code>
+                  {tokens['space-' + space]} / {tokens['radius-' + radius]}
+                </code>
+              </div>
+            ) : id === 'button' ? (
+              <Button
+                variant={variant}
+                aria-pressed={active}
+                disabled={disabled}
+                busy={busy}
+                busyLabel={
+                  <>
+                    <LoaderCircle className={s.spinner} size={17} />
+                    기억하는 중
+                  </>
+                }
+                onClick={() => toggle(!active)}
+              >
+                {active ? <Check size={18} /> : <Art id="heart" size={24} decorative />}
+                {active ? '기억했어요' : '기억하기'}
+              </Button>
+            ) : id === 'field' ? (
+              <CheckField checked={checked} onChange={check} disabled={disabled}>
+                회고 카드에 이 답변 담기
+              </CheckField>
+            ) : id === 'choice' ? (
+              <ChoiceGroup
+                className="pills"
+                label="한 단어"
+                variant="pill"
+                options={(questions[0].options || []).map((value) => ({ value, content: value }))}
+                value={diary.answers[0]}
+                onChange={(word) => change({ answers: [word, ...diary.answers.slice(1)] })}
+                disabled={disabled}
+              />
+            ) : id === 'card' ? (
+              <PageCard page={diary} edit={change} />
+            ) : id === 'review' ? (
+              <div className={s.real}>
+                <Review diary={diary} change={change} finish={() => go('card')} />
+              </div>
+            ) : (
+              <div className={s.mail}>
+                <LetterPaper
+                  defaultFrom="하루"
+                  defaultText={'올해의 마지막 눈이 올 때\n네 옆에 있고 싶어'}
+                />
+              </div>
+            )}
           </div>
-        ) : (
-          <div className={s.mail}>
-            <LetterPaper
-              defaultFrom="하루"
-              defaultText={'올해의 마지막 눈이 올 때\n네 옆에 있고 싶어'}
-            />
-          </div>
-        )}
-      </div>
-      <div className={s.settings}>
-        <h3>속성</h3>
-        {id === 'stickers' ? (
-          <>
-            <RangeControl label="크기" min={48} max={176} value={size} onChange={scale} suffix="px" />
-            <RangeControl
-              label="기울기"
-              min={-90}
-              max={90}
-              value={angle}
-              onChange={rotate}
-              suffix="°"
-            />
-          </>
-        ) : id === 'color' ? (
-          <span>상단에서 라이트 모드와 다크 모드를 바꿀 수 있어요</span>
-        ) : id === 'type' ? (
-          <label>
-            문장
-            <input type="text" maxLength={80} value={value} onChange={(e) => type(e.target.value)} />
-          </label>
-        ) : id === 'button' || id === 'choice' ? (
-          <>
-            {id === 'button' && (
+        </div>
+      </section>
+
+      <section className={s.settings} aria-label="속성">
+        <h2>
+          <SlidersHorizontal size={16} />
+          속성
+        </h2>
+        <div className={s.controls}>
+          {id === 'stickers' ? (
+            <>
+              <div className={s.choiceTitle}>
+                스티커 <strong>{stickerLabel(image)}</strong>
+              </div>
+              <StickerPalette className={s.album} size={44} selected={image} onPick={pick} />
+              <RangeControl label="크기" min={48} max={208} value={size} onChange={scale} suffix="px" />
+              <RangeControl
+                label="기울기"
+                min={-90}
+                max={90}
+                value={angle}
+                onChange={rotate}
+                suffix="°"
+              />
+            </>
+          ) : id === 'color' ? (
+            <>
+              <p>상단의 해와 달로 모드를 바꾸면 같은 변수에 적용되는 색상 값을 비교할 수 있어요</p>
+              <div className={s.contrast}>
+                <strong>겨울에 쓰는 편지</strong>
+                <small>본문에는 잉크색, 날짜에는 보조 글자색을 써요</small>
+                <Button variant="textBtn" onClick={() => go('letter')}>
+                  편지 예제 열기
+                  <ChevronRight size={15} />
+                </Button>
+              </div>
+            </>
+          ) : id === 'type' ? (
+            <>
               <label>
-                모양
-                <select value={variant} onChange={(e) => set(e.target.value as ButtonVariant)}>
-                  <option value="solid">채운 버튼</option>
-                  <option value="pill">테두리 버튼</option>
-                  <option value="textBtn">글자 버튼</option>
+                문장
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={value}
+                  onChange={(e) => type(e.target.value)}
+                />
+              </label>
+              <p>짧은 제목은 촘촘하게, 긴 문장은 줄 간격을 넉넉하게 두어요</p>
+            </>
+          ) : id === 'space' ? (
+            <>
+              <label>
+                안쪽 여백
+                <select value={space} onChange={(e) => setSpace(Number(e.target.value))}>
+                  {spaces.map((i) => (
+                    <option key={i} value={i}>
+                      --space-{i} · {tokens['space-' + i]}
+                    </option>
+                  ))}
                 </select>
               </label>
-            )}
-            <CheckField checked={disabled} onChange={disable}>
-              비활성
-            </CheckField>
-          </>
-        ) : id === 'card' ? (
-          <PaperSwatches value={diary.theme} onChange={(theme) => change({ theme })} />
-        ) : id === 'review' ? (
-          <RangeControl
-            label="질문"
-            min={1}
-            max={questions.length}
-            value={diary.step + 1}
-            onChange={(step) => change({ step: step - 1 })}
-            suffix={' / ' + questions.length}
-          />
-        ) : (
-          <span>연습용 편지지 · 서버로 전송되지 않아요</span>
-        )}
-      </div>
+              <label>
+                모서리
+                <select value={radius} onChange={(e) => setRadius(e.target.value)}>
+                  {radii.map(([r, name]) => (
+                    <option key={r} value={r}>
+                      {name} · {tokens['radius-' + r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : id === 'button' || id === 'choice' || id === 'field' ? (
+            <>
+              {id === 'button' && (
+                <>
+                  <label>
+                    모양
+                    <select value={variant} onChange={(e) => set(e.target.value as ButtonVariant)}>
+                      <option value="solid">채운 버튼</option>
+                      <option value="pill">테두리 버튼</option>
+                      <option value="textBtn">글자 버튼</option>
+                    </select>
+                  </label>
+                  <CheckField checked={active} onChange={toggle}>
+                    선택됨
+                  </CheckField>
+                  <CheckField checked={busy} onChange={setBusy}>
+                    처리 중
+                  </CheckField>
+                </>
+              )}
+              {id === 'field' && (
+                <CheckField checked={checked} onChange={check}>
+                  선택됨
+                </CheckField>
+              )}
+              <CheckField checked={disabled} onChange={disable}>
+                비활성
+              </CheckField>
+              {id === 'choice' && (
+                <>
+                  <p>선택한 단어 · {diary.answers[0] || '없음'}</p>
+                  <Button variant="pill" onClick={() => go('review')}>
+                    회고에서 보기
+                    <ChevronRight />
+                  </Button>
+                </>
+              )}
+              {id === 'button' && <p>처리 중에는 다시 누를 수 없어요</p>}
+            </>
+          ) : id === 'card' ? (
+            <>
+              <div>종이 색</div>
+              <PaperSwatches value={diary.theme} onChange={(theme) => change({ theme })} />
+              <Button variant="pill" onClick={() => go('review')}>
+                회고 답변 바꾸기
+                <ChevronRight />
+              </Button>
+            </>
+          ) : id === 'review' ? (
+            <>
+              <RangeControl
+                label="질문"
+                min={1}
+                max={questions.length}
+                value={diary.step + 1}
+                onChange={(step) => change({ step: step - 1 })}
+                suffix={' / ' + questions.length}
+              />
+              <Button variant="pill" onClick={() => go('card')}>
+                다이어리에서 보기
+                <ChevronRight />
+              </Button>
+            </>
+          ) : (
+            <p>
+              연습용 편지예요
+              <br />
+              서버로 전송되지 않아요
+            </p>
+          )}
+        </div>
+      </section>
       <section className={s.source}>
-        <code>{sample}</code>
-        <IconButton label="예제 복사" onClick={() => copy(sample, '예제')}>
-          <Copy size={16} />
-        </IconButton>
+        <h2>
+          <CodeXml size={17} />
+          코드 예제 <code>{source}</code>
+          <IconButton title="예제 복사" label="예제 복사" onClick={() => copy(sample, '예제')}>
+            {copied === '예제 복사 완료' ? <Check size={17} /> : <Copy size={16} />}
+          </IconButton>
+        </h2>
+        <pre>
+          <code>{sample}</code>
+        </pre>
       </section>
       <div role="status" className={s.feedback}>
         {copied}
+        {copied && !copied.endsWith('복사 완료') && (
+          <Button onClick={() => note('')}>닫기</Button>
+        )}
       </div>
-    </>
+    </div>
   )
 }
+
 export default function Studio() {
-  const [current, choose] = useState('stickers'),
-    [q, search] = useState(''),
-    [phone, resize] = useState(false),
-    [key, reset] = useState(0),
-    [hidden, hide] = useState(false)
+  const [current, choose] = useState('stickers')
+  const [q, search] = useState('')
+  const [phone, resize] = useState(false)
+  const [key, reset] = useState(0)
+  const [hidden, hide] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const navigation = useRef<HTMLElement>(null)
+
   useEffect(() => {
     const read = () => choose(location.hash.slice(1) || 'stickers')
+    const focusSearch = (e: KeyboardEvent) => {
+      if (
+        e.key !== '/' ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.isComposing ||
+        (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]'))
+      )
+        return
+      e.preventDefault()
+      hide(false)
+      requestAnimationFrame(() => input.current?.focus())
+    }
     read()
     window.addEventListener('hashchange', read)
-    return () => window.removeEventListener('hashchange', read)
+    window.addEventListener('keydown', focusSearch)
+    return () => {
+      window.removeEventListener('hashchange', read)
+      window.removeEventListener('keydown', focusSearch)
+    }
   }, [])
-  const story = stories.find((x) => x.id === current) || stories[0]
-  const found = stories.filter((x) =>
-    (x.name + x.label + x.group).toLowerCase().includes(q.trim().toLowerCase()),
+  const story = stories.find((item) => item.id === current) || stories[0]
+  const found = stories.filter((item) =>
+    (item.name + item.label + item.group).toLowerCase().includes(q.trim().toLowerCase()),
   )
+  const groups = [...new Set(stories.map((item) => item.group))]
+  useEffect(() => {
+    const nav = navigation.current
+    const item = nav?.querySelector<HTMLElement>('[aria-current]')
+    if (nav && item && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft +=
+        item.getBoundingClientRect().left -
+        nav.getBoundingClientRect().left +
+        (item.offsetWidth - nav.clientWidth) / 2
+    }
+  }, [current, q, hidden])
+
   function go(id: string) {
     location.hash = id
     choose(id)
+    search('')
+    window.scrollTo(0, 0)
   }
   return (
     <main className={s.studio} data-hidden={hidden}>
       <header className={s.top}>
         <Logo />
         <span>디자인 시스템</span>
-        <a href="/">
+        <a href="/" aria-label="앱으로 돌아가기">
           앱으로
           <ArrowUpRight size={16} />
         </a>
         <ThemeButton />
       </header>
-      <aside className={s.nav}>
+      <aside className={s.nav} id="studio-nav">
         <label>
           <Search size={17} />
           <input
+            ref={input}
             type="search"
             aria-label="컴포넌트 검색"
+            aria-keyshortcuts="/"
             placeholder="컴포넌트 검색"
             value={q}
             onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape') search('')
+              if (e.key === 'Enter' && found[0]) {
+                go(found[0].id)
+                input.current?.blur()
+              }
+            }}
           />
+          <kbd>/</kbd>
         </label>
-        <nav>
-          {['기본 요소', '그림', '컴포넌트', '장면'].map((group) => {
+        <nav ref={navigation} aria-label="디자인 시스템 항목">
+          {groups.map((group) => {
             const items = found.filter((item) => item.group === group)
             return (
               items.length > 0 && (
                 <section key={group}>
-                  <h3>{group}</h3>
+                  <h2>{group}</h2>
                   {items.map((item) => (
                     <a
                       key={item.id}
                       href={'#' + item.id}
+                      onClick={(e) => {
+                        if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+                          e.preventDefault()
+                          go(item.id)
+                        }
+                      }}
                       aria-current={story === item ? 'page' : undefined}
                     >
-                      <item.icon size={18} />
+                      <item.icon size={17} />
                       {item.name}
                     </a>
                   ))}
@@ -394,54 +687,37 @@ export default function Studio() {
               )
             )
           })}
-          {!found.length && <small>일치하는 항목이 없어요</small>}
+          {!found.length && <small role="status">일치하는 항목이 없어요</small>}
         </nav>
-        <p>
-          여기서 쓴 글은 이 화면에만 남아요
-          <br />
-          예제를 초기화하면 모두 지워져요
-        </p>
       </aside>
-      <div className={s.content}>
-        <div className={s.toolbar}>
+      <article className={s.content}>
+        <div className={s.crumb}>
           <IconButton
             title="목록 접기 · 펼치기"
             label="목록 접기 · 펼치기"
+            aria-controls="studio-nav"
             aria-expanded={!hidden}
             onClick={() => hide(!hidden)}
           >
-            {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+            {hidden ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </IconButton>
-          <small>
-            {story.group} &nbsp; / &nbsp; {story.label}
-          </small>
-          <IconButton
-            title="전체 너비"
-            label="전체 너비"
-            aria-pressed={!phone}
-            onClick={() => resize(false)}
-          >
-            <Monitor />
-          </IconButton>
-          <IconButton
-            title="스마트폰 너비"
-            label="스마트폰 너비"
-            aria-pressed={phone}
-            onClick={() => resize(true)}
-          >
-            <Smartphone />
-          </IconButton>
-          <IconButton title="예제 초기화" label="예제 초기화" onClick={() => reset(key + 1)}>
-            <RotateCcw />
-          </IconButton>
+          {story.group} <ChevronRight size={14} /> <span>{story.label}</span>
         </div>
-        <div className={s.story} data-phone={phone}>
-          <h1>{story.name}</h1>
-          <p>{story.desc}</p>
-          <Playground story={story} key={key} go={go} />
-          <footer>Adieu 2026 &nbsp; / &nbsp; 이곳에서 쓴 내용은 저장하거나 공유하지 않아요</footer>
-        </div>
-      </div>
+        <h1>{story.name}</h1>
+        <p>{story.desc}</p>
+        <Playground
+          story={story}
+          key={key}
+          go={go}
+          phone={phone}
+          resize={resize}
+          reset={() => reset(key + 1)}
+        />
+        <footer>
+          <LockKeyhole size={14} />
+          예제에 적은 내용은 저장하거나 공유하지 않아요
+        </footer>
+      </article>
     </main>
   )
 }

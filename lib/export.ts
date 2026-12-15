@@ -90,20 +90,20 @@ export function archiveHTML(data: Archive, font = '', cover = '') {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Adieu 2026  ·  나의 한 해</title>
 <style>${fontRule}
-*{box-sizing:border-box}body{margin:0;color:#272139;background:#f6f4fa;font:480 17px/1.7 GOV,Pretendard,'Malgun Gothic',sans-serif;letter-spacing:-.02em;overflow-wrap:anywhere}
-main{width:min(100%,820px);margin:auto;background:#fff;box-shadow:0 20px 98px #2b19560c}
+*{box-sizing:border-box}body{margin:0;color:#152b42;background:#f3f8fa;font:480 17px/1.7 GOV,Pretendard,'Malgun Gothic',sans-serif;letter-spacing:-.02em;overflow-wrap:anywhere}
+main{width:min(100%,820px);margin:auto;background:#fff;box-shadow:0 20px 98px #153b560c}
 header,footer{text-align:center;padding:42px 24px;background:${diary.paper}}
-header{background-image:radial-gradient(#39245826 .85px,transparent .85px);background-size:19px 19px}
+header{background-image:radial-gradient(#1a456626 .85px,transparent .85px);background-size:19px 19px}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(46px,9vw,88px);font-weight:830;line-height:1.2;letter-spacing:-.075em}
 header h2{font-size:23px;margin:15px 0;letter-spacing:-.035em}
-small,footer{font-size:14px;color:#574c65;font-weight:610}
+small,footer{font-size:14px;color:#455e72;font-weight:610}
 figure{width:min(98%,480px);aspect-ratio:1.55;position:relative;margin:28px auto;display:grid;place-items:center}
-.instant{position:absolute;width:70%;height:94%;background:#fff;padding:2.5% 2.5% 7%;transform:rotate(-5deg);box-shadow:0 16px 28px #3c275025;display:grid;place-items:center}
+.instant{position:absolute;width:70%;height:94%;background:#fff;padding:2.5% 2.5% 7%;transform:rotate(-5deg);box-shadow:0 16px 28px #2a4a6025;display:grid;place-items:center}
 .instant img{width:100%;height:100%;min-height:0;object-fit:cover}.mark{position:absolute;width:14%;height:20%;object-fit:contain}
-section{padding:clamp(26px,7vw,62px)}section+section{border-top:1px solid #e3deeb}
+section{padding:clamp(26px,7vw,62px)}section+section{border-top:1px solid #d6e5ec}
 section h2{font-size:clamp(26px,5vw,36px);letter-spacing:-.05em;margin-bottom:16px;break-after:avoid}
-article{padding:18px 0;break-inside:avoid}article+article{border-top:1px dashed #e9e4f0}
-h3{font-size:16px;color:#655197;margin-bottom:8px;break-after:avoid}p,h3{white-space:pre-wrap}
+article{padding:18px 0;break-inside:avoid}article+article{border-top:1px dashed #e3eef3}
+h3{font-size:16px;color:#145f90;margin-bottom:8px;break-after:avoid}p,h3{white-space:pre-wrap}
 .photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
 .photos img{width:100%;max-height:58vh;object-fit:contain;align-self:center;break-inside:avoid}
 @page{size:A4;margin:17mm}
@@ -167,7 +167,7 @@ export async function archiveZIP(data: Archive, booklet: Blob, document: string)
       'Adieu 2026 · 개인 보관용',
       '이 묶음은 암호화되어 있지 않습니다.',
       'HTML과 PDF는 그대로 열 수 있습니다. MD는 사진과 스티커 폴더를 함께 보관하세요.',
-      '복구 코드와 공유 키는 포함하지 않습니다.',
+      '계정 키와 공유 키는 포함하지 않습니다.',
       data.inbox === null ? '이 파일에서는 받은 편지를 제외했습니다.' : '받은 편지 ' + data.inbox.length + '통을 담았습니다.',
     ].join('\n')),
   }

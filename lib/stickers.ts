@@ -56,11 +56,11 @@ const dots = (n: number, draw: (i: number) => string) =>
   Array.from({ length: n }, (_, i) => draw(i)).join('')
 const gradients = [
   ['gold', 'fffaca', 'ffd044', 'ff962c'],
-  ['pink', 'fff0fc', 'ff99b3', 'df3460'],
-  ['red', 'ffa6a5', 'f64560', 'ac1646'],
-  ['sky', 'efffff', '8be7ff', '7482fb'],
+  ['pink', 'fff1e7', 'ffa08c', 'd74330'],
+  ['red', 'ffa6a5', 'f84c3b', 'b92116'],
+  ['sky', 'efffff', '8be7ff', '368fc0'],
   ['jade', 'eeffc4', '8fe47c', '26a083'],
-  ['violet', 'fdeaff', 'c2a4ff', '7762dd'],
+  ['ocean', 'e6f7ff', '70c6ee', '2d739c'],
   ['cream', 'fff6e4', 'ffddba', 'd58c68'],
   ['ice', 'ffffff', 'e4f6ff', 'b0caed'],
 ]
@@ -77,7 +77,7 @@ const ball = (x: number, y: number, r: number, c: string) =>
 const shine = (x: number, y: number, r = 1) =>
   `<path transform="translate(${x} ${y}) scale(${r})" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9Z" fill="white" stroke="none"/>`
 const face =
-  '<g fill="#443453" stroke="none"><ellipse cx="25" cy="32" rx="1.8" ry="3"/><ellipse cx="39" cy="32" rx="1.8" ry="3"/><path d="M29 35Q32 39 35 35" stroke="#443453" fill="none" stroke-width="1.7"/><ellipse fill="#ff8696" cx="20" cy="37" rx="4" ry="2"/><ellipse fill="#ff8696" cx="44" cy="37" rx="4" ry="2"/></g>'
+  '<g fill="#193853" stroke="none"><ellipse cx="25" cy="32" rx="1.8" ry="3"/><ellipse cx="39" cy="32" rx="1.8" ry="3"/><path d="M29 35Q32 39 35 35" stroke="#193853" fill="none" stroke-width="1.7"/><ellipse fill="#ff8973" cx="20" cy="37" rx="4" ry="2"/><ellipse fill="#ff8973" cx="44" cy="37" rx="4" ry="2"/></g>'
 const heart = path('M32 56C26 51 5 39 5 22C5 8 22 4 32 18C42 4 59 8 59 22C59 39 38 51 32 56Z', 'red')
 const art = [
   path(
@@ -87,7 +87,7 @@ const art = [
     face +
     shine(31, 15, 0.65),
   ball(25, 38, 20, 'sky') +
-    ball(46, 16, 11, 'violet') +
+    ball(46, 16, 11, 'ocean') +
     ball(50, 46, 8, 'pink') +
     shine(15, 31) +
     shine(43, 12, 0.55) +
@@ -141,14 +141,14 @@ const art = [
     path('M14 21L14 13L21 18M50 21L50 13L43 18', 'pink') +
     face +
     path('M6 35L14 37M6 42L14 40M58 35L50 37M58 42L50 40', 'none'),
-  ball(32, 32, 21, 'violet') +
+  ball(32, 32, 21, 'ocean') +
     path('M10 31Q-4 46 24 37Q57 25 51 20C81 18 27 54 6 48Q0 43 10 31Z', 'gold') +
     shine(23, 23) +
     shine(52, 49, 0.72),
   heart +
     shine(18, 20) +
     shine(42, 38, 0.55) +
-    '<path d="M42 14Q52 11 55 21" stroke="#ffe4ed" stroke-width="3" fill="none"/>',
+    '<path d="M42 14Q52 11 55 21" stroke="#ffe4d8" stroke-width="3" fill="none"/>',
   dots(
     5,
     (i) =>
@@ -166,7 +166,7 @@ const art = [
     dots(
       49,
       (i) =>
-        `<rect x="${4 + (i % 7) * 8}" y="${6 + Math.floor(i / 7) * 8}" width="8" height="8" fill="${['#fff9', '#897dfd8c', '#cdefff22', '#f589f7ae', '#FFFFFF04'][(i * i) % 5]}"/>`,
+        `<rect x="${4 + (i % 7) * 8}" y="${6 + Math.floor(i / 7) * 8}" width="8" height="8" fill="${['#fff9', '#69bee88c', '#cdefff22', '#ffa77eae', '#FFFFFF04'][(i * i) % 5]}"/>`,
     ) +
     '</g>' +
     shine(21, 22, 1.2) +
@@ -182,5 +182,5 @@ const art = [
 ]
 export function stickerSVG(id: string) {
   const drawing = art[index(id)] || art[0]
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128"><defs>${defs}</defs><g stroke="#493049" stroke-opacity=".6" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round">${drawing}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128"><defs>${defs}</defs><g stroke="#183953" stroke-opacity=".6" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round">${drawing}</g></svg>`
 }

@@ -105,9 +105,9 @@ export async function archivePDF(
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('이 기기에서는 PDF를 만들 수 없어요')
   const pages: Blob[] = []
-  const ink = '#282037'
-  const berry = '#6745a4'
-  const dim = '#736781'
+  const ink = '#152b42'
+  const berry = '#145f90'
+  const dim = '#516a7e'
   const left = 48
   const width = w - left * 2
   const bottom = h - 70
@@ -129,7 +129,7 @@ export async function archivePDF(
     ctx!.fillStyle = color
     ctx!.fillRect(0, 0, w, h)
   }
-  function rule(y: number, color = '#dad5e3') {
+  function rule(y: number, color = '#d4e0e7') {
     ctx!.fillStyle = color
     ctx!.fillRect(left, y, width, .65)
   }
@@ -173,7 +173,7 @@ export async function archivePDF(
   try {
     fill(diary.paper)
     for (let x = 10; x < w; x += 18) for (let y = 10; y < h; y += 18) {
-      ctx.fillStyle = '#37224922'
+      ctx.fillStyle = '#163b5722'
       ctx.fillRect(x, y, 1, 1)
     }
     star(w / 2, 73, 15)
@@ -182,7 +182,7 @@ export async function archivePDF(
     ctx.save()
     ctx.translate(w / 2, 433)
     ctx.rotate(-.08)
-    ctx.shadowColor = '#25143830'
+    ctx.shadowColor = '#0b2b4630'
     ctx.shadowBlur = 32
     ctx.shadowOffsetY = 14
     ctx.fillStyle = '#fff'
@@ -241,7 +241,7 @@ export async function archivePDF(
           text(line, left, y, 13, 470)
           y += 22
         }
-        if (y + 6 < bottom) rule(y + 4, '#eee8ef')
+        if (y + 6 < bottom) rule(y + 4, '#e6eff5')
         y += 28
       }
       await flush()

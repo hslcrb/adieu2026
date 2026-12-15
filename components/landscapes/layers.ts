@@ -74,7 +74,7 @@ function night(sky: Paint, stars: Paint, hill: Paint, fallback: boolean) {
   const { width: w, height: h } = sky.canvas
   let roll = random(202612)
   gradient(sky, [0, '#050922'], [.24, '#0c1950'], [.51, '#223778'], [.64, '#5669ad'],
-    [.712, '#ba91bc'], [.76, '#ffb797'], [.83, '#ffd39d'], [1, '#0b1d35'])
+    [.712, '#91a6bc'], [.76, '#ffb797'], [.83, '#ffd39d'], [1, '#0b1d35'])
   light(sky, w * .27, h * .76, h * .42, '#ffa58455')
   light(sky, w * .89, h * .58, h * .56, '#3a97ff4c')
 
@@ -85,7 +85,7 @@ function night(sky: Paint, stars: Paint, hill: Paint, fallback: boolean) {
     for (let n = 0; n < 1700; n++) {
       const v = roll() * .76
       const x = (w * (.74 - .84 * v)) + (roll() + roll() + roll() - 1.5) * h * .2
-      const color = n % 3 === 0 ? '#dd82770b' : '#6788ec0b'
+      const color = n % 3 === 0 ? '#dd82770b' : '#66b5ec0b'
       light(stars, x, v * h, (.01 + .055 * roll()) * h, color)
     }
     stars.globalCompositeOperation = 'source-over'
@@ -113,8 +113,8 @@ function night(sky: Paint, stars: Paint, hill: Paint, fallback: boolean) {
   }
   stars.globalAlpha = 1
 
-  ridge(sky, .739, .085, '#897299', 63)
-  ridge(sky, .754, .09, '#625f8e', 326)
+  ridge(sky, .739, .085, '#6f8499', 63)
+  ridge(sky, .754, .09, '#496485', 326)
   ridge(sky, .773, .09, '#404976', 519, true)
   ridge(sky, .81, .1, '#24375c', 822, true)
   ridge(sky, .828, .075, '#172845', 352)

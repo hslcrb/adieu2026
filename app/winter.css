@@ -5,125 +5,88 @@
   font-style: normal;
   src: url('/fonts/gov.woff2') format('woff2');
 }
+/* Shared color roles. Theme changes need only update data-theme on <html>. */
+:root {
+  --navy: #152b42;
+  --ivory: #fffefa;
+  --ice: #bde9ff;
+  --font-body: 'Pretendard GOV', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+  --radius-pill: 999px;
+  --radius-control: 12px;
+  --radius-panel: 20px;
+  --ease-spring: cubic-bezier(.22, 1.42, .4, 1);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --dim: var(--muted);
+  --selection: var(--ice);
+  --selection-text: #122945;
+}
 :root,
 :root[data-theme='dark'] {
-  --paper: #191b29;
-  --ink: #f6f5fe;
-  --muted: #b5b5cc;
-  --dim: var(--muted);
-  --line: #38394e;
-  --iris: #b6a7ff;
-  --night: #101017;
-  --star-text: #fffafd;
-  --night-line: #ffffff29;
-  --wash: #232637;
-  --mist: #2e2b48;
-  --accent: #ccc3ff;
-  --danger: #ffa8b9;
+  --night: #0a1727;
+  --star-text: #f4f9fc;
+  --night-line: #d4eaff35;
+  --paper: #102239;
+  --surface: #172e46;
+  --ink: #f5f9fd;
+  --muted: #afc5d7;
+  --line: #344c61;
+  --blue: #8ed8ff;
+  --focus: #92dcff;
+  --wash: #192f46;
+  --mist: #173b56;
+  --accent: #bde9ff;
+  --persimmon: #ff9d82;
+  --danger: #ffa399;
+  --action-hover: #bde9ff;
+  --action-label: var(--navy);
+  --shadow: #00091540;
   color-scheme: dark;
 }
 :root[data-theme='light'] {
-  --paper: #fff;
-  --ink: #1c1c2a;
-  --muted: #646278;
-  --dim: var(--muted);
-  --line: #e5e3ee;
-  --iris: #644bcb;
-  --night: #eef2fd;
-  --star-text: #24243d;
-  --night-line: #15235b20;
-  --wash: #f4f4f9;
-  --mist: #f1efff;
-  --accent: #56439f;
-  --danger: #af314a;
+  --night: #f3f8fa;
+  --star-text: var(--navy);
+  --night-line: #27486329;
+  --paper: var(--ivory);
+  --surface: #ffffff;
+  --ink: var(--navy);
+  --muted: #52687a;
+  --line: #d4e0e7;
+  --blue: #145f90;
+  --focus: #167bb4;
+  --wash: #edf4f7;
+  --mist: #e2f3fd;
+  --accent: #114f79;
+  --persimmon: #bc412d;
+  --danger: #ad342c;
+  --action-hover: var(--blue);
+  --action-label: #fff;
+  --shadow: #17314913;
   color-scheme: light;
 }
-body {
-  background: var(--night);
-  color: var(--star-text);
-  font-family:
-    'Pretendard GOV',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Malgun Gothic',
-    sans-serif;
-}
-code,
-pre,
-kbd,
-button,
-input,
-select,
-textarea {
-  font-family: inherit;
-}
-dialog,
-.sheet,
-.editing,
-.picker select,
-.pill,
-.visitor .letter,
-.modes button[aria-pressed='true'] {
-  background-color: var(--paper);
-  color: var(--ink);
-  border-color: var(--line);
-}
-:where(.review, .editing, .recovery) :is(input:not([type='checkbox'], [type='file']), textarea) {
-  color: var(--ink);
-  background: var(--paper);
-  border-color: var(--line);
-}
 ::placeholder {
-  color: var(--dim);
-  opacity: 0.87;
+  color: var(--muted);
+  opacity: .9;
 }
-.editor,
-.modes,
-.bar .close,
-.progress button {
-  background: var(--wash);
+input[type='checkbox'], input[type='radio'], input[type='range'] {
+  accent-color: var(--blue);
 }
-.modes button {
-  color: var(--dim);
-}
-.review {
-  background: linear-gradient(170deg, var(--mist), var(--paper) 72%);
-}
-.question b,
-.upload,
-.textBtn:hover {
-  color: var(--iris);
-}
-.solid,
-.photos button {
-  color: var(--paper);
-  background: var(--ink);
-}
-.solid:hover {
-  background: #5341bc;
-  color: white;
-}
-.danger,
-.danger:hover {
-  color: var(--danger);
-}
-.notice,
-.pill:hover,
-.pill[aria-pressed='true'] {
-  background: var(--mist);
-  color: var(--accent);
+:where(input, textarea, [contenteditable]) {
+  caret-color: var(--blue);
 }
 .swatch {
-  color: #332843;
-}
-.preview {
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  color: var(--navy);
 }
 [data-theme='light'] .visitor {
-  background: radial-gradient(ellipse at top, #fbf6ff, transparent 70%), var(--night);
+  background: radial-gradient(ellipse at top, #e6f5fc, transparent 70%), var(--night);
 }
 [data-theme='light'] .backLink {
-  color: var(--iris);
+  color: var(--blue);
 }
 .paper header span:first-child,
 .instant span,
@@ -140,7 +103,7 @@ dialog,
   user-select: none;
   vertical-align: middle;
   object-fit: contain;
-  filter: drop-shadow(0 1px 0.5px #31234835);
+  filter: drop-shadow(0 1px 0.5px #12355035);
 }
 .stickers button {
   transition:
@@ -189,9 +152,9 @@ dialog,
 /* Native selection owns the contrast and the glyphs, including gradient
    text. The optional rounded edges live in each text block's background. */
 ::selection {
-  color: #122945;
-  -webkit-text-fill-color: #122945;
-  background-color: #bde9ff;
+  color: var(--selection-text);
+  -webkit-text-fill-color: var(--selection-text);
+  background-color: var(--selection);
   text-shadow: none;
 }
 [data-winter-selection] {

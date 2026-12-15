@@ -1,10 +1,10 @@
 .shell {
   width: 100%;
   box-sizing: border-box;
-  --grape: #6357dc;
+  --selected-day: var(--blue);
   --lemon: #fff179;
-  --border: 2px solid var(--ink, #191922);
-  --bounce: cubic-bezier(.23, 1.6, .35, 1);
+  --border: 2px solid var(--ink);
+  --bounce: var(--ease-spring);
   container-type: inline-size;
   color: var(--ink);
   font-size: 15px;
@@ -34,10 +34,10 @@
 }
 .shell button:disabled { opacity: .45; cursor: default }
 .shell button:enabled:active { transform: translateY(2px) scale(1.05, .9); box-shadow: none; transition-duration: .08s }
-.shell :focus-visible { outline: 3px solid #3b35d4; outline-offset: 2px; z-index: 2 }
+.shell :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; z-index: 2 }
 .shell :where(h3, p) { margin: 0 }
 .shell svg { flex: none }
-.shell [data-kind='event'] { --tint: #cfc9ff; --dot: #9c8eff }
+.shell [data-kind='event'] { --tint: var(--ice); --dot: #46a5dc }
 .shell [data-kind='book'] { --tint: #a9edcf; --dot: #42c090 }
 .shell [data-kind='buy'] { --tint: #ffb898; --dot: #ff8657 }
 
@@ -61,8 +61,8 @@
 }
 .files button[aria-expanded="true"], .solid { background: var(--ink); color: white }
 .solid, .delete { min-height: 40px; padding-inline: 20px }
-.delete { color: white; background: #ac3046 }
-.remove { color: #ac3046; margin-right: auto; min-width: 36px }
+.delete { color: white; background: #ad342c }
+.remove { color: #ad342c; margin-right: auto; min-width: 36px }
 
 .spread {
   display: grid;
@@ -83,11 +83,11 @@
   padding: 10px 8px;
   font-size: 13px;
   font-weight: 750;
-  background: #f0edff;
+  background: var(--mist);
   border-bottom: var(--border);
 }
-.week span:first-child, .day:nth-child(7n + 1) { color: #c94151 }
-.week span:last-child, .day:nth-child(7n) { color: #5450b9 }
+.week span:first-child, .day:nth-child(7n + 1) { color: var(--persimmon) }
+.week span:last-child, .day:nth-child(7n) { color: var(--blue) }
 .grid { padding: 8px; gap: 3px }
 .day {
   min-width: 0;
@@ -102,10 +102,10 @@
   line-height: 1.25;
   font-weight: 720;
 }
-.day[data-adjacent='true'] { color: #9e9ea9; font-weight: 500 }
-.day[aria-current] .number { text-decoration: underline 2px var(--grape); text-underline-offset: 3px }
+.day[data-adjacent='true'] { color: #667c8b; font-weight: 500 }
+.day[aria-current] .number { text-decoration: underline 2px var(--selected-day); text-underline-offset: 3px }
 .day[aria-pressed='true'], .months button[aria-pressed='true'] {
-  background: var(--grape);
+  background: var(--selected-day);
   border-color: var(--ink);
   color: white;
   box-shadow: 2px 2px 0 var(--ink);
@@ -158,7 +158,7 @@
   flex-direction: column;
   align-self: stretch;
   padding: 0 18px 18px;
-  background: #fffef8;
+  background: var(--ivory);
 }
 .noteTop { min-height: 64px; justify-content: space-between; border-bottom: 1.5px dashed var(--ink) }
 .noteTop h3, .transfer h3 { font-size: 19px; font-weight: 820; letter-spacing: -.042em }
@@ -249,20 +249,20 @@
 .dates { display: grid; grid-template-columns: 1.25fr 1fr }
 .dates input { font-size: 13px; padding-inline: 5px }
 .actions { justify-content: end; flex-wrap: wrap; font-size: 14px; gap: 10px }
-.error { color: #ab1e38; font-size: 14px }
+.error { color: var(--danger); font-size: 14px }
 .transfer {
   margin-bottom: 18px;
   padding: 16px;
   border-radius: 16px;
   border: 1.5px solid var(--ink);
-  background: #f5f4ff;
+  background: var(--wash);
   font-size: 14px;
   line-height: 1.6;
   word-break: keep-all;
 }
 .close { float: right }
 .transfer p, .transfer details { margin: 8px 0 }
-.transfer a, .link { color: #463cba; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; min-height: auto }
+.transfer a, .link { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; font-weight: 700; min-height: auto }
 .transfer summary { cursor: pointer; width: fit-content }
 .transfer .actions { justify-content: start; margin-top: 12px }
 .preview { background: white; padding: 10px 12px; margin: 12px 0; border-radius: 10px }
@@ -270,7 +270,7 @@
 
 @media (hover: hover) {
   .shell button:enabled:hover { transform: translateY(-2px) scale(1.015) }
-  .controls button:hover, .months button[aria-pressed='false']:hover, .day[aria-pressed='false']:hover { background: #efecff }
+  .controls button:hover, .months button[aria-pressed='false']:hover, .day[aria-pressed='false']:hover { background: var(--mist) }
   .filters button:enabled:hover, .types button:hover { background: var(--tint) }
   .day:hover .sticker { transform: scale(1.18) rotate(-9deg) }
   .row:hover .rowIcon { transform: rotate(-7deg) }
@@ -319,8 +319,8 @@
   to { transform: scale(1) }
 }
 :global(:root[data-theme='dark']) .shell {
-  --grape: #6355ca;
-  --border: 1.5px solid #666378;
+  --selected-day: #176594;
+  --border: 1.5px solid #557087;
   --lemon: #ffea93;
 }
 :global(:root[data-theme='dark']) .shell :is(.page,.picker,.notes,.transfer) {
@@ -335,19 +335,19 @@
 }
 :global(:root[data-theme='dark']) .shell :is(.noteTop,.filters button,.types button) { border-color: #ffffff52 }
 :global(:root[data-theme='dark']) .shell :is(.sticker,.add,.milestone,.rowIcon,.blank span,.filters b,.solid,.types button[aria-pressed='true'],.filters button[aria-pressed='true']) {
-  color: #191922;
-  border-color: #16151d;
+  color: var(--navy);
+  border-color: var(--navy);
   box-shadow: 1px 2px 0 #0008;
 }
-:global(:root[data-theme='dark']) .shell :is(.solid,.files button[aria-expanded='true']) { background: #d0caff; color: #191922 }
-:global(:root[data-theme='dark']) .shell :is(.week span:first-child,.day:nth-child(7n+1):not([aria-pressed='true']),.remove,.error) { color: #ff9da8 }
-:global(:root[data-theme='dark']) .shell :is(.week span:last-child,.day:nth-child(7n):not([aria-pressed='true']),.transfer a,.link) { color: #c0baff }
+:global(:root[data-theme='dark']) .shell :is(.solid,.files button[aria-expanded='true']) { background: var(--ice); color: var(--navy) }
+:global(:root[data-theme='dark']) .shell :is(.week span:first-child,.day:nth-child(7n+1):not([aria-pressed='true']),.remove,.error) { color: var(--danger) }
+:global(:root[data-theme='dark']) .shell :is(.week span:last-child,.day:nth-child(7n):not([aria-pressed='true']),.transfer a,.link) { color: var(--blue) }
 :global(:root[data-theme='dark']) .shell .day[aria-current] .number { text-decoration-color: #ffec99 }
-:global(:root[data-theme='dark']) .shell .day[data-adjacent='true'] { color: #898691 }
-:global(:root[data-theme='dark']) .shell :focus-visible { outline-color: #c0baff }
+:global(:root[data-theme='dark']) .shell .day[data-adjacent='true'] { color: #91aabc }
+:global(:root[data-theme='dark']) .shell :focus-visible { outline-color: var(--blue) }
 @media (hover: hover) {
   :global(:root[data-theme='dark']) .shell :is(.controls button,.months button,.day):not([aria-pressed='true']):hover { background: #ffffff16 }
-  :global(:root[data-theme='dark']) .shell :is(.filters button,.types button):enabled:hover { color: #191922 }
+  :global(:root[data-theme='dark']) .shell :is(.filters button,.types button):enabled:hover { color: var(--navy) }
 }
 @media (prefers-reduced-motion: reduce) {
   .shell *, .shell button[aria-pressed='true'], .shell button:enabled:active, .shell button:enabled:hover {
