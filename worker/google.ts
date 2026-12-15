@@ -3,10 +3,18 @@ import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose'
 export const callbackPath = '/api/auth/google/callback'
 const issuer = 'https://accounts.google.com'
 const keyEndpoint = new URL('https://www.googleapis.com/oauth2/v3/certs')
+// Workers with our compatibility date reject redirect: 'error' before sending
+// the request. Never forward secrets to another URL, even on a 307 or 308.
+async function googleFetch(url: string, options: RequestInit) {
+  const response = await fetch(url, { ...options, redirect: 'manual' })
+  if (response.status >= 300 && response.status < 400)
+    throw new Error('Google endpoint returned a redirect')
+  return response
+}
 const keys = createRemoteJWKSet(keyEndpoint, {
   timeoutDuration: 8000,
   cacheMaxAge: 10 * 60 * 1000,
-  [customFetch]: (url, options) => fetch(String(url), { ...options, redirect: 'error' }),
+  [customFetch]: (url, options) => googleFetch(String(url), options),
 })
 
 export function authorizationURL(
@@ -38,7 +46,9 @@ type Grant = {
   verifier: string
   nonce: string
 }
-type Identity = { sub: string } | { error: 'client' | 'grant' | 'provider' | 'keys' | 'token' }
+type Identity =
+  | { sub: string }
+  | { error: 'client' | 'grant' | 'provider' | 'network' | 'request' | 'keys' | 'token' }
 
 // Only receive tokens directly from the Google token endpoint. Do not log
 // the response or return any Google tokens/profile fields to the browser.
@@ -51,10 +61,10 @@ export async function exchangeCode({
   nonce,
 }: Grant): Promise<Identity> {
   let token: string
+  let response: Response
   try {
-    const response = await fetch('https://oauth2.googleapis.com/token', {
+    response = await googleFetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
-      redirect: 'error',
       signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
@@ -64,8 +74,12 @@ export async function exchangeCode({
         redirect_uri: origin + callbackPath,
         code_verifier: verifier,
         code,
-      }),
+      }).toString(),
     })
+  } catch {
+    return { error: 'network' }
+  }
+  try {
     const body = (await response.json()) as { error?: string; id_token?: string }
     if (!response.ok) {
       if (
@@ -75,6 +89,8 @@ export async function exchangeCode({
       )
         return { error: 'client' }
       if (body.error === 'invalid_grant') return { error: 'grant' }
+      if (body.error === 'invalid_request' || body.error === 'invalid_scope')
+        return { error: 'request' }
       return { error: 'provider' }
     }
     if (typeof body.id_token !== 'string' || !body.id_token || body.id_token.length > 16384)

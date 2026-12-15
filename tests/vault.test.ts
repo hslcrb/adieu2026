@@ -89,18 +89,22 @@ let tokenError = "";
 globalThis.fetch = async (path, options) => {
   const dest = path instanceof Request ? path.url : String(path);
   if (dest === "https://www.googleapis.com/oauth2/v3/certs") {
+    assert.equal(options?.redirect, "manual");
     assert.equal(new Request(path, options).method, "GET");
     return keysUnavailable ? new Response(null, { status: 503 }) : oidcKeys();
   }
   if (dest === "https://oauth2.googleapis.com/token") {
     const request = new Request(path, options);
     assert.equal(request.method, "POST");
+    assert.equal(request.redirect, "manual");
     assert.match(request.headers.get("Content-Type")!, /^application\/x-www-form-urlencoded/i);
     exchange = new URLSearchParams(await request.text());
     assert.equal(exchange.get("client_id"), configured.GOOGLE_CLIENT_ID);
     assert.equal(exchange.get("client_secret"), configured.GOOGLE_CLIENT_SECRET);
     assert.equal(exchange.get("redirect_uri"), origin + "/api/auth/google/callback");
     assert.equal(exchange.get("grant_type"), "authorization_code");
+    if (tokenError === "offline") throw new TypeError("unreachable");
+    if (tokenError === "redirect") return Response.redirect("https://example.invalid", 307);
     if (tokenError) {
       return Response.json({ error: tokenError }, { status: tokenError === "server_error" ? 503 : 400 });
     }
@@ -558,6 +562,8 @@ test("token exchange failures expose only actionable error categories", async ()
   await signOut();
   for (const [provider, code] of [
     ["invalid_client", "client"], ["invalid_grant", "grant"], ["server_error", "provider"],
+    ["invalid_request", "request"], ["invalid_scope", "request"],
+    ["offline", "network"], ["redirect", "network"],
   ]) {
     tokenError = provider;
     const target = await begin();
