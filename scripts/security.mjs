@@ -127,9 +127,14 @@ export function generateHeaders(template, files, preview) {
     for (const path of new Set([route, route === '/' ? '/' : route + '/', name])) {
       if (policies.has(path)) throw new Error('Overlapping document routes')
       policies.set(path, policy)
+      // Workers Static Assets applies the exact "/" rule before "/*" on
+      // the root. Two enforced CSPs intersect, blocking Next hydration even
+      // if one policy contains every required hash. Give "/" only one match.
+      if (path === '/') continue
       headers += path + '\n  ! ' + headerName + '\n  ' + headerName + ': ' + policy + '\n'
     }
   }
+  if (policies.has('/')) headers = headers.replace(base, () => policies.get('/'))
   if (!policies.has('/') || headers.split('\n').some(line => line.length > 2000) ||
       headers.split('\n').filter(line => line.startsWith('/') || line.startsWith('https:')).length > 100) {
     throw new Error('Missing root or Cloudflare header rule limit exceeded')

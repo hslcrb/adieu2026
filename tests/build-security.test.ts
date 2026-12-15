@@ -45,6 +45,10 @@ test('CSP binds exact inline bytes per route, allows only local Next scripts and
   const { headers, shell } = generateHeaders(template, files, false)
   assert.ok(shell.includes(source(' a \n b ')))
   assert.ok(!shell.includes(source('diary()')))
+  const rootMatches = headers.trim().split(/\r?\n(?=\/)/).filter(rule => ['/', '/*'].includes(rule.split(/\r?\n/)[0]))
+  assert.equal(rootMatches.length, 1, 'Root and OAuth landing must match just one enforced policy')
+  assert.deepEqual(rootMatches[0].split(/\r?\n/).filter(line => line.trim().startsWith('Content-Security-Policy:')),
+    ['  Content-Security-Policy: ' + shell])
   for (const path of ['/diary', '/diary/', '/diary.html']) {
     const rule = headers.split('\n' + path + '\n')[1].split('\n/')[0]
     assert.ok(rule.includes('! Content-Security-Policy'))
