@@ -4,7 +4,7 @@
 
 GitHub의 `hslcrb/adieu2026`과 Cloudflare Workers Builds를 연결했다. 프로덕션 트리거는 `main`에만 반응한다. 루트에서 패키지를 설치한 뒤 `npm test && npm run typecheck && npm run build && npm run worker`를 실행한다. 어느 단계든 실패하면 뒤로 넘어가지 않는다. 배포 명령은 `node scripts/deploy.mjs`다. [Workers Builds 설정](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)에서 배포 이력과 로그를 확인한다. GitHub Actions는 비활성화했다.
 
-전용 토큰은 Cloudflare의 빌드 자격 증명으로 관리한다. 계정 범위의 Workers Scripts Write 권한이 있으므로 main에 병합하기 전에 배포 코드 변경을 검토해야 한다. 앱의 Google 인증 정보와 별개다. 업로드 메타데이터의 `keep_bindings`가 대시보드의 Secret과 일반 텍스트 설정을 유지한다.
+Cloudflare에 등록된 사용자 소유 빌드 토큰을 사용한다. 이 자격 증명은 다른 빌드에서도 쓰므로 삭제하거나 교체할 때 연결된 프로젝트를 함께 확인한다. 배포 권한이 있으므로 main에 병합하기 전에 배포 코드 변경을 검토해야 한다. 앱의 Google 인증 정보와 별개다. 업로드 메타데이터의 `keep_bindings`가 대시보드의 Secret과 일반 텍스트 설정을 유지한다.
 
 ## Google 로그인 활성화
 

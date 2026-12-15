@@ -56,7 +56,7 @@
   width: max-content;
   margin: 0;
   text-align: center;
-  pointer-events: none;
+  cursor: text;
   word-break: keep-all;
 }
 

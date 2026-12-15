@@ -134,7 +134,8 @@ export default function Export({ diary }: { diary: Diary }) {
           암호화되지 않아 누구나 열 수 있어요. 나만 볼 수 있는 곳에 보관해 주세요. 복구 코드와 공유 키는 포함하지 않아요</p>
       </div>
       <div className={s.actions}>
-        <button type="button" className={s.save} disabled={busy || (include && !letters)} onClick={save}>
+        <button type="button" className={s.save} disabled={busy || (include && !letters)}
+          aria-label={progress || current.label + ' 내려받기'} aria-busy={busy} onClick={save}>
           {busy ? <LoaderCircle className={s.spin} size={19} /> : <ArrowDownToLine size={19} />}
           <span role="status">{progress || current.label + ' 내려받기'}</span>
         </button>
