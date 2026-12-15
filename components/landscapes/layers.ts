@@ -186,111 +186,157 @@ function night(sky: Paint, stars: Paint, hill: Paint, fallback: boolean) {
   }
 }
 
+// Synthesize a small set of translucent blades. The veins branch off a
+// curved midrib and carry more light through the leaf than the tissue.
+function leaflet(variant: number) {
+  const w = 236, h = 118
+  const c = surface(w, h)
+  const pixels = c.createImageData(w, h)
+  const roll = random(38491 + variant)
+  const sun = variant / 9
+  const curl = (roll() - .5) * .52
+  const narrow = .65 + .23 * roll()
+  const branches = 6.2 + 4 * roll()
+  const direction = roll() > .5 ? 1 : -1
+  for (let x = 0; x < w; x++) {
+    const u = (x + .5) / w
+    const arch = Math.sin(u * pi)
+    const mid = curl * (arch + .68 * Math.sin(u * tau)) + .031 * Math.sin(u * 10.3)
+    const radius = narrow * Math.pow(arch, .76) * (1.2 - .53 * u)
+    const teeth = .025 * ((u * 32.5) % 1) + .012 * roll()
+    for (let y = 0; y < h; y++) {
+      const v = (y + .5) / h * 2 - 1 - mid
+      const edge = Math.abs(v) / (radius + teeth)
+      if (edge > 1) continue
+      const side = v < 0 ? -1 : 1
+      const lateral = u - Math.abs(v) * (.109 + .073 * edge) + .038 * u * side
+      const fold = Math.abs(Math.sin(lateral * pi * branches))
+      const vein = Math.exp(-24 * fold) * (1 - edge) * .46
+      const cells = Math.abs(Math.sin((u * 12 + v * 13.6 + fold) * pi))
+      const fine = .049 * Math.exp(-8 * cells) + .045 * roll()
+      const rib = Math.exp(-61 * Math.abs(v)) * (1.14 - .57 * u)
+      const rim = Math.pow(edge, 33)
+      const irregular = .07 * Math.sin(u * 34 + side * v * 8) + .06 * Math.sin(u * 53 - v * 11.5)
+      const scatter = .72 + .165 * side * direction + .096 * fold + .14 * edge + irregular + fine
+      const transmission = rib + vein + .51 * rim
+      const index = (y * w + x) * 4
+      pixels.data[index] = (6 + 186 * sun ** 1.7) * scatter + transmission * 102
+      pixels.data[index + 1] = (48 + 188 * sun) * scatter + transmission * 84
+      pixels.data[index + 2] = (19 + 16 * sun) * scatter + transmission * 24
+      pixels.data[index + 3] = Math.min(1, (1 - edge) * 35) * 253
+    }
+  }
+  c.putImageData(pixels, 0, 0)
+  return c.canvas
+}
+
 function spring(sky: Paint, grove: Paint, canopy: Paint) {
   const { width: w, height: h } = sky.canvas
   const roll = random(413)
-  const sunX = w * .759, sunY = h * .233
-  gradient(sky, [0, '#79cacc'], [.27, '#ddf8eb'], [.62, '#ddf190'], [1, '#408a34'])
-  const greens = ['#013e30', '#1c7a34', '#539835', '#85b624', '#b4db10', '#d3e933']
-  // Defocused foliage behind the branches.
-  for (let i = 0; i < 2500; i++) {
-    const x = roll(), y = 1.2 * roll() - .1
-    const depth = Math.min(1, Math.hypot((x - .76) * w / h, y - .25))
-    if (roll() > depth * 1.5) continue
-    const k = Math.min(5, Math.floor(roll() * 3 + 3.9 - depth * 2.7))
-    const radius = h * (.017 + .152 * Math.pow(roll(), 2))
-    light(sky, x * w, y * h, radius, greens[k] + 'e0')
+  const sunX = w * .761, sunY = h * .237
+  const size = Math.min(h, w * 1.29)
+  const leaves = Array.from({ length: 10 }, (_, variant) => leaflet(variant))
+  const shades = ['#024430', '#245824', '#629000', '#9aba22', '#d6df62', '#fffbbb']
+  gradient(sky, [0, '#61999a'], [.31, '#c8eeee'], [.55, '#cfe8a2'], [1, '#12542e'])
+  for (let i = 0; i < 950; i++) {
+    const x = w * (roll() * 1.2 - .1)
+    const y = h * (roll() * 1.2 - .1)
+    const shade = Math.min(1, Math.hypot(x - sunX, y - sunY) / size)
+    const k = Math.min(5, Math.floor(roll() * 3.7 + 2.8 * (1 - shade)))
+    light(sky, x, y, size * (.026 + .207 * roll()), shades[k] + 'd2')
   }
-  for (let i = 0; i < 570; i++) {
-    const x = roll(), y = roll()
-    const radius = h * (.002 + .044 * Math.pow(roll(), 1.6))
-    const distance = Math.hypot((x - .76) * w / h, y - .27)
-    const alpha = .05 + roll() * Math.max(.05, .4 - distance * .3)
-    sky.fillStyle = i % 2 ? '#ffffcc' : '#e1ff52'
-    sky.strokeStyle = '#fffff6'
-    sky.lineWidth = radius * .08
-    sky.globalAlpha = alpha
-    sky.beginPath()
-    sky.arc(w * x, y * h, radius, 0, tau)
-    sky.fill()
-    if (i % 3 === 0) sky.stroke()
+  // Blurred gaps between distant leaves form the bokeh. Keep their size
+  // consistent with the focal plane and let the sun bleach the brightest gaps.
+  for (let i = 0; i < 480; i++) {
+    const x = w * roll(), y = h * roll()
+    const distance = Math.hypot(x - sunX, y - sunY) / size
+    const radius = size * (.018 + .063 * roll() ** 2)
+    const soft = .15 + .69 * roll()
+    const disc = sky.createRadialGradient(x, y, radius * soft, x, y, radius)
+    const color = i % 5 ? (i % 2 ? '#edff98' : '#faffed') : '#8eeaff'
+    disc.addColorStop(0, color + 'e8')
+    disc.addColorStop(.64, color)
+    disc.addColorStop(1, color + '00')
+    sky.globalAlpha = (.02 + .56 * roll() ** 3) * Math.max(.18, 1 - distance)
+    sky.fillStyle = disc
+    sky.fillRect(x - radius, y - radius, radius * 2, radius * 2)
   }
   sky.globalAlpha = 1
 
-  function leaf(c: Paint, x: number, y: number, len: number, angle: number) {
-    const half = len * (.074 + roll() * .25)
-    const vein = half * (roll() - .5)
-    const brightness = 1 - Math.min(1, Math.hypot(x - sunX, y - sunY) / h)
-    const k = Math.min(4, Math.floor(roll() * 3 + brightness * 2.6))
+  function leaf(c: Paint, x: number, y: number, angle: number, length: number, shade: number) {
+    const distance = Math.hypot(x - sunX, y - sunY) / size
+    const lightness = 8.6 - 4.8 * Math.min(1.2, distance) + shade + (roll() - .54) * 5.1
+    const blade = leaves[Math.max(0, Math.min(9, Math.round(lightness)))]
+    const width = length * (.14 + roll() * .52)
     c.save()
     c.translate(x, y)
     c.rotate(angle)
-    c.globalAlpha = .71 + .29 * roll()
-    const color = c.createLinearGradient(0, -half, 0, half)
-    color.addColorStop(0, '#ddfa61')
-    color.addColorStop(.09, greens[k + 1])
-    color.addColorStop(.48, greens[k])
-    color.addColorStop(.52, greens[Math.max(0, k - 1)])
-    color.addColorStop(1, greens[k])
-    c.fillStyle = color
-    c.beginPath()
-    c.moveTo(0, 0)
-    c.bezierCurveTo(.28 * len, -half, .57 * len, -half * 1.41, len, vein)
-    c.bezierCurveTo(.65 * len, half * .84, .22 * len, half * 1.48, 0, 0)
-    c.fill()
-    if (len > .026 * h) {
-      c.lineWidth = .012 * len
-      c.strokeStyle = '#edff5e88'
-      c.beginPath()
-      c.moveTo(0, 0)
-      c.quadraticCurveTo(len * .49, -vein, len, vein)
-      c.stroke()
-      c.lineWidth = .005 * len
-      for (let j = 1; j <= 5; j++) {
-        const d = j * .126
-        const cy = vein * (3 * d * d - 2 * d)
-        for (const sign of [-1, 1]) {
-          c.beginPath()
-          c.moveTo(d * len, cy)
-          c.quadraticCurveTo((d + .1) * len, cy + sign * half * .27, (d + .2) * len, sign * half * .62)
-          c.stroke()
-        }
-      }
-    }
+    if (roll() < .5) c.scale(1, -1)
+    c.drawImage(blade, 0, -width / 2, length, width)
     c.restore()
   }
-  function bough(c: Paint, x: number, y: number, a: number, len: number, level: number) {
-    const nx = x + len * Math.cos(a), ny = y + len * Math.sin(a)
-    c.lineWidth = Math.max(.65, len * (level + 1) * .019)
-    c.strokeStyle = level > 2 ? '#243e24' : '#3b6921'
-    c.beginPath()
-    c.moveTo(x, y)
-    c.quadraticCurveTo(x + len * .37 * Math.cos(a), y + len * .37 * Math.sin(a) - len * .1, nx, ny)
-    c.stroke()
-    if (level > 0) {
-      bough(c, nx, ny, a + roll() * 1.2 - .28, len * (.58 + roll() * .28), level - 1)
-      bough(c, nx, ny, a - roll() * 1.14, len * (.59 + roll() * .33), level - 1)
-      if (level === 3 || level === 1) bough(c, nx, ny, a + .79, len * .57, level - 1)
-    }
-    if (level < 3) {
-      const count = level === 0 ? 7 : 3
-      for (let i = 0; i < count; i++) {
-        const offset = i / count
-        leaf(c, nx - (nx - x) * offset, ny - (ny - y) * offset,
-          Math.min(h, w * 1.41) * (.024 + .06 * roll()) * (c === canopy ? 1.19 : .65),
-          a + (roll() - .41) * pi)
+
+  // A smooth arch supports smaller twigs. Leaves alternate sides instead
+  // of radiating from a shared pivot, with long shoots trailing in the wind.
+  function spray(
+    c: Paint, x: number, y: number, theta: number, arc: number,
+    span: number, length: number, count: number, shade: number,
+  ) {
+    const side = Math.cos(theta) < 0 ? -1 : 1
+    let px = x, py = y
+    for (let j = 0; j <= count; j++) {
+      const p = j / count
+      const a = theta + p * arc + .045 * Math.sin(9.3 * p)
+      const d = (span / count) * (.73 + .52 * roll())
+      const nx = px + Math.cos(a) * d, ny = py + Math.sin(a) * d
+      const width = Math.max(.65, length * (.046 - .038 * p))
+      c.strokeStyle = p < .47 ? '#404d18' : '#838c23'
+      c.lineWidth = width
+      c.lineCap = 'round'
+      c.beginPath()
+      c.moveTo(px, py)
+      c.lineTo(nx, ny)
+      c.stroke()
+      if (j > 0) {
+        const rotation = a + side * (j % 2 ? 1 : -1) * (.66 + .61 * roll()) * (1.15 - .45 * p)
+        leaf(c, px, py, rotation, length * (.61 + roll() * .53) * (1.2 - .39 * p), shade)
       }
+      px = nx
+      py = ny
     }
+    leaf(c, px, py, theta + arc, length * .68, shade)
   }
-  grove.lineCap = canopy.lineCap = 'round'
-  bough(grove, w * 1.08, h * .62, pi + .24, Math.min(w * .10, h * .178), 5)
-  bough(grove, w * .69, -h * .18, pi / 2 + .14, h * .13, 5)
-  bough(grove, -w * .04, h * .84, -.46, Math.min(w * .114, h * .147), 5)
-  bough(canopy, -h * .06, -h * .026, .588, Math.min(w * .292, h * .219), 5)
-  bough(canopy, w * 1.05, -h * .01, pi * .93, Math.min(w * .152, h * .158), 4)
-  bough(canopy, w * 1.04, h * 1.06, pi * 1.24, Math.min(w * .21, h * .17), 5)
-  light(canopy, sunX, sunY, h * .22, '#fffbcfb2')
-  light(canopy, sunX, sunY, h * .08, '#fffefeec')
+
+  for (let i = 0; i < 28; i++) {
+    const side = i % 2 ? -1 : 1
+    const x = (side > 0 ? -.06 : 1.06) * w
+    const y = h * (roll() * 1.32 - .18)
+    spray(grove, x, y, (side > 0 ? 0 : pi) + roll() * 1.67 - .82,
+      side * (roll() - .5), size * (.12 + .37 * roll()), size * (.04 + roll() * .07), 14, .03)
+  }
+  for (let i = 0; i < 7; i++) {
+    spray(grove, w * roll(), -.11 * h, pi * .51 + roll() - .5,
+      .55 * roll(), size * (.13 + roll() * .22), size * .079, 11, 1.8)
+  }
+  // Depth of field keeps the busy canopy behind the words.
+  const blurred = surface(Math.ceil(w * .33), Math.ceil(h * .33))
+  blurred.filter = 'blur(' + Math.max(1, size * .0021) + 'px)'
+  blurred.drawImage(grove.canvas, 0, 0, blurred.canvas.width, blurred.canvas.height)
+  grove.clearRect(0, 0, w, h)
+  grove.globalAlpha = .73
+  grove.drawImage(blurred.canvas, 0, 0, w, h)
+  grove.globalAlpha = 1
+
+  const reach = Math.min(w, h * 1.2)
+  const len = Math.min(w * .17, h * .19)
+  spray(canopy, -w * .045, h * .053, .68, -.92, reach * .69, len, 16, -.92)
+  spray(canopy, -w * .073, h * .295, -.35, .67, reach * .39, len * .88, 10, .48)
+  spray(canopy, w * .16, -h * .13, 1.07, -.54, reach * .32, len * 1.11, 8, -.62)
+  spray(canopy, w * 1.03, h * -.11, 2.08, .79, reach * .39, len * .79, 13, .48)
+  spray(canopy, w * 1.06, h * .74, pi + .17, -.77, reach * .42, len * .83, 11, .4)
+  spray(canopy, w * .97, h * 1.08, pi * 1.31, -.53, reach * .51, len * 1.15, 14, -1.23)
+  light(canopy, sunX, sunY, size * .135, '#fffec0af')
+  light(canopy, sunX, sunY, size * .041, '#fffefcf8')
 }
 
 export const horizon = .576

@@ -26,7 +26,7 @@ export default function Landscapes({ scene, paused }: Props) {
     const c = top.getContext('2d')!
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const mobile = window.matchMedia('(pointer: coarse)').matches
-    const frameInterval = mobile ? 1000 / 24 : 1000 / 30
+    let frameInterval = mobile ? 1000 / 24 : 1000 / 30
     let gpu: ReturnType<typeof renderer> | undefined
     let layers: Layers | undefined
     let frame = 0, pendingSize = 0
@@ -34,7 +34,7 @@ export default function Landscapes({ scene, paused }: Props) {
     let last = 0, time = 0
     let mx = 0, my = 0, x = 0, y = 0
     let onScreen = true, dirty = true
-    let slowFrames = 0, resolution = 1
+    let slowFrames = 0
 
     function schedule() {
       if (document.hidden || !onScreen) {
@@ -90,23 +90,22 @@ export default function Landscapes({ scene, paused }: Props) {
         lastWidth = w
         lastHeight = h
         if (!w || !h) return
-        const budget = mobile ? 830_000 : 1_960_000
-        const scale = Math.min(devicePixelRatio, Math.sqrt(budget / (w * h)), 2600 / Math.max(w, h))
+        const budget = mobile ? 1_420_000 : 2_840_000
+        const scale = Math.min(devicePixelRatio, Math.sqrt(budget / (w * h)), 2880 / Math.max(w, h))
         const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale))
         top.width = width
         top.height = height
-        canvas.width = Math.max(1, Math.round(width * resolution))
-        canvas.height = Math.max(1, Math.round(height * resolution))
+        canvas.width = width
+        canvas.height = height
         const generated = buildLayers(scene, width, height, !gpu)
         if (gpu) gpu.upload(generated)
         layers = gpu ? undefined : generated
-      } else if (gpu && delta > frameInterval * 1.7 && resolution > .55) {
-        // Adapt only the shader pass. Keep particles and original textures crisp.
+      } else if (delta > frameInterval * 1.7 && frameInterval < 1000 / 15) {
+        // Slow the cadence under load. Preserve leaf veins and specular glints
+        // at the original resolution, including after several scene changes.
         slowFrames += delta > 140 ? 4 : 1
         if (slowFrames > 14) {
-          resolution *= .74
-          canvas.width = Math.max(1, Math.round(top.width * resolution))
-          canvas.height = Math.max(1, Math.round(top.height * resolution))
+          frameInterval = frameInterval < 50 ? 50 : 1000 / 15
           slowFrames = 0
         }
       } else if (slowFrames > 0) slowFrames--

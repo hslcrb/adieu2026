@@ -84,69 +84,99 @@ void main() {
 const sunshine = `
 void main() {
   float aspect = dimensions.x / dimensions.y;
-  vec2 st = (uv - .5) * .946 + .5;
-  vec2 shake = vec2(
-    sin(st.y * 16.7 + time * 1.1) + .51 * cos(st.x * 27. + time * 1.26),
-    cos(st.x * 16. + time * 1.44)
-  );
-  vec2 breeze = vec2(
-    .0056 * sin(st.y * 8. - time * .88) + .0066 * sin(st.x * 8. - time * 1.2),
-    .0031 * sin(st.x * 11. + time)
-  );
-  vec2 canopy = st + mouse * .018 + breeze + shake * .0024;
-  vec2 grove = st + mouse * .009 + shake * .0017 - breeze * .64;
-  vec3 color = texture2D(sky, st + mouse * .004 + breeze * .24).rgb;
+  vec2 st = (uv - .5) * .956 + .5;
+  vec2 q = st * vec2(aspect, 1.);
+  float gust = noise(vec2(q.x * 3.1 + q.y * 4.41 - time * .48, time * .51)) - .5;
+  float flutter = noise(vec2(q.x * 17. + time * .61, q.y * 14. - time * .39)) - .5;
+  vec2 drift = vec2(1., -.59) * (.013 * gust + .0029 * flutter);
+  drift.y += .003 * sin(q.x * 6. + q.y * 7. - .69 * time);
+  vec2 canopy = st + mouse * .014 + drift;
+  vec2 grove = st + mouse * .008 - drift * .96;
+  vec3 color = texture2D(sky, st + mouse * .003 + drift * .16).rgb;
   color = composite(color, texture2D(middle, grove));
   color = composite(color, texture2D(front, canopy));
 
-  vec2 delta = (st - vec2(.759, .233) + mouse * .012) * vec2(aspect, 1.);
-  float dist = length(delta);
-  float a = atan(delta.y, delta.x);
-  float rays = fbm(vec2(8. * a + .2 * sin(time), time * .31));
-  float sharp = pow(.5 + .5 * cos(a * 12. + .11 * sin(time)), 15.);
-  float glow = .58 * exp(-dist * 7.) + .66 * exp(-dist * 18.);
-  vec3 light = vec3(1., .94, .63);
-  color += light * (glow + (.66 * pow(rays, 2.) + .48 * sharp) * exp(-dist * 3.5));
-  color += light * .11 * rays * (1. + sin(time * .86) * .18);
-  color *= 1. - .66 * dot(uv - .5, uv - .5);
-  gl_FragColor = vec4(color + grain(), 1.);
+  vec2 delta = (st - vec2(.761, .237) + mouse * .011) * vec2(aspect, 1.);
+  float d = length(delta) / min(1., aspect * 1.38);
+  vec2 dir = delta / max(.00001, length(delta));
+  // Dappled shadows cast through gaps in the canopy. No regular spoke pattern.
+  float shafts = fbm(dir * 5.8 + .25 * sin(time * .52));
+  float light = pow(shafts, 2.7) * (.92 + gust * .11);
+  float halo = .43 * exp(-d * 4.6) + .72 * exp(-d * 23.);
+  float bloom = (light + .077) * exp(-d * 3.);
+  vec3 sunny = vec3(1., .96, .66);
+  color = mix(color, sunny, min(.91, halo * .68 + bloom * .71));
+  color += vec3(.97, .91, .67) * (.72 * halo + bloom * .43);
+  color += vec3(.24, .25, .20) * exp(-d * 7.);
+  color *= 1. - .53 * dot(uv - .5, uv - .5);
+  gl_FragColor = vec4(color + grain() * .58, 1.);
 }`
 
 const sea = `
-float swell(vec2 p, float t) {
-  return .34 * sin(p.y * 1.54 - t * 1.36 + .71 * sin(p.x * .93 + t * .61))
-    + .25 * sin(p.y * 2.87 + p.x * .93 - t * 1.92)
-    + .18 * sin(p.y * 4.9 - p.x * .82 - t * 2.4)
-    + .47 * fbm(p * vec2(1.86, 3.2) + vec2(.4, -1.93) * t);
+float water(vec2 p, float t) {
+  vec2 uv0 = p * vec2(.022, .037);
+  vec2 drift = vec2(.002, -.024) * t;
+  float wave = texture2D(wind, uv0 + drift).b - .5;
+  vec2 uv1 = mat2(.95, -.27, .27, .95) * uv0 * 2.06 + .013 * wave;
+  float chop = texture2D(wind, uv1 + vec2(-.009, -.037) * t).b - .5;
+  float ripple = texture2D(wind, uv0 * 5.61 + .016 * chop + drift * 2.12).b - .5;
+  vec2 crossCurrent = mat2(.83, .55, -.55, .83) * uv0 * 14.17;
+  float capillary = texture2D(wind, crossCurrent + drift * 3.4 + .036 * ripple).b - .5;
+  return wave + .45 * chop + .19 * ripple + .087 * capillary;
 }
 
 vec3 ocean(vec2 p, float aspect) {
   float d = p.y - .576;
-  float z = 1. / (d + .024);
-  vec2 plane = vec2((p.x - .5) * aspect, -.60) * z * 3.;
-  float view = smoothstep(.0, .11, d);
-  float shallow = smoothstep(.14, .461, d);
-  float t = time * .74;
-  float y = swell(plane, t);
-  float chop = fbm(plane * 4. - vec2(.86, t * 3.));
-  float crest = y + chop * .4;
-  float delta = .053;
-  vec2 grad = vec2(swell(plane + vec2(delta, 0.), t), swell(plane + vec2(0., delta), t)) - y;
-  vec3 normal = normalize(vec3(grad.x * 6., 1., grad.y * 4.7));
-  float skyBlue = clamp(.49 + normal.z * .82 + (chop - .5) * .52, .0, 1.);
-  vec3 deep = mix(vec3(.012, .24, .57), vec3(.01, .67, .87), skyBlue);
-  vec3 coast = mix(vec3(.015, .60, .68), vec3(.46, .93, .87), skyBlue);
-  vec3 color = mix(deep, coast, shallow);
-  color += vec3(.26, .31, .26) * smoothstep(.68, .91, skyBlue);
+  float z = 2.6 / (d + .009);
+  vec2 plane = vec2((p.x - .5) * aspect, -.64) * z;
+  float t = time * .63;
+  float clear = smoothstep(.0, .136, d);
+  float shoal = smoothstep(.095, .487, d);
+  float height = water(plane, t);
+  // Finite differences widen towards the horizon to avoid aliasing sub-pixel
+  // wave fronts. Each octave fades smoothly into its mip levels in the distance.
+  float dx = max(.013, z / dimensions.y);
+  float dz = max(.014, dx * 1.45);
+  vec2 slope = vec2(
+    (water(plane + vec2(dx, 0.), t) - height) / dx,
+    (water(plane + vec2(0., dz), t) - height) / dz
+  );
+  vec3 normal = normalize(vec3(-slope.x * .64, 1., -slope.y * .57));
+  vec3 eye = normalize(vec3(-plane.x, 2.6, -plane.y));
+  vec3 reflected = reflect(-eye, normal);
+  float fresnel = .062 + .938 * pow(clamp(1. - dot(eye, normal), 0., 1.), 4.);
+  float sky = smoothstep(-.23, .78, reflected.y);
+  vec3 reflection = mix(vec3(.187, .673, .91), vec3(.58, .88, .991), 1. - sky);
+  vec3 deep = mix(vec3(.018, .194, .421), vec3(.009, .566, .757), sky);
+  vec3 coast = mix(vec3(.006, .486, .579), vec3(.27, .875, .794), sky);
+  float crest = smoothstep(-.24, .26, height);
+  vec3 waterColor = mix(deep, coast, shoal);
+  waterColor += vec3(.025, .143, .125) * crest;
+  vec3 color = mix(waterColor, reflection, .13 + .48 * fresnel);
 
-  float breakers = smoothstep(.68, 1.08, crest + .38 * shallow);
-  float bubbles = fbm(plane * 8. + vec2(t * .34, -t * 2.72));
-  float foam = smoothstep(.82, 1.17, bubbles + breakers * .86) * (.4 + shallow * .56);
-  color = mix(color, vec3(.9, .99, 1.), foam);
-  float glint = clamp(dot(normal, normalize(vec3((p.x - .788) * .84, 1., .21))), 0., 1.);
-  float specular = pow(glint, 270.) * (1. + chop);
-  color = mix(vec3(.04, .46, .73), color, .29 + view * .71);
-  color += vec3(.97, 1., 1.) * specular;
+  // Scattered sunlight broadens at shallow viewing angles, leaving a soft
+  // path across the water with a few small clipped highlights.
+  float sunX = (.78 - p.x) * aspect;
+  vec3 halfVector = normalize(vec3(sunX * .66, 1., .15 + d * .41));
+  float light = clamp(dot(normal, halfVector), 0., 1.);
+  float glitter = pow(light, mix(86., 213., clear)) * (.32 + .83 * clear);
+  float haze = exp(-sunX * sunX * 10.) * (.2 - d * .27);
+  color += vec3(1., .99, .946) * (glitter + haze);
+  color = mix(vec3(.084, .405, .691), color, .12 + .88 * smoothstep(.001, .044, d));
+  color += (noise(vec2(plane.x * .37, d * 491. - t * .79)) - .5) * .081 * (1. - clear);
+
+  // Foam gathers on wave crests. The second noise field opens small pockets
+  // of clear water in the froth, independent of the direction of the swell.
+  if (d > .11) {
+    vec2 flow = plane + vec2(t * .081, -t * .50) + vec2(.46, .27) * height;
+    float turbulent = fbm(flow * vec2(1.56, 2.43));
+    float froth = fbm(flow * 7.94 - t * .08 + turbulent * 1.72);
+    float pockets = noise(flow * 41. + froth * 3.);
+    float head = .47 * crest + .74 * turbulent + .29 * froth + .37 * shoal;
+    float crestFoam = smoothstep(1.01, 1.26, head) * smoothstep(.135, .411, d);
+    float foam = crestFoam * (.72 + .23 * froth) + .26 * crestFoam * pockets;
+    color = mix(color, vec3(.934, .993, .987), clamp(foam, 0., 1.));
+  }
   return color;
 }
 void main() {
@@ -155,21 +185,44 @@ void main() {
   vec3 color;
   if (p.y < .576) {
     vec2 q = p * vec2(aspect, 1.);
-    float erode = fbm(q * 44.);
-    float billow = fbm(q * 18. - time * .035);
-    vec2 clouds = p + vec2(.007 * sin(time * .083), .0);
-    clouds += .036 * vec2(billow - .5, erode - .5) + (noise(q * 185.) - .5) * .004;
+    float erode = fbm(q * 48.);
+    float billow = fbm(q * 16. - time * .021);
+    vec2 clouds = p + vec2(.008 * sin(time * .077), .0);
+    clouds += .049 * vec2(billow - .5, erode - .5) + (noise(q * 202.) - .5) * .0036;
     color = texture2D(sky, p).rgb;
-    float cirrus = smoothstep(.50, .84, fbm(q * vec2(2.3, 15.) - time * .022));
-    color += vec3(.34, .24, .12) * cirrus;
-    color = composite(color, texture2D(middle, clouds));
+    float cirrus = smoothstep(.48, .86, fbm(q * vec2(2.3, 15.) - time * .022 + .4 * billow));
+    color += vec3(.30, .23, .12) * cirrus;
+    vec4 cloud = texture2D(middle, clouds);
+    color = composite(color, cloud) + (erode - .46) * .126 * cloud.a;
     color = composite(color, texture2D(front, p));
+    color += vec3(.15, .098, .02) * exp(-length(q - vec2(.78 * aspect, .37)) * 3.);
   } else {
     color = ocean(p, aspect);
   }
-  color *= 1. - .45 * dot(uv - .5, uv - .5);
-  gl_FragColor = vec4(color + grain(), 1.);
+  color *= 1. - .316 * dot(uv - .5, uv - .5);
+  gl_FragColor = vec4(color + grain() * .57, 1.);
 }`
+
+// A seamless height field built from waves travelling in many directions.
+// Integer spatial frequencies keep opposite edges continuous at every mip.
+function heightMap(pixels: Uint8Array) {
+  const spectrum = new Float32Array(256 * 256)
+  const sine = Float32Array.from({ length: 256 }, (_, n) => Math.sin(Math.PI * n / 128))
+  for (let wave = 1; wave <= 48; wave++) {
+    const scale = 3 + wave * .66
+    const kx = Math.round(Math.sin(wave * 31.9517) * scale * .69)
+    const ky = Math.round(scale * (1 + .46 * Math.cos(wave * 14.1731)))
+    const phi = Math.round(128 + 124 * Math.sin(wave * 926.427))
+    const amplitude = 210 / (scale ** 1.38)
+    for (let y = 0; y < 256; y++) {
+      const offset = ky * y + phi
+      for (let x = 0; x < 256; x++) {
+        spectrum[y * 256 + x] += amplitude * sine[(offset + kx * x) & 255]
+      }
+    }
+  }
+  for (let n = 0; n < spectrum.length; n++) pixels[n * 4 + 2] = Math.max(0, Math.min(255, Math.round(spectrum[n] + 127)))
+}
 
 export function renderer(gl: WebGLRenderingContext, scene: Season) {
   const program = gl.createProgram()!
@@ -222,7 +275,12 @@ export function renderer(gl: WebGLRenderingContext, scene: Season) {
     pixels[i + 1] = (seed >>> 8) & 255
     pixels[i + 3] = 255
   }
+  if (scene === 2) heightMap(pixels)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  if (scene === 2) {
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  }
   const dimensions = gl.getUniformLocation(program, 'dimensions')
   const mouse = gl.getUniformLocation(program, 'mouse')
   const time = gl.getUniformLocation(program, 'time')

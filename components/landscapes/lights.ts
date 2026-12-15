@@ -115,18 +115,18 @@ export function fallbackFrame(c: Paint, scene: Season, layers: Layers, t: number
     }
   } else if (scene === 1) {
     c.drawImage(layers[2], (Math.sin(t) - x) * w * .01, (Math.cos(t * .84) - y) * h * .01, w, h)
-    c.translate(w * .759, h * .233)
-    c.rotate(t * .018)
+    c.translate(w * .761, h * .237)
+    c.rotate(Math.sin(t * .17) * .04)
     const shine = c.createRadialGradient(0, 0, 0, 0, 0, h * .65)
-    shine.addColorStop(0, '#fffde278')
+    shine.addColorStop(0, '#fffde247')
     shine.addColorStop(1, '#fffde200')
     c.fillStyle = shine
-    for (let i = 0; i < 17; i++) {
-      c.rotate(tau / 17)
+    for (let i = 0; i < 37; i++) {
+      c.rotate(.159 + Math.sin(i * 34.5) * .122)
       c.beginPath()
       c.moveTo(0, 0)
-      c.lineTo(-.044 * h, h)
-      c.lineTo(.033 * h, h)
+      c.lineTo(-.083 * h, h)
+      c.lineTo((.054 + Math.cos(i * 13) * .051) * h, h)
       c.fill()
     }
     light(c, 0, 0, .39 * h, '#fffde2d9')
