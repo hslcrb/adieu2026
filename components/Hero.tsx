@@ -1,0 +1,174 @@
+'use client'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ArrowRight, ArrowDown, ChevronLeft, ChevronRight, Pause, Play, Mail, CalendarDays, House, AudioLines, VolumeX, Images, Waves, Sun, MoonStar } from 'lucide-react'
+import dynamic from 'next/dynamic'
+import styles from './Hero.module.css'
+
+export type Panel = 'calendar' | 'inbox' | 'home' | 'key' | 'diary' | 'review'
+const Landscapes=dynamic(()=>import('./Landscapes'),{ssr:false})
+const names=['추억의 조각들','한여름의 별밤','봄의 햇살','푸른 물결']
+const sceneIcons=[Images,MoonStar,Sun,Waves]
+// x, y, width, angle, photo, mobile x, mobile y, mobile width
+const frames=[
+ [8,32,10,-9,3,3,26,20],
+ [24,20,13,7,1,28,17,25],
+ [43,0,10,-8,14,55,7,19],
+ [68,16,10,-8,4,78,19,21],
+ [86,31,14,8,0,101,30,19],
+ [101,50,9,6,9],
+ [75,54,9,-6,2,99,65,19],
+ [87,75,12,8,8,77,80,26],
+ [66,89,11,-7,5,50,86,18],
+ [53,107,13,5,10],
+ [33,89,12,7,6,22,79,23],
+ [13,77,10,-9,11,0,65,18],
+ [21,53,14,-6,7],
+ [-2,55,9,10,12],
+ [55,12,5,9,13],
+ [99,18,6,-8,15],
+]
+const style=(values:Record<string, string|number>)=>values as CSSProperties
+export const photoStyle=(index:number)=>style({'--x':(index%4)*100/3+'%', '--y':Math.floor(index/4)*100/3+'%'})
+
+export function Logo(){
+ return <a className={styles.logo} href="/" aria-label="아듀 2026 처음으로"><span>Adieu</span> 2026<sup>✦</sup></a>
+}
+
+function MemoryField({paused}:{paused:boolean}){
+ const box=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+   const elm=box.current!
+   elm.querySelectorAll('video').forEach(v=>{if(paused)v.pause();else void v.play().catch(()=>{})})
+   if(paused)return
+   const move=(e:PointerEvent)=>{
+     elm.style.setProperty('--px',String(e.clientX/innerWidth-.5))
+     elm.style.setProperty('--py',String(e.clientY/innerHeight-.5))
+   }
+   window.addEventListener('pointermove',move)
+   return ()=>window.removeEventListener('pointermove',move)
+ },[paused])
+ return <div ref={box} className={styles.field} aria-hidden>
+  {Array.from({length:108},(_,i)=><i key={i} className={styles.speck} style={style({left:(i*137.6)%100+'%',top:(i*i*3.89+5.3)%100+'%',animationDelay:-(i%8)*.6+'s',fontSize:10+i%10})}>{i%10===0?'✦':''}</i>)}
+  {frames.map(([x,y,w,a,p,mx,my,mw],i)=>
+    <div key={p} className={styles.float} data-small={mx!==undefined} style={style({
+      '--x1':x+'%','--y1':y+'%','--width':w+'vw','--a':a+'deg','--layer':String(w*3),
+      '--mx':mx+'%','--my':my+'%','--mw':mw+'vw','--d':(i%6)*.072+'s','--shift':-i*.7+'s'
+    })}>
+      <div className={styles.frame}><div className="film" style={photoStyle(p)}>
+        {(p===6||p===4)&&<video muted loop playsInline autoPlay={!paused} preload="metadata" src={p===6?'/fireworks.mp4':'/sparks.mp4'}/>}
+      </div></div>
+    </div>)}
+  {Array.from({length:26},(_,i)=><b key={i} className={styles.fly} style={style({'--angle':i*137.5+'deg','--delay':i*.035+'s'})}><span className="film" style={photoStyle(i%16)}/></b>)}
+ </div>
+}
+
+function Portal({kind}:{kind:number}){
+ return <div className={styles.portalVisual} data-kind={kind} aria-hidden>
+   {kind===0&&Array.from({length:22},(_,i)=><span key={i} style={style({left:(i*37.2)%100+'%',top:(i*59.1)%100+'%',fontSize:(3+i%6)+'vmin',animationDelay:-i*.45+'s',rotate:i*123%70-30+'deg'})}>♥</span>)}
+   {kind===1&&Array.from({length:130},(_,i)=><i key={i} style={style({'--r':i*137.51+'deg','--h':String(i*79%360),animationDelay:-i*.034+'s'})}/>)}
+ </div>
+}
+
+function Music(){
+ const [active,set]=useState(false)
+ const audio=useRef<AudioContext|null>(null)
+ useEffect(()=>()=>{void audio.current?.close()},[])
+ useEffect(()=>{
+   if(!active)return
+   const ctx=audio.current!
+   const seq=[62,69,73,76,78,73,69,66,59,66,69,73,76,74,69,66,55,62,66,69,73,69,66,62,57,64,69,71,76,73,69,64]
+   let step=0
+   const note=()=>{
+     const time=ctx.currentTime
+     const freq=440*Math.pow(2,(seq[step++%seq.length]-69)/12)
+     for(const r of [1,2.003,0.5]){
+       const gain=ctx.createGain(),osc=ctx.createOscillator()
+       osc.frequency.value=freq*r
+       gain.gain.setValueAtTime(0,time)
+       gain.gain.linearRampToValueAtTime(r===1?.043:.011,time+.045)
+       gain.gain.exponentialRampToValueAtTime(.00001,time+3.5)
+       osc.connect(gain).connect(ctx.destination)
+       osc.start(time);osc.stop(time+3.6)
+     }
+   }
+   note()
+   const interval=setInterval(note,550)
+   return ()=>clearInterval(interval)
+ },[active])
+ return <button aria-label={active?'음악 끄기':'음악 켜기'} title={active?'음악 끄기':'음악 켜기'} onClick={()=>{
+   if(!active){audio.current??=new AudioContext();void audio.current.resume()}
+   else void audio.current?.suspend()
+   set(!active)
+ }}>{active?<AudioLines size={20}/>:<VolumeX size={20}/>}</button>
+}
+
+export default function Hero({open,hasDraft,overlay}:{open:(p:Panel)=>void;hasDraft:boolean;overlay:boolean}){
+ const [scene,setScene]=useState(0)
+ const [pause,toggle]=useState(false)
+ const [peek,show]=useState(false)
+ const [launch,begin]=useState(false)
+ const [kind,change]=useState(0)
+ const [visible,watch]=useState(true)
+ const [loaded,prepare]=useState(false)
+ const outer=useRef<HTMLElement>(null)
+ const count=useRef(0)
+ const locked=useRef(false)
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
+ const paused=pause||!visible||overlay
+ useEffect(()=>{
+   toggle(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+   const observer=new IntersectionObserver(([entry])=>watch(entry.isIntersecting))
+   observer.observe(outer.current!)
+   const load=setTimeout(()=>prepare(true),3500)
+   return ()=>{observer.disconnect();clearTimeout(load);if(timer.current)clearTimeout(timer.current)}
+ },[])
+ useEffect(()=>{
+   if(paused||peek||launch)return
+   const id=setTimeout(()=>setScene(s=>(s+1)%4),scene===0?17000:10000)
+   return ()=>clearTimeout(id)
+ },[scene,paused,peek,launch])
+ const enter=()=>{
+   if(locked.current||peek)return
+   change(count.current++%3);show(true)
+ }
+ const start=()=>{
+   if(locked.current)return
+   locked.current=true;begin(true)
+   timer.current=setTimeout(()=>{open('review');begin(false);show(false);locked.current=false},pause?20:750)
+ }
+ const Scene=sceneIcons[scene]
+ return <section ref={outer} className={styles.hero} data-pause={paused} data-launch={launch} data-peek={peek||launch}>
+  <div className={styles.land} data-on={scene>0}>
+    {(scene>0||loaded)&&<Landscapes scene={Math.max(0,scene-1) as 0|1|2} paused={paused||!scene}/>}
+  </div>
+  <div className={styles.memories} data-on={!scene}><MemoryField paused={paused||!!scene}/></div>
+  <div className={styles.portal}>{(peek||launch)&&<Portal kind={kind}/>}</div>
+  <header className={styles.header}>
+    <Logo/>
+    <nav>
+      <button onClick={()=>open('calendar')} aria-label="캘린더"><CalendarDays/><span>캘린더</span></button>
+      <button onClick={()=>open('inbox')} aria-label="편지함"><Mail/><span>편지함</span></button>
+      <button className={styles.home} onClick={()=>open('home')} aria-label="미니홈피"><House/><span>미니홈피</span></button>
+    </nav>
+  </header>
+  <div className={styles.copy}>
+    <h1>2026년, 나에겐<br/><span className={styles.answer}><span className={styles.star}>✦<small>✦</small></span><span className={styles.word}>{peek||launch?['사랑','빛','꿈'][kind]:''}이었다</span></span></h1>
+    <p><span>당신에게 올해는 </span><span>어떤 의미였나요?</span></p>
+    <button className={styles.start} onPointerEnter={enter} onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))enter()}} onBlur={()=>show(false)} onPointerLeave={()=>show(false)} onPointerDown={enter} onClick={start}>
+      {hasDraft?'나의 2026 이어 쓰기':'나의 2026 돌아보기'}<ArrowRight size={21} strokeWidth={2.3}/>
+    </button>
+  </div>
+  <div className={styles.bottom}>
+    <div className={styles.scene}>
+      <button aria-label="이전 배경" onClick={()=>setScene((scene+3)%4)}><ChevronLeft size={17}/></button>
+      <span key={scene}><Scene size={16}/>{names[scene]}</span>
+      <button aria-label="다음 배경" onClick={()=>setScene((scene+1)%4)}><ChevronRight size={17}/></button>
+    </div>
+    <a href="#countdown" aria-label="기념일 카운트다운으로"><ArrowDown size={21}/></a>
+    <div className={styles.controls}>
+      <button aria-label={pause?'애니메이션 재생':'애니메이션 일시정지'} title={pause?'재생':'일시정지'} onClick={()=>toggle(!pause)}>{pause?<Play size={16} fill="currentColor"/>:<Pause size={16} fill="currentColor"/>}</button>
+      <Music/>
+    </div>
+  </div>
+ </section>
+}
