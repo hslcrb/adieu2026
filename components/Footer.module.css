@@ -40,6 +40,16 @@
   pointer-events: none;
 }
 
+/* Reading and copying take precedence over the entrance choreography. */
+.quote:has([data-winter-selection]) span {
+  mask-image: none;
+  filter: none;
+  transform: none;
+  opacity: 1;
+}
+.quote:has([data-winter-selection]) cite { opacity: 1 !important; }
+.quote:has([data-winter-selection]) + .mist { visibility: hidden; }
+
 :global([data-theme='light']) .dots {
   filter: brightness(.64) saturate(1.42);
 }

@@ -186,74 +186,36 @@ dialog,
     opacity: 0;
   }
 }
+/* Native selection owns the contrast and the glyphs, including gradient
+   text. The optional rounded edges live in each text block's background. */
 ::selection {
-  color: inherit;
-  background: #76beff24;
+  color: #122945;
+  -webkit-text-fill-color: #122945;
+  background-color: #bde9ff;
   text-shadow: none;
 }
-input::selection,
-textarea::selection {
-  background: #bce9ff;
-  color: #142c48;
+[data-winter-selection] {
+  isolation: isolate;
 }
-.snowSelection {
-  position: fixed;
-  inset: 0;
-  z-index: 2147483600;
-  pointer-events: none;
-  overflow: hidden;
-  user-select: none;
+[data-winter-selection='anchor'] {
+  position: relative;
 }
-dialog > .snowSelection {
-  position: absolute;
-}
-.snowSelection i {
-  position: absolute;
-  display: block;
-  box-shadow:
-    inset 0 0 0 1px #d9f6ffa6,
-    0 0 5px #91d5ff22;
-  border-radius: 7px;
-  background: linear-gradient(135deg, #b6edff60, #68bfff47 80%, #afeaff77);
-}
-.snowSelection i:last-child:after {
+[data-winter-selection]::before {
   content: '';
   position: absolute;
-  top: -6px;
-  right: -5px;
-  background: #f3feff;
-  width: 11px;
-  height: 11px;
-  clip-path: polygon(
-    40% 0,
-    60% 0,
-    60% 33%,
-    90% 17%,
-    100% 34%,
-    70% 50%,
-    100% 66%,
-    90% 83%,
-    60% 67%,
-    60% 100%,
-    40% 100%,
-    40% 67%,
-    10% 83%,
-    0% 66%,
-    30% 50%,
-    0 34%,
-    10% 17%,
-    40% 33%
-  );
-  filter: drop-shadow(0 1px 1px #3a4c88);
-}
-[data-theme='light'] .snowSelection i:last-child:after {
-  background: #549fe0;
+  inset: -9px calc(-1 * var(--winter-margin));
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  background: var(--winter-edges) center / 100% 100% no-repeat;
 }
 @media (forced-colors: active) {
   ::selection {
     color: HighlightText;
-    background: Highlight;
+    -webkit-text-fill-color: HighlightText;
+    background-color: Highlight;
   }
+  [data-winter-selection]::before { content: none; }
 }
 @media (max-width: 480px) {
   .bar {
