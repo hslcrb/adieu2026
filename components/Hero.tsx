@@ -313,7 +313,8 @@ export default function Hero({
   hasDraft,
   overlay,
   signedIn,
-}: Navigation & { hasDraft: boolean }) {
+  unlock = false,
+}: Navigation & { hasDraft: boolean; unlock?: boolean }) {
   const [params, query] = usePageQuery()
   const picked = scenes.indexOf(params.get('scene') ?? '')
   const [cycle, setCycle] = useState(0)
@@ -418,7 +419,13 @@ export default function Hero({
           onPointerDown={enter}
           onClick={start}
         >
-          {hasDraft ? '나의 2026 이어 쓰기' : '나의 2026 돌아보기'}
+          {overlay
+            ? 'Google로 이동 중'
+            : unlock
+              ? '패스키로 내 기록 열기'
+              : hasDraft
+                ? '나의 2026 이어 쓰기'
+                : '나의 2026 돌아보기'}
           <ArrowRight size={21} strokeWidth={2.3} />
         </motion.button>
       </div>

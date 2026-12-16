@@ -190,7 +190,8 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin
       }
     })
   }
-  // Consume only a freshly redeemed ticket, never a URL flag, a reload or an idle lock.
+  // Consume only a freshly redeemed ticket or an explicit passkey action,
+  // never a URL flag, a reload or an idle lock.
   // The platform still requires user verification. Several keys need an explicit choice.
   useEffect(() => {
     if (!state || !continueLogin?.current) return

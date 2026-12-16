@@ -20,8 +20,8 @@ export const questions = [
   },
   {
     label: '마음',
-    title: '가장 자주 꺼내 본 마음은\n어떤 색에 가까웠나요?',
-    hint: '그 색이 떠오른 이유도 궁금해요',
+    title: '올해 내 곁에 가장 오래\n머문 마음은 무엇인가요?',
+    hint: '그 마음이 찾아왔던 순간을 떠올려 봐요',
     options: ['설렘', '그리움', '평온', '외로움', '기쁨', '열정'],
   },
   {
@@ -77,6 +77,17 @@ export const fresh: Diary = {
   include: questions.map(() => false),
   sharePhotos: false,
   step: 0,
+}
+
+// An empty answer has no checkbox in the sharing screen. A future answer
+// to that question must not inherit an invisible opt-in.
+export function editAnswer(d: Diary, step: number, value: string): Partial<Diary> {
+  const reset = d.include[step] && (!value.trim() || !d.answers[step].trim())
+  return {
+    step,
+    answers: d.answers.map((answer, i) => (i === step ? value : answer)),
+    ...(reset ? { include: d.include.map((checked, i) => i !== step && checked) } : {}),
+  }
 }
 
 export function snapshot(d: Diary, home = false): PageData {

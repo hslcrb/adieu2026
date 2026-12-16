@@ -1,6 +1,24 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { checkedPage, ending, fresh, snapshot } from '../lib/diary'
+import { checkedPage, editAnswer, ending, fresh, snapshot } from '../lib/diary'
+
+test('clearing an answer withdraws just its sharing choice, even for stale empty drafts', () => {
+  const draft = {
+    ...fresh,
+    answers: ['봄', '눈 내린 날', ...fresh.answers.slice(2)],
+    include: fresh.include.map((_, index) => index < 2),
+  }
+  const erased = { ...draft, ...editAnswer(draft, 1, '  ') }
+  assert.deepEqual(erased.include.slice(0, 2), [true, false])
+  for (const item of [erased, { ...erased, include: draft.include }]) {
+    const next = { ...item, ...editAnswer(item, 1, '나만의 기억') }
+    assert.equal(snapshot(next).answers.join(''), '봄')
+    assert.equal(next.step, 1)
+    assert.equal(next.answers[1], '나만의 기억')
+  }
+  assert.equal(draft.include[1], true)
+  assert.equal(snapshot({ ...draft, ...editAnswer(draft, 1, '고친 글') }).answers[1], '고친 글')
+})
 
 test('friend pages expose only opted-in answers and images, with no private capabilities', () => {
   const d = {

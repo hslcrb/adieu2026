@@ -71,6 +71,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [params, queryPage] = usePageQuery()
   const protectedAccount = signedIn && account?.mode !== 'legacy'
   const needsKey = protectedAccount && !unlocked
+  const offerUnlock = needsKey && account?.mode === 'sealed'
   const [visiting, visit] = useState(false)
   const [panel, set] = useState<Panel | null>(initial)
   const [data, render] = useState(fresh)
@@ -185,6 +186,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   }, [initialize])
   useEffect(() => {
     const navigated = () => {
+      continueLogin.current = false
       const dest = pageOf(location.pathname)
       set(dest)
       fail('')
@@ -224,6 +226,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   }, [panel, visiting])
   const resetEditor = useCallback(() => {
     sessionEpoch.current++
+    continueLogin.current = false
     blocked.current = true
     clearTimeout(timer.current)
     draft.current = fresh
@@ -421,6 +424,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   }
   const open = (p: Panel | null, query = '') => {
     if (startingNow.current) return
+    continueLogin.current = false
     if (dirty.current && !blocked.current) void save().catch(() => {})
     const path = p ? pages[p].path + query : '/'
     navigate(path)
@@ -434,8 +438,12 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     const here = location.href
     const state = account || (await getAccount().catch(() => null))
     if (here !== location.href) return
-    if (state?.signedIn) open(p)
-    else await login(pages[p].path)
+    if (state?.signedIn) {
+      open(p)
+      // Only the explicitly labelled passkey action opts into the next
+      // prompt. A plain page visit, history change or relock never does.
+      if (offerUnlock && state.mode === 'sealed') continueLogin.current = true
+    } else await login(pages[p].path)
   }
   const editor = { diary: data, change }
   const warning = logoutIssue ? (
@@ -490,6 +498,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         {banner}
         <Hero
           signedIn={signedIn}
+          unlock={offerUnlock}
           open={open}
           enter={() => void enter('review')}
           hasDraft={data.answers.some((v) => v.trim())}
@@ -502,14 +511,19 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       </main>
     )
   const ready = !blocked.current && status !== 'loading'
+  // A letter isn't a vault draft. Only advertise automatic saves where edits
+  // actually update the notebook. Keep sync problems visible on every page.
+  const syncAlert = ['offline', 'conflict', 'error'].includes(status)
+  const showSync =
+    signedIn && !needsKey && (syncAlert || ['diary', 'review', 'calendar', 'home'].includes(panel))
   return (
     <PageFrame
       panel={panel}
       gated={!signedIn || needsKey}
       open={open}
-      status={signedIn && !needsKey ? statusText[status] : undefined}
+      status={showSync ? statusText[status] : undefined}
       waiting={status === 'loading' || status === 'busy'}
-      alert={['offline', 'conflict', 'error'].includes(status)}
+      alert={syncAlert}
     >
       {warning}
       {signedIn && account?.friendReturn && (

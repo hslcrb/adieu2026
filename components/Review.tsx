@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
 import styles from './Review.module.css'
 import Art from './Art'
 import { ArrowRight, ChevronLeft, CalendarDays, Check } from 'lucide-react'
-import { questions, type Editor } from '../lib/diary'
+import { questions, editAnswer, type Editor } from '../lib/diary'
 import type { Entry } from '../lib/calendar'
 import { Button } from './ui/Button'
 import { CharacterCount } from './ui/Fields'
@@ -95,36 +95,48 @@ function ReviewPage(props: Props) {
   const [params, setQuery] = usePageQuery()
   const raw = params.get('step')
   const index = questions.findIndex((_, i) => String(i + 1) === raw)
-  const step = index >= 0 ? index : props.diary.step
+  const saved = props.diary.step
+  const step = index >= 0 ? index : saved
   useEffect(() => {
-    if (index < 0 && /^\/review\/?$/.test(location.pathname))
-      setQuery({ step: String(step + 1) }, { replace: true })
-  }, [index, setQuery, step])
+    // Back/forward and direct links also select a chapter. Ignore stale
+    // effects if a second navigation has already changed the address.
+    if (!/^\/review\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('step') !== raw)
+      return
+    if (index < 0) setQuery({ step: String(step + 1) }, { replace: true })
+    else if (step !== saved) props.change({ step })
+  }, [index, raw, saved, setQuery, step, props.change])
 
   function go(next: number) {
     if (next === step) return
     setQuery({ step: String(next + 1) })
-    props.change({ step: next })
   }
 
   return <Question {...props} step={step} go={go} />
 }
 
-function Question({ diary, step, go, change, finish }: Props & { step: number; go: Jump }) {
+function Question({ diary, step, go, change, finish, embedded }: Props & { step: number; go: Jump }) {
   const { answers, entries } = diary
   const reduced = useReducedMotion()
   const previous = useRef(step)
+  const title = useRef<HTMLHeadingElement>(null)
+  const sheet = useRef<HTMLElement>(null)
   const direction = Math.sign(step - previous.current)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (previous.current === step) return
     previous.current = step
-  }, [step])
+    if (embedded) return
+    title.current?.focus({ preventScroll: true })
+    if (sheet.current && sheet.current.getBoundingClientRect().top < 0) {
+      sheet.current.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' })
+    }
+  }, [step, embedded, reduced])
   const question = questions[step]
   const answer = answers[step]
   const last = step === questions.length - 1
   const next = () => (last ? finish() : go(step + 1))
-  const update = (value: string) => change({ step, answers: answers.map((a, j) => (j === step ? value : a)) })
+  const update = (value: string) => change(editAnswer(diary, step, value))
   return (
-    <section className="review">
+    <section className="review" ref={sheet}>
       <QuestionProgress answers={answers} step={step} go={go} />
       <motion.div
         className="question"
@@ -134,7 +146,9 @@ function Question({ diary, step, go, change, finish }: Props & { step: number; g
         animate={{ opacity: 1, x: 0 }}
         transition={{ type: 'spring', stiffness: 400, damping: 30 }}
       >
-        <h2 aria-live="polite">{question.title}</h2>
+        <h2 ref={title} tabIndex={-1}>
+          {question.title}
+        </h2>
         {question.options && (
           <ChoiceGroup
             label={question.label + ' 선택'}
@@ -168,7 +182,10 @@ function Question({ diary, step, go, change, finish }: Props & { step: number; g
             value={answer}
             onChange={(e) => update(e.target.value)}
             onKeyDown={(e) => {
-              if (!e.nativeEvent.isComposing && e.key === 'Enter') next()
+              if (!e.repeat && !e.nativeEvent.isComposing && e.key === 'Enter') {
+                e.preventDefault()
+                next()
+              }
             }}
           />
         ) : (
@@ -180,6 +197,17 @@ function Question({ diary, step, go, change, finish }: Props & { step: number; g
               maxLength={answerLimit}
               value={answer}
               onChange={(e) => update(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  (e.metaKey || e.ctrlKey) &&
+                  e.key === 'Enter' &&
+                  !e.repeat &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault()
+                  next()
+                }
+              }}
             />
             <CharacterCount className="counter" value={answer} max={answerLimit} />
             <CalendarPrompt
@@ -200,7 +228,7 @@ function Question({ diary, step, go, change, finish }: Props & { step: number; g
         <span className={styles.count} aria-label={questions.length + '개 질문 중 ' + (step + 1) + '번째'}>
           {step + 1} / {questions.length}
         </span>
-        <Button variant="solid" onClick={next}>
+        <Button variant="solid" key={step} onClick={next}>
           {last ? '다이어리 꾸미기' : answer.trim() ? '다음' : '건너뛰기'}
           <ArrowRight size={18} />
         </Button>
