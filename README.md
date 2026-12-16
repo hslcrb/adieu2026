@@ -14,6 +14,8 @@
 
 처음 방문했다면 [그림으로 보는 기록 보호 안내](https://adieu2026.rhee.life/security)에서 보관함과 링크, 편지, 내보낸 파일을 비교할 수 있습니다. [보안 구조와 한계](docs/security.md)에는 실제 저장 항목과 기간, 예외, 위협별 보호 범위, 코드와 시험의 근거를 정리했습니다.
 
+[기록을 잠그는 수학](https://adieu2026.rhee.life/security/math)에서 예제 암호문을 바꿔 보고 패스키의 서명과 PRF, HKDF, AES-GCM, 편지의 타원곡선 연산을 검산할 수 있습니다.
+
 두 기기에서 패스키가 같은 결과를 내는지 [기억의 열쇠 호환성 시험](https://adieu2026-key-check.dlghtp581.workers.dev/)에서 미리 확인할 수 있습니다. 시험용 키와 실제 금고는 서로 독립적입니다. [기기별 검증 기록](docs/security-reform-evidence.md)과 [현재 운영 빌드](https://adieu2026.rhee.life/build-info.json)도 확인할 수 있습니다.
 
 Google은 계정을 확인합니다. 새 보관함에서는 **기억의 열쇠**가 기록을 엽니다. 기기에서 지문이나 얼굴, 화면 잠금으로 패스키 사용을 확인합니다. 브라우저와 패스키 제공자가 모두 [WebAuthn PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)를 지원해야 합니다.

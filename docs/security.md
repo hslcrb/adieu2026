@@ -1,6 +1,8 @@
 # 아듀 2026의 보안 구조와 한계
 
-[그림으로 읽는 안내](https://adieu2026.rhee.life/security) · [개인정보처리방침](https://adieu2026.rhee.life/privacy) · [암호문 규격](envelopes.md) · [운영 점검 절차](operations-security.md)
+[그림으로 읽는 안내](https://adieu2026.rhee.life/security) · [기록을 잠그는 수학](https://adieu2026.rhee.life/security/math) · [개인정보처리방침](https://adieu2026.rhee.life/privacy) · [암호문 규격](envelopes.md) · [운영 점검 절차](operations-security.md)
+
+공개 기술 해설에서는 [본인 확인과 패스키 PRF](https://adieu2026.rhee.life/security/math#passkey), [HKDF의 추출과 확장](https://adieu2026.rhee.life/security/math#hkdf), [AES와 GHASH](https://adieu2026.rhee.life/security/math#gcm), [기록별 키와 인증 데이터](https://adieu2026.rhee.life/security/math#vault), [공유본](https://adieu2026.rhee.life/security/math#share), [편지의 타원곡선 연산](https://adieu2026.rhee.life/security/math#letter)을 실제 식과 함께 설명한다. [공개 예제](../app/security/math/specimen.ts)는 고정된 교육용 입력으로 만들고, [검산 테스트](../tests/math-guide.test.ts)와 [기존 복호화 함수](../lib/envelopes.ts)로 확인한다. 예제 입력은 실제 계정과 무관하다.
 
 2026년 12월 16일에 확인한 [애플리케이션 구현](https://github.com/hslcrb/adieu2026/tree/03053574e55ee828e7f831f731d27d6f518dec9f) 기준이다. 이 문서에서 ‘서버’는 아듀가 운영하는 Worker와 저장소를 가리킨다. 인프라 사업자가 네트워크에서 처리하는 정보는 별도로 설명한다. 여기서 설명하는 보호 범위는 정상적으로 배포한 앱을 안전한 브라우저와 기기에서 쓰는 경우다. 외부 보안 감사 결과나 법률 적합성 판정은 아니다.
 
