@@ -1,6 +1,6 @@
 # Adieu 2026 · 아듀 2026
 
-[adieu2026.rhee.life](https://adieu2026.rhee.life)은 겨울 우체국을 배경으로 편지와 미니홈피, 회고를 나누는 웹앱입니다.
+[adieu2026.rhee.life](https://adieu2026.rhee.life)에서 한 해의 사진 사이를 지나 [겨울 우체국](https://adieu2026.rhee.life/#post-office)에 도착합니다. 로그인하고 보관함을 열면 첫 화면에서 내 사진, 회고와 받은 편지를 볼 수 있습니다. 친구에게 보여 줄 기록은 연말결산과 미니홈피에서 각각 고릅니다.
 
 ![눈 내린 아듀 우체국](public/atelier/station.webp)
 
@@ -68,6 +68,6 @@ node scripts/deploy.mjs --check
 
 [겨울 우체국과 소품 3종](art/blender/README.md)은 Blender에서 직접 모델링했습니다. 원본 장면과 재질, 조명, 투명 배경 렌더, 다시 만드는 코드까지 함께 공개합니다. 화면에는 WebGL로 별빛과 눈을 얹고, 미니룸과 음악은 브라우저에서 그려 재생합니다. 사진첩의 기본 표지는 이 프로젝트를 위해 생성한 추억 사진입니다.
 
-글꼴은 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 사용합니다. SIL Open Font License 1.1로 배포됩니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
+제목과 본문에는 [고운바탕](https://noonnu.cc/font_page/733), 메뉴와 버튼에는 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 씁니다. 두 글꼴은 SIL Open Font License 1.1로 배포하고, 브라우저에서 외부 글꼴 서버에 접속하지 않도록 프로젝트 안에 둡니다. [글자 시편](https://adieu2026.rhee.life/design-system#type)에서 여섯 가지 글자 설정을 비교하고, [피드 예시](https://adieu2026.rhee.life/design-system#feed)에서 가상의 기록으로 화면을 시험할 수 있습니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
 
 [디자인 시스템](https://adieu2026.rhee.life/design-system) · [개인정보처리방침](https://adieu2026.rhee.life/privacy) · [이용약관](https://adieu2026.rhee.life/terms) · [도움말](https://adieu2026.rhee.life/help)

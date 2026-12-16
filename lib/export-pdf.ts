@@ -115,7 +115,7 @@ export async function archivePDF(
   ctx.scale(scale, scale)
 
   function font(size: number, weight: number) {
-    ctx!.font = `${weight} ${size}px "Adieu GOV", "Pretendard GOV", "Pretendard GOV Variable", "Pretendard Variable", "Malgun Gothic", sans-serif`
+    ctx!.font = `${weight >= 600 ? 700 : 400} ${size}px "Adieu Gowun", "Gowun Batang", "AppleMyungjo", Batang, "Pretendard GOV", serif`
     ctx!.textBaseline = 'middle'
   }
   function text(line: string, x: number, y: number, size: number, weight: number,
@@ -211,7 +211,7 @@ export async function archivePDF(
     function lines(value: string, size: number, weight: number) {
       font(size, weight)
       return wrapText(value, width - 4, glyph => {
-        const key = size + '/' + glyph
+        const key = size + '/' + weight + '/' + glyph
         if (!advances.has(key)) advances.set(key, ctx!.measureText(glyph).width)
         return advances.get(key)!
       })

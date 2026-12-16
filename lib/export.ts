@@ -88,17 +88,23 @@ function html(text: string) {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 }
 
-export function archiveHTML(data: Archive, font = '', cover = '') {
+type ArchiveFonts = { regular: string; bold: string; license: string }
+
+export function archiveHTML(data: Archive, fonts?: ArchiveFonts, cover = '') {
   const { diary } = data
   const photo = diary.photos[0] || cover
-  const fontRule = font ? `@font-face{font-family:GOV;src:url("data:font/woff2;base64,${font}") format("woff2");font-weight:100 900}` : ''
+  // A standalone copy must carry the copyright notice and OFL with the fonts.
+  const face = (weight: number, payload: string) => /^[a-zA-Z0-9+/]+={0,2}$/.test(payload)
+    ? `@font-face{font-family:Gowun;src:url("data:font/woff2;base64,${payload}") format("woff2");font-weight:${weight}}` : ''
+  const fontRule = fonts?.license.includes('SIL OPEN FONT LICENSE')
+    ? face(400, fonts.regular) + face(700, fonts.bold) : ''
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Adieu 2026  ·  나의 한 해</title>
 <style>${fontRule}
-*{box-sizing:border-box}body{margin:0;color:#372b21;background:#22443e;font:480 17px/1.7 GOV,'Pretendard GOV','Malgun Gothic',sans-serif;letter-spacing:-.02em;overflow-wrap:anywhere}
+*{box-sizing:border-box}body{margin:0;color:#372b21;background:#22443e;font:400 17px/1.78 Gowun,'Gowun Batang','AppleMyungjo',Batang,serif;letter-spacing:-.02em;overflow-wrap:anywhere}
 main{width:min(100%,820px);margin:auto;background:linear-gradient(90deg,#93774919,transparent 5%,transparent 97%,#93774914),#fff9ec;box-shadow:0 20px 98px #12090455}
 header,footer{text-align:center;padding:42px 24px;background:${diary.paper}}
 header{background-image:radial-gradient(#65462d33 .85px,transparent .85px);background-size:19px 19px;border-bottom:4px double #9b7948}
@@ -116,7 +122,7 @@ h3{font-size:16px;color:#903727;margin-bottom:8px;break-after:avoid}p,h3{white-s
 .photos img{width:100%;max-height:58vh;object-fit:contain;align-self:center;break-inside:avoid}
 @page{size:A4;margin:17mm}
 @media print{body{font-size:11pt;background:#fff;print-color-adjust:exact}main{box-shadow:none}header{break-after:page}section{padding:7mm 0}.photos{display:block}.photos img{max-height:42vh;margin:4mm 0}footer{padding:8mm}}
-</style></head><body><main><header>
+</style></head><body>${fontRule && fonts ? '<pre hidden>' + html(fonts.license) + '</pre>' : ''}<main><header>
 <small>한 해를 접어 오래 간직하기</small><h1>Adieu 2026</h1>
 <figure><div class="instant">${photo ? `<img src="${photo}" alt="회고록 표지">` : '2026'}</div>
 ${diary.marks.map(m => `<img class="mark" alt="" src="${html(stickerURL(m.icon))}" style="left:${+m.x}%;top:${+m.y}%;transform:translate(-50%,-50%) rotate(${+m.angle}deg)">`).join('')}</figure>

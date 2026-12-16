@@ -2,18 +2,18 @@ import {
   archiveHTML, archiveMarkdown, archiveZIP, type Archive, type Format,
 } from './export'
 
-let registered: FontFace | undefined
-async function prepareFont(embed: boolean, signal: AbortSignal) {
+const registered = new Set<number>()
+async function prepareFont(weight: 400 | 700, embed: boolean, signal: AbortSignal) {
   try {
-    if (registered && !embed) return ''
-    const response = await fetch('/fonts/gov.woff2', { credentials: 'omit', signal })
+    if (registered.has(weight) && !embed) return ''
+    const response = await fetch('/fonts/gowun-' + weight + '.woff2', { credentials: 'omit', signal })
     if (!response.ok) return ''
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (String.fromCharCode(...bytes.subarray(0, 4)) !== 'wOF2') return ''
-    if (!registered) {
-      const face = new FontFace('Adieu GOV', bytes, { weight: '100 900' })
-      registered = await face.load()
-      document.fonts.add(registered)
+    if (!registered.has(weight)) {
+      const face = new FontFace('Adieu Gowun', bytes, { weight: String(weight) })
+      document.fonts.add(await face.load())
+      registered.add(weight)
     }
     if (!embed) return ''
     let binary = ''
@@ -26,6 +26,17 @@ async function prepareFont(embed: boolean, signal: AbortSignal) {
   }
 }
 
+async function prepareFonts(embed: boolean, signal: AbortSignal) {
+  const [regular, bold, license] = await Promise.all([
+    prepareFont(400, embed, signal),
+    prepareFont(700, embed, signal),
+    embed ? fetch('/licenses/gowun-batang.txt', { credentials: 'omit', signal })
+      .then(response => response.ok ? response.text() : '').catch(() => '') : '',
+  ])
+  signal.throwIfAborted()
+  return { regular, bold, license }
+}
+
 export async function buildFile(
   data: Archive, format: Format, signal: AbortSignal, progress: (text: string) => void,
 ) {
@@ -33,7 +44,7 @@ export async function buildFile(
   if (format === 'md') return new Blob([archiveMarkdown(data)], { type: 'text/markdown;charset=utf-8' })
   const { archivePDF, defaultCover } = await import('./export-pdf')
   const [font, cover] = await Promise.all([
-    prepareFont(format !== 'pdf', signal),
+    prepareFonts(format !== 'pdf', signal),
     data.diary.photos.length ? '' : defaultCover(data.diary.cover),
   ])
   signal.throwIfAborted()
