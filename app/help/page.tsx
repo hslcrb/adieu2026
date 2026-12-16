@@ -5,6 +5,9 @@ export const metadata = { title: '도움말 · Adieu 2026' }
 export default function HelpPage() {
   return (
     <Guide title="도움말" subtitle="첫 기록을 남기는 순간부터, 나와 친구에게 편지가 닿을 때까지">
+      <p>
+        <a href="/security">내 기록을 누가 읽을 수 있는지 그림으로 보기</a>
+      </p>
       <h2>어디서 시작하나요?</h2>
       <p>
         Google 로고가 있는 <strong>로그인</strong>을 누르고 앞으로도 쓸 내 Google 계정을 선택하세요. 처음

@@ -1,0 +1,429 @@
+.page {
+  color: var(--ink);
+  min-height: 100svh;
+  background: var(--grain), var(--night);
+  padding-inline: clamp(14px, 4vw, 72px);
+  --post: #24584c;
+  --post-ink: #fff2d4;
+}
+.bar,
+.bar > div,
+.page > nav,
+.tabs a,
+.limit,
+.actions a,
+.faq summary,
+.contact > a {
+  display: flex;
+  align-items: center;
+}
+.bar,
+.page > nav {
+  max-width: 1130px;
+  margin: auto;
+}
+.bar {
+  justify-content: space-between;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--night-line);
+}
+.bar > div {
+  gap: 22px;
+  font-size: 14px;
+}
+.bar > div > a:hover,
+.page > nav a:hover {
+  text-decoration: underline;
+}
+.page > nav {
+  justify-content: center;
+  padding: 26px 0 48px;
+  border-top: 1px solid var(--night-line);
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 14px;
+}
+.wrap {
+  max-width: 876px;
+  margin: auto;
+  padding: clamp(30px, 5vh, 72px) 0 42px;
+}
+.wrap h1,
+.wrap h2,
+.wrap h3,
+.wrap p {
+  margin: 0;
+}
+.wrap h1 {
+  font-size: clamp(28px, 4vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.24;
+  text-align: center;
+  text-wrap: balance;
+  margin-bottom: clamp(24px, 4vh, 46px);
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding: 0 3%;
+}
+.tabs a {
+  gap: 8px;
+  justify-content: center;
+  padding: 12px 4px 13px;
+  font-size: 16px;
+  font-weight: 660;
+  border-radius: 12px 12px 0 0;
+  background: var(--grain), var(--mist);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  min-height: 48px;
+  color: var(--ink);
+  box-shadow: inset 0 -5px 6px -6px #371b154f;
+  transition: background-color 0.22s;
+}
+.tabs a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sheet {
+  position: relative;
+  background: var(--grain), var(--paper);
+  border-radius: 13px;
+  box-shadow:
+    0 18px 40px -22px var(--shadow),
+    inset 0 0 0 1px var(--line),
+    inset 0 0 0 6px var(--paper),
+    inset 0 0 0 7px color-mix(in srgb, var(--line), transparent 40%);
+  padding: clamp(26px, 4vw, 39px) clamp(24px, 5vw, 57px) 0;
+  scroll-margin-block-start: clamp(110px, 32svh, 280px);
+  margin-bottom: 24px;
+  break-inside: avoid;
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.sheet h2 {
+  font-size: clamp(19px, 2.4vw, 25px);
+  letter-spacing: -0.045em;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.36;
+  color: var(--accent);
+}
+.path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 19px auto 22px;
+  padding: 0;
+  max-width: 690px;
+}
+.path li {
+  position: relative;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  line-height: 1.45;
+}
+.path li > svg:not(.arrow) {
+  display: block;
+  max-width: 92%;
+  width: clamp(74px, 12vw, 126px);
+  height: auto;
+  margin-bottom: 4px;
+  filter: drop-shadow(0px 4px 1px #553e231c);
+}
+.path strong {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+.path span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.arrow {
+  position: absolute;
+  width: 36%;
+  max-width: 90px;
+  left: 0;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  color: var(--persimmon);
+}
+.path li:last-child .arrow {
+  transform: translate(-50%, -50%) scaleY(-1);
+}
+.sheet .explain {
+  font-size: 17px;
+  letter-spacing: -0.024em;
+  line-height: 1.7;
+  max-width: 600px;
+  margin-inline: auto;
+  text-align: center;
+  text-wrap: balance;
+}
+.limit {
+  border-top: 1px dashed var(--line);
+  margin-top: 26px;
+  padding: 22px 0 28px;
+  justify-content: space-between;
+  gap: 30px;
+}
+.limit h3 {
+  font-size: 16px;
+  letter-spacing: -0.035em;
+  color: var(--persimmon);
+  margin-bottom: 4px;
+}
+.limit p {
+  font-size: 15px;
+  line-height: 1.65;
+  max-width: 510px;
+}
+.actions {
+  flex-shrink: 0;
+  display: grid;
+  gap: 4px;
+}
+.actions a,
+.contact > a {
+  gap: 4px;
+  min-height: 38px;
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.faq,
+.contact {
+  max-width: 740px;
+  margin: 40px auto 0;
+}
+.faq details {
+  border-bottom: 1px solid var(--night-line);
+}
+.faq summary {
+  gap: 15px;
+  justify-content: space-between;
+  font-weight: 690;
+  font-size: clamp(16px, 2vw, 19px);
+  line-height: 1.48;
+  padding: 19px 2px;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary svg {
+  flex-shrink: 0;
+  transition: rotate 0.22s;
+}
+.faq details[open] svg {
+  rotate: 180deg;
+}
+.faq details[open] summary {
+  color: var(--blue);
+}
+.faq p,
+.contact p {
+  font-size: 16px;
+  line-height: 1.79;
+  text-wrap: pretty;
+}
+.faq p {
+  max-width: 660px;
+  padding: 0 2px 22px;
+}
+.faq a,
+.contact a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.contact h2 {
+  font-size: 19px;
+  margin-bottom: 7px;
+}
+.contact > a {
+  width: fit-content;
+  margin-top: 7px;
+}
+@media screen {
+  /* Fragments double as permanent addresses. Without :has or when printed,
+    each of the four illustrated sheets remains readable in sequence. */
+  @supports selector(:has(*)) {
+    .book:not(:has(.sheet:target)) .sheet:not(:first-of-type),
+    .book:has(.sheet:target) .sheet:not(:target) {
+      display: none;
+    }
+    .book:not(:has(.sheet:target)) .tabs a:first-child,
+    .book:has([id='vault']:target) .tabs a[href='#vault'],
+    .book:has([id='share']:target) .tabs a[href='#share'],
+    .book:has([id='letter']:target) .tabs a[href='#letter'],
+    .book:has([id='export']:target) .tabs a[href='#export'] {
+      color: var(--post-ink);
+      border-color: var(--post);
+      background: var(--grain), var(--post);
+      box-shadow: inset 0 3px #ffffff15;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet:target .path li > svg:not(.arrow) {
+    animation: imprint 0.36s var(--ease-spring) backwards;
+  }
+  .sheet:target .path li:nth-child(2) > svg:not(.arrow) {
+    animation-delay: 0.08s;
+  }
+  .sheet:target .path li:nth-child(3) > svg:not(.arrow) {
+    animation-delay: 0.16s;
+  }
+}
+@keyframes imprint {
+  from {
+    transform: rotate(-7deg) scale(0.82);
+    opacity: 0.3;
+  }
+}
+@media (max-width: 650px) {
+  .bar {
+    padding: 12px 0;
+  }
+  .bar > div {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .wrap {
+    padding-top: 32px;
+  }
+  .wrap h1 {
+    font-size: clamp(22px, 6.85vw, 31px);
+    margin-bottom: 23px;
+  }
+  .tabs {
+    gap: 3px;
+    padding: 0 1%;
+  }
+  .tabs a {
+    flex-direction: column;
+    font-size: 14px;
+    gap: 4px;
+    min-height: 58px;
+    padding: 9px 0;
+    letter-spacing: -0.04em;
+  }
+  .sheet {
+    padding: 26px 21px 4px;
+  }
+  .sheet h2 {
+    font-size: clamp(17px, 4.8vw, 21px);
+  }
+  .path {
+    margin: 16px -10px 20px;
+  }
+  .path li > svg:not(.arrow) {
+    width: clamp(66px, 18vw, 100px);
+  }
+  .path strong {
+    font-size: clamp(12px, 3.58vw, 16px);
+  }
+  .path span {
+    font-size: clamp(11.5px, 3.07vw, 14px);
+    letter-spacing: -0.045em;
+    max-width: 95%;
+    text-wrap: balance;
+  }
+  .arrow {
+    width: 27%;
+    top: 26%;
+    stroke-width: 4;
+  }
+  .sheet .explain {
+    font-size: 16px;
+    text-align: left;
+    text-wrap: pretty;
+  }
+  .limit {
+    display: block;
+    margin-top: 18px;
+    padding: 17px 0 13px;
+  }
+  .limit p {
+    font-size: 15px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    margin-top: 6px;
+  }
+  .actions a {
+    min-height: 42px;
+    font-size: 14px;
+  }
+  .faq,
+  .contact {
+    margin: 22px auto 0;
+    padding: 0 5px;
+  }
+  .page > nav {
+    font-size: 13px;
+    gap: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .bar > div > a {
+    max-width: 80px;
+    text-align: right;
+  }
+  .tabs a {
+    font-size: 13px;
+  }
+  .sheet {
+    padding-inline: 17px;
+  }
+}
+@media print {
+  .bar,
+  .tabs,
+  .page > nav,
+  .actions,
+  .faq summary svg {
+    display: none;
+  }
+  .page,
+  .sheet {
+    background: white;
+    box-shadow: none;
+    color: black;
+  }
+  .sheet {
+    border: 1px solid #777;
+  }
+  .page {
+    --muted: #333;
+    --blue: #000;
+    --persimmon: #222;
+    --accent: #111;
+    --ink: #111;
+  }
+  .wrap {
+    padding: 0;
+  }
+  .faq details {
+    break-inside: avoid;
+  }
+  .faq details::details-content {
+    content-visibility: visible;
+    display: block;
+  }
+}

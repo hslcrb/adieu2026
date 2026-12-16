@@ -1,14 +1,15 @@
 const links = {
   root: ['/', '첫 화면'],
+  security: ['/security', '기록 보호 안내'],
   privacy: ['/privacy', '개인정보처리방침'],
   terms: ['/terms', '이용약관'],
   help: ['/help', '도움말'],
   design: ['/design-system', '디자인 시스템'],
 } as const
 const sets = {
-  guide: ['root', 'privacy', 'terms', 'help', 'design'],
-  footer: ['help', 'design', 'privacy', 'terms'],
-  account: ['privacy', 'terms', 'help'],
+  guide: ['root', 'security', 'privacy', 'terms', 'help', 'design'],
+  footer: ['help', 'design', 'security', 'privacy', 'terms'],
+  account: ['security', 'privacy', 'terms', 'help'],
 } as const
 
 export function SiteLink({
