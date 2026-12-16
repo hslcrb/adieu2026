@@ -1,4 +1,5 @@
 import { Button, IconButton } from './ui/Button'
+import { AppLink } from './ui/AppLink'
 import { ChoiceGroup } from './ui/ChoiceGroup'
 import { CopyButton } from './ui/CopyButton'
 import { PaperSwatches, StickerPalette } from './ui/DiaryControls'
@@ -6,13 +7,15 @@ import { FileButton } from './ui/FileButton'
 import { CheckField } from './ui/Fields'
 import Art from './Art'
 import { stickerLabel } from '../lib/stickers'
-import { useId, useState, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { stickerPosition } from '../lib/sticker-placement'
+import { useEffect, useId, useState, useRef, type CSSProperties, type PointerEvent } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
 import styles from './Diary.module.css'
 import {
   Camera,
   Eraser,
+  Undo2,
   Globe,
   Link2,
   Mail,
@@ -23,29 +26,89 @@ import {
   Pencil,
   ChevronDown,
 } from 'lucide-react'
-import { type PageData, type Editor, questions, ending, themes, shrink, snapshot } from '../lib/diary'
-import { revokeShare, saveShare, shareUrl } from '../lib/vault'
+import {
+  type PageData,
+  type Editor,
+  questions,
+  ending,
+  themes,
+  shrink,
+  snapshot,
+  checkedPage,
+} from '../lib/diary'
+import { readShare, revokeShare, saveShare, shareUrl, type Share } from '../lib/vault'
+import { sharedPageMatches } from '../lib/share-preview'
+import sharing from './Sharing.module.css'
 import { photoStyle, type Panel } from './Hero'
 
-type CardProps = { page: PageData; edit?: Editor['change'] }
+function useStickerTools(marks: PageData['marks'], change: Editor['change']) {
+  const canvas = useRef<HTMLDivElement>(null)
+  const reduced = useReducedMotion()
+  const [selected, select] = useState<number | null>(null)
+  const [erased, remember] = useState<{
+    before: PageData['marks']
+    after: PageData['marks']
+    index: number
+  }>()
+  function reveal() {
+    canvas.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
+  }
+  function add(icon: string, i: number) {
+    if (marks.length >= 18) return
+    const angle = ((i * 29 + marks.length * 7) % 50) - 25
+    change({ marks: [...marks, { icon, ...stickerPosition(marks), angle }] })
+    select(marks.length)
+    reveal()
+  }
+  function remove(index: number) {
+    const after = marks.filter((_, j) => j !== index)
+    remember({ before: marks, after, index })
+    change({ marks: after })
+    select(null)
+  }
+  // Undo only the most recent erasure, never a subsequent move or new sticker.
+  const undo =
+    erased?.after === marks
+      ? () => {
+          change({ marks: erased.before })
+          select(erased.index)
+          remember(undefined)
+          reveal()
+        }
+      : undefined
+  return { canvas, selected, select, add, remove, undo }
+}
 
-function StickerCanvas({ page: d, edit }: CardProps) {
-  const drag = useRef<{ index: number; dx: number; dy: number } | null>(null)
+type StickerTools = ReturnType<typeof useStickerTools>
+type CardProps = { page: PageData; edit?: Editor['change']; tools?: StickerTools }
+
+function StickerCanvas({ page: d, edit, tools }: CardProps) {
+  const drag = useRef<{ id: number; index: number; dx: number; dy: number } | null>(null)
+  const active = tools?.selected != null ? d.marks[tools.selected] : undefined
   function move(e: PointerEvent<HTMLDivElement>) {
-    if (!drag.current || !edit) return
+    if (!drag.current || !edit || e.pointerId !== drag.current.id) return
     const { index, dx, dy } = drag.current
     const rect = e.currentTarget.getBoundingClientRect()
     const clamp = (x: number) => Math.min(94, Math.max(6, Math.round(100 * x)))
     const x = clamp((e.clientX - rect.left) / rect.width - dx)
     const y = clamp((e.clientY - rect.top) / rect.height - dy)
+    if (d.marks[index]?.x === x && d.marks[index]?.y === y) return
     edit({ marks: d.marks.map((m, j) => (j === index ? { ...m, x, y } : m)) })
+  }
+  function release(e: PointerEvent<HTMLDivElement>) {
+    if (e.pointerId === drag.current?.id) drag.current = null
   }
   return (
     <div
       className="stickerArea"
+      ref={tools?.canvas}
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement).closest('button')) tools?.select(null)
+      }}
       onPointerMove={move}
-      onLostPointerCapture={() => (drag.current = null)}
-      onPointerUp={() => (drag.current = null)}
+      onLostPointerCapture={release}
+      onPointerCancel={release}
+      onPointerUp={release}
     >
       <div className="instant">
         {d.photos.length ? (
@@ -63,20 +126,31 @@ function StickerCanvas({ page: d, edit }: CardProps) {
             style={style}
             key={i}
             aria-label={stickerLabel(m.icon) + ' 스티커, 방향키로 이동, Delete로 지우기'}
+            aria-pressed={tools ? tools.selected === i : undefined}
+            onClick={() => tools?.select(i)}
             onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return
+              tools?.select(i)
               e.currentTarget.setPointerCapture(e.pointerId)
               const rect = e.currentTarget.parentElement!.getBoundingClientRect()
               drag.current = {
+                id: e.pointerId,
                 index: i,
                 dx: (e.clientX - rect.left) / rect.width - m.x / 100,
                 dy: (e.clientY - rect.top) / rect.height - m.y / 100,
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Delete' || e.key === 'Backspace')
-                edit({ marks: d.marks.filter((_, j) => j !== i) })
+              if (e.key === 'Escape') tools?.select(null)
+              if (e.key === 'Delete' || e.key === 'Backspace') {
+                e.preventDefault()
+                if (tools) tools.remove(i)
+                else edit({ marks: d.marks.filter((_, j) => j !== i) })
+                return
+              }
               if (!e.key.startsWith('Arrow')) return
               e.preventDefault()
+              tools?.select(i)
               const clamp = (n: number) => Math.min(94, Math.max(6, n))
               edit({
                 marks: d.marks.map((s, j) =>
@@ -99,18 +173,30 @@ function StickerCanvas({ page: d, edit }: CardProps) {
           </span>
         )
       })}
+      {tools && active && (
+        <IconButton
+          className={styles.peel}
+          style={{ left: active.x + '%', top: active.y + '%' }}
+          data-side={active.x > 75 ? 'left' : 'right'}
+          data-below={active.y < 20}
+          label={stickerLabel(active.icon) + ' 스티커 떼기'}
+          onClick={() => tools.remove(tools.selected!)}
+        >
+          <X size={15} />
+        </IconButton>
+      )}
     </div>
   )
 }
 
-export function PageCard({ page: d, edit }: CardProps) {
+export function PageCard({ page: d, edit, tools }: CardProps) {
   return (
     <article className="paper" style={{ '--tint': themes[d.theme] } as CSSProperties}>
       <header>
         <span>Adieu 2026</span>
         <span>{d.name.trim() || '나'}의 한 해</span>
       </header>
-      <StickerCanvas page={d} edit={edit} />
+      <StickerCanvas page={d} edit={edit} tools={tools} />
       {d.bio && <div className="bio">{d.bio}</div>}
       {d.answers[0]?.trim() && (
         <h2>
@@ -146,27 +232,36 @@ export function PageCard({ page: d, edit }: CardProps) {
 
 export function LinkTools({ url }: { url: string }) {
   const [manual, show] = useState(false)
+  async function share() {
+    try {
+      await navigator.share({ url, title: 'Adieu 2026' })
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') show(true)
+    }
+  }
   return (
-    <div className="links">
-      <div className="pills">
-        <CopyButton value={url} onFallback={() => show(true)}>
+    <div className={sharing.links}>
+      <div className={sharing.actions}>
+        <CopyButton value={url} variant="solid" onFallback={() => show(true)}>
           링크 복사
         </CopyButton>
         {typeof navigator !== 'undefined' && !!navigator.share && (
-          <Button
-            variant="pill"
-            onClick={() => navigator.share({ url, title: 'Adieu 2026' }).catch(() => {})}
-          >
+          <Button variant="pill" onClick={share}>
             <Share2 />
             공유
           </Button>
         )}
-        <a className="pill" href={url} target="_blank" rel="noreferrer">
+        <a className="pill" href={url} target="_blank" rel="noopener noreferrer" title="새 탭에서 열기">
           <Globe />
           열기
         </a>
       </div>
-      {manual && <input aria-label="공유 주소" value={url} readOnly onFocus={(e) => e.target.select()} />}
+      {manual && (
+        <label>
+          아래 주소를 길게 누르거나 복사해 주세요
+          <input autoFocus value={url} aria-label="공유 주소" readOnly onFocus={(e) => e.target.select()} />
+        </label>
+      )}
     </div>
   )
 }
@@ -217,7 +312,12 @@ function PhotoEditor({
                 label={'사진 ' + (i + 1) + ' 삭제'}
                 disabled={loading}
                 className={styles.remove}
-                onClick={() => change({ photos: photos.filter((_, j) => i !== j) })}
+                onClick={() =>
+                  change({
+                    photos: photos.filter((_, j) => i !== j),
+                    sharePhotos: photos.length > 1 && diary.sharePhotos,
+                  })
+                }
               >
                 <X size={14} />
               </IconButton>
@@ -229,25 +329,31 @@ function PhotoEditor({
   )
 }
 
-function StickerEditor({ diary: { marks }, change }: Editor) {
-  function add(icon: string, i: number) {
-    const x = 12 + ((i * 19 + marks.length * 3) % 76)
-    const y = 12 + ((i * 37 + marks.length * 9) % 76)
-    const angle = ((i * 29) % 50) - 25
-    change({ marks: [...marks, { icon, x, y, angle }] })
-  }
+function StickerEditor({ marks, tools }: { marks: PageData['marks']; tools: StickerTools }) {
+  const { selected, add, remove, undo } = tools
   return (
-    <div>
+    <div className={styles.stickerTools}>
       <div className="spread">
-        <b>스티커 {marks.length} / 18</b>
-        <Button
-          variant="textBtn"
-          disabled={!marks.length}
-          onClick={() => change({ marks: marks.slice(0, -1) })}
-        >
-          <Eraser size={15} />
-          마지막 지우기
-        </Button>
+        <b aria-live="polite">스티커 {marks.length} / 18</b>
+        <div>
+          <IconButton
+            variant="textBtn"
+            label="스티커 지우기 취소"
+            title="스티커 지우기 취소"
+            disabled={!undo}
+            onClick={undo}
+          >
+            <Undo2 size={17} />
+          </IconButton>
+          <Button
+            variant="textBtn"
+            disabled={!marks.length}
+            onClick={() => remove(selected ?? marks.length - 1)}
+          >
+            <Eraser size={15} />
+            {selected === null || selected === marks.length - 1 ? '마지막 지우기' : '선택 지우기'}
+          </Button>
+        </div>
       </div>
       <StickerPalette disabled={marks.length >= 18} onPick={add} />
     </div>
@@ -326,15 +432,15 @@ function EditorTabs({ tab, switchTab, busy }: { tab: Tab; switchTab: (next: Tab)
   )
 }
 
-function Preview({ page, edit }: CardProps) {
+function Preview({ page, edit, tools }: CardProps) {
   const [params, setQuery] = usePageQuery()
   const full = params.get('preview') === 'full'
   const reduced = useReducedMotion()
   const card = useId()
   return (
-    <div className={'preview ' + styles.preview} data-full={full}>
+    <div className={'preview ' + styles.preview} data-full={full} data-sharing={!edit}>
       <div className={styles.sheet} id={card}>
-        <PageCard page={page} edit={edit} />
+        <PageCard page={page} edit={edit} tools={tools} />
         <Button
           variant="textBtn"
           className={styles.expand}
@@ -352,14 +458,176 @@ function Preview({ page, edit }: CardProps) {
   )
 }
 
-type Props = Editor & { home: boolean; open: (p: Panel) => void; flush: () => Promise<void> }
+type Props = Editor & { home: boolean; open: (p: Panel, query?: string) => void; flush: () => Promise<void> }
+
+type Publication = { link: Share; page: PageData } | { link: Share; error: string }
+type SharingProps = Props & { busy: boolean; loading: boolean; lock: (busy: boolean) => void }
+
+function Sharing({ diary, change, home, open, flush, busy, loading, lock }: SharingProps) {
+  const link = home ? diary.home : diary.result
+  const url = link && shareUrl(link, home ? '/home' : '/result')
+  const preview = snapshot(diary, home)
+  const [published, setPublished] = useState<Publication>()
+  const [closing, setClosing] = useState(false)
+  const [message, note] = useState('')
+  const status = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef(false)
+  const current = link && published?.link === link ? published : undefined
+  const matches = current && 'page' in current && sharedPageMatches(current.page, preview)
+  const count = preview.answers.filter((answer) => answer.trim()).length
+  const selection = [
+    count && '답변 ' + count + '개',
+    preview.photos.length && '사진 ' + preview.photos.length + '장',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  // On return, compare the actual published card rather than assuming a
+  // private autosave also updated the link. The decryption key stays here.
+  useEffect(() => {
+    if (!link || current) return
+    let cancelled = false
+    readShare<PageData>(link.id, link.key)
+      .then(({ data }) => {
+        if (!cancelled) setPublished({ link, page: checkedPage(data) })
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setPublished({ link, error: error.message })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [link, current])
+
+  useEffect(() => {
+    if (!busy && restoreFocus.current) {
+      restoreFocus.current = false
+      status.current?.focus()
+    }
+  }, [busy])
+
+  async function publish(remove = false) {
+    if (busy || loading || (remove && (!link || !closing))) return
+    lock(true)
+    note('')
+    restoreFocus.current = true
+    try {
+      await flush()
+      let saved: Share | undefined
+      if (remove && link) {
+        await revokeShare(link)
+        setPublished(undefined)
+      } else {
+        saved = await saveShare(preview, link)
+        setPublished({ link: saved, page: preview })
+      }
+      change(home ? { home: saved } : { result: saved })
+      await flush()
+      note(remove ? '링크를 닫았어요' : link ? '같은 주소에 새 내용을 담았어요' : '링크가 준비됐어요')
+    } catch (error) {
+      note((error as Error).message)
+    } finally {
+      setClosing(false)
+      lock(false)
+    }
+  }
+
+  const state = !link
+    ? '링크가 있으면 누구나 볼 수 있어요'
+    : !current
+      ? '링크를 확인하고 있어요'
+      : 'error' in current
+        ? current.error
+        : matches
+          ? '지금 보이는 그대로 공유 중이에요'
+          : '아직 링크에는 이전 내용이 보여요'
+
+  return (
+    <>
+      <div className={styles.sharing}>
+        <b>친구에게 보여 줄 기록</b>
+        <p>닉네임, 표지, 스티커{home ? '와 대문 글' : ''}는 항상 보여요</p>
+        <SharingFields
+          diary={diary}
+          change={(patch) => {
+            note('')
+            change(patch)
+          }}
+          busy={busy || closing}
+        />
+      </div>
+      <div className={sharing.publish}>
+        <div className={sharing.status} ref={status} role="status" tabIndex={-1}>
+          <strong>{selection ? selection + ' 선택' : '선택한 답변과 사진이 없어요'}</strong>
+          <span>{busy ? (closing ? '링크를 닫고 있어요' : '링크에 담고 있어요') : message || state}</span>
+        </div>
+        {closing ? (
+          <>
+            <p>링크를 닫으면 친구도 더는 열 수 없어요</p>
+            <div className={sharing.actions}>
+              <Button variant="pill" autoFocus disabled={busy} onClick={() => setClosing(false)}>
+                취소
+              </Button>
+              <Button variant="pill" className="danger" busy={busy} onClick={() => publish(true)}>
+                링크 닫기
+              </Button>
+            </div>
+          </>
+        ) : !link || (current && 'page' in current && !matches) ? (
+          <Button variant="solid" busy={busy} disabled={loading} onClick={() => publish()}>
+            <Link2 />
+            {link ? '기존 링크에 반영하기' : home ? '미니홈피 열기' : '결과 링크 만들기'}
+          </Button>
+        ) : matches && url && !busy ? (
+          <LinkTools url={url} />
+        ) : current && 'error' in current ? (
+          <Button variant="pill" disabled={busy} onClick={() => setPublished(undefined)}>
+            다시 확인하기
+          </Button>
+        ) : null}
+      </div>
+      {!closing && (
+        <div className={sharing.actions}>
+          {url && !matches && current && 'page' in current && (
+            <a className="textBtn" href={url} target="_blank" rel="noopener noreferrer">
+              이전 내용 보기
+            </a>
+          )}
+          {link && (
+            <Button
+              variant="textBtn"
+              className="danger"
+              onClick={() => setClosing(true)}
+              disabled={busy || loading}
+            >
+              <Unlink size={15} />이 링크 닫기
+            </Button>
+          )}
+          {matches && !busy ? (
+            <AppLink className="textBtn" href="/letters?view=self" go={() => open('inbox', '?view=self')}>
+              <Mail size={16} />
+              미래의 나에게 편지 쓰기
+            </AppLink>
+          ) : (
+            <Button variant="textBtn" onClick={() => open('inbox')} disabled={busy}>
+              <Mail size={16} />내 편지함
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
 export default function Diary({ diary: d, change, home, open, flush }: Props) {
   const [params, setQuery] = usePageQuery()
   const tab: Tab = params.get('tab') === 'share' ? 'share' : 'edit'
   const reduced = useReducedMotion()
   const editor = useRef<HTMLDivElement>(null)
+  const tools = useStickerTools(d.marks, change)
   const switchTab = (next: Tab) => {
     if (next === tab) return
+    tools.select(null)
     setQuery({ tab: next, preview: null })
     note('')
     const node = editor.current
@@ -369,31 +637,13 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
   const [busy, lock] = useState(false)
   const [message, note] = useState('')
   const [loading, photoBusy] = useState(false)
-  const link = home ? d.home : d.result
-  const publish = async (remove = false) => {
-    if (busy || loading) return
-    if (remove && (!link || !confirm('이 링크를 닫을까요? 이전에 받은 친구도 다시 열 수 없어요'))) return
-    lock(true)
-    note('')
-    try {
-      await flush()
-      if (remove) await revokeShare(link!)
-      const saved = remove ? undefined : await saveShare(snapshot(d, home), link)
-      change(home ? { home: saved } : { result: saved })
-      await flush()
-      note(remove ? '링크를 닫았어요' : link ? '같은 주소에 새 내용을 담았어요' : '링크가 준비됐어요')
-    } catch (e) {
-      note((e as Error).message)
-    } finally {
-      lock(false)
-    }
-  }
   const upload = async (file?: File) => {
     if (!file) return
     photoBusy(true)
     note('')
     try {
-      change({ photos: [...d.photos, await shrink(file)] })
+      // An earlier opt-in never covers a newly uploaded photo.
+      change({ photos: [...d.photos, await shrink(file)], sharePhotos: false })
     } catch (e) {
       note((e as Error).message)
     } finally {
@@ -412,6 +662,27 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
       >
         {tab === 'edit' ? (
           <>
+            <StickerEditor marks={d.marks} tools={tools} />
+            <div className={styles.paperRow}>
+              <b>종이 색</b>
+              <PaperSwatches value={d.theme} onChange={(theme) => change({ theme })} />
+            </div>
+            <div>
+              <b>{d.photos.length ? '사진을 뺄 때 쓸 표지' : '표지'}</b>
+              <div className="covers">
+                {Array.from({ length: 16 }, (_, i) => (
+                  <Button
+                    key={i}
+                    className="film"
+                    style={photoStyle(i)}
+                    onClick={() => change({ cover: i })}
+                    aria-label={'사진 ' + (i + 1)}
+                    aria-pressed={i === d.cover}
+                  />
+                ))}
+              </div>
+            </div>
+            <PhotoEditor diary={d} change={change} loading={loading} upload={upload} />
             <label>
               닉네임
               <input
@@ -433,63 +704,31 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                 />
               </label>
             )}
-            <div>
-              <b>종이 색</b>
-              <PaperSwatches value={d.theme} onChange={(theme) => change({ theme })} />
+            <div className={styles.actions}>
+              <Button variant="pill" onClick={() => open('review')}>
+                <NotebookPen />
+                {d.answers.some((answer) => answer.trim()) ? '회고 수정하기' : '회고 쓰기'}
+              </Button>
+              <Button variant="solid" onClick={() => switchTab('share')}>
+                <Share2 />
+                친구와 나누기
+              </Button>
             </div>
-            <div>
-              <b>{d.photos.length ? '사진을 뺄 때 쓸 표지' : '표지'}</b>
-              <div className="covers">
-                {Array.from({ length: 16 }, (_, i) => (
-                  <Button
-                    key={i}
-                    className="film"
-                    style={photoStyle(i)}
-                    onClick={() => change({ cover: i })}
-                    aria-label={'사진 ' + (i + 1)}
-                    aria-pressed={i === d.cover}
-                  />
-                ))}
-              </div>
-            </div>
-            <PhotoEditor diary={d} change={change} loading={loading} upload={upload} />
-            <StickerEditor diary={d} change={change} />
-            <Button variant="pill" onClick={() => open('review')}>
-              <NotebookPen />
-              {d.answers.some((answer) => answer.trim()) ? '회고 수정하기' : '회고 쓰기'}
-            </Button>
-            <Button variant="solid" onClick={() => switchTab('share')}>
-              <Share2 />
-              친구와 나누기
-            </Button>
             <Button variant="textBtn" onClick={() => open(home ? 'diary' : 'home')}>
               {home ? '다이어리로 가기' : '미니홈피 꾸미기'}
             </Button>
           </>
         ) : (
-          <>
-            <div className={styles.sharing}>
-              <b>친구에게 보여 줄 기록</b>
-              <p>닉네임, 표지, 스티커{home ? '와 대문 글' : ''}는 항상 보여요</p>
-              <SharingFields diary={d} change={change} busy={busy} />
-            </div>
-            <p className={styles.privacy}>링크가 있으면 누구나 볼 수 있고, 회원은 편지도 보낼 수 있어요</p>
-            <Button variant="solid" busy={busy} disabled={loading} onClick={() => publish()}>
-              <Link2 />
-              {busy ? '처리 중' : link ? '기존 링크에 반영하기' : home ? '미니홈피 열기' : '결과 링크 만들기'}
-            </Button>
-            {link && (
-              <>
-                <LinkTools url={shareUrl(link, home ? '/home' : '/result')} />
-                <Button variant="textBtn" className="danger" onClick={() => publish(true)} disabled={busy}>
-                  <Unlink size={15} />이 링크 닫기
-                </Button>
-              </>
-            )}
-            <Button variant="textBtn" onClick={() => open('inbox')}>
-              <Mail size={16} />내 편지함
-            </Button>
-          </>
+          <Sharing
+            diary={d}
+            change={change}
+            home={home}
+            open={open}
+            flush={flush}
+            busy={busy}
+            loading={loading}
+            lock={lock}
+          />
         )}
         {message && (
           <div className="notice" role="status">
@@ -501,6 +740,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
         key={'preview-' + tab}
         page={tab === 'edit' ? { ...d, bio: home ? d.bio : '' } : snapshot(d, home)}
         edit={tab === 'edit' ? change : undefined}
+        tools={tab === 'edit' ? tools : undefined}
       />
     </div>
   )

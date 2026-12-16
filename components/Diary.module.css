@@ -48,6 +48,61 @@
   min-width: 0;
   gap: 20px;
 }
+.stickerTools :global(.spread) > div,
+.paperRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stickerTools :global(.spread) > div button:first-child {
+  width: 38px;
+}
+.stickerTools :global(.spread) button {
+  gap: 5px;
+}
+.stickerTools :global(.stickers) {
+  margin-top: 4px;
+}
+.paperRow {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.tools .paperRow :global(.pills) {
+  margin-top: 0;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.actions button {
+  padding-inline: 6px;
+  height: 46px;
+  font-size: clamp(13px, 1.3vw, 15px);
+  gap: 5px;
+}
+@media (min-width: 811px) and (min-height: 580px) {
+  .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-block: -8px;
+    padding-block: 12px;
+    background: var(--paper);
+    box-shadow: 0 -10px 10px -4px var(--paper);
+  }
+  .tools :is(button, input, textarea) {
+    scroll-margin-bottom: 86px;
+  }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .editor:global(.editor) {
+    --gutter: 18px;
+  }
+  .tools:global(.editing) {
+    gap: 14px;
+  }
+}
 .tools :global(.stickers),
 .tools :global(.covers) {
   display: grid;
@@ -68,6 +123,43 @@
 }
 .sheet :global(.paper) {
   transition: background-color 0.32s ease;
+}
+.sheet :global(.stickerArea) {
+  isolation: isolate;
+  scroll-margin-block: 20px;
+}
+.sheet :global(.mark)[aria-pressed='true'] {
+  z-index: 1;
+  border-radius: 45%;
+  outline: 2px dashed var(--navy);
+  outline-offset: 2px;
+  background: #ffffff63;
+}
+.sheet :global(.mark):focus-visible {
+  outline: 3px solid var(--navy);
+}
+.peel {
+  --offset: clamp(20px, 2.7vw, 32px);
+  --dx: var(--offset);
+  --dy: calc(-1 * var(--offset));
+  position: absolute;
+  z-index: 2;
+  translate: calc(-50% + var(--dx)) calc(-50% + var(--dy));
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--ivory);
+  background: var(--navy);
+  color: var(--ivory);
+  box-shadow: 0 2px 6px #152b4233;
+}
+.peel[data-side='left'] {
+  --dx: calc(-1 * var(--offset));
+}
+.peel[data-below='true'] {
+  --dy: var(--offset);
 }
 .expand:global(.textBtn) {
   display: none;
@@ -141,13 +233,6 @@
   border-top: 1px solid var(--line);
   cursor: pointer;
 }
-.tools p.privacy {
-  padding: 12px 15px;
-  background: var(--mist);
-  border-radius: 13px;
-  font-size: 14px;
-  color: var(--accent);
-}
 @media (max-width: 760px) {
   .editor:global(.editor) {
     grid-template-areas: 'bar' 'preview' 'tools';
@@ -163,6 +248,22 @@
   }
   .sheet {
     position: static;
+  }
+  .sheet :global(.stickerArea) {
+    scroll-margin-block: 100px calc(95px + env(safe-area-inset-bottom));
+  }
+  .tools :is(button, input, textarea) {
+    scroll-margin-block: 80px calc(90px + env(safe-area-inset-bottom));
+  }
+  .tools :global(.stickers button) {
+    min-height: 40px;
+    width: 100%;
+  }
+  .preview[data-full='false'] :global(.mark) {
+    font-size: 31px;
+  }
+  .preview[data-full='false'] .peel {
+    --offset: 20px;
   }
   .preview:global(.preview) {
     padding: var(--gutter);
@@ -180,6 +281,15 @@
   }
   .preview[data-full='false'] :global(.instant) {
     width: min(66%, 144px);
+  }
+  .preview[data-sharing='true'][data-full='false'] {
+    padding-block: 10px;
+  }
+  .preview[data-sharing='true'][data-full='false'] :global(.instant) {
+    width: clamp(96px, 13svh, 132px);
+  }
+  .preview[data-sharing='true'][data-full='false'] .expand {
+    margin-block: 5px -4px;
   }
   .preview[data-full='false'] :global(.instant span) {
     padding: 6px 0;
@@ -201,12 +311,26 @@
     min-width: 0;
   }
 }
+@media (max-width: 760px) and (max-height: 785px) {
+  .preview[data-sharing='true'][data-full='false'] :global(.paper) {
+    display: none;
+  }
+  .preview[data-sharing='true'][data-full='false'] .expand {
+    margin-block: 0;
+  }
+}
 @media (max-width: 355px) {
-  .tools :global(.stickers),
   .tools :global(.covers) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .tools :global(.stickers button) {
-    padding: 5px;
+  .stickerTools :global(.spread) {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .stickerTools :global(.spread) > div {
+    gap: 2px;
+  }
+  .stickerTools :global(.spread) button {
+    font-size: 13px;
   }
 }

@@ -1,0 +1,44 @@
+.publish,
+.links,
+.links label,
+.status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.status {
+  gap: 4px;
+  padding: 12px 15px;
+  background: var(--mist);
+  border-radius: 13px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--accent);
+  scroll-margin-block: 100px;
+}
+.status strong {
+  color: var(--ink);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.actions > button,
+.actions > a {
+  flex: 1 0 max-content;
+  min-height: 44px;
+  padding-inline: 10px;
+  white-space: nowrap;
+  gap: 6px;
+}
+.links .actions > * {
+  height: 46px;
+  font-size: 14px;
+}
+.links label {
+  font-size: 14px;
+  gap: 6px;
+}
