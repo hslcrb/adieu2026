@@ -1,4 +1,30 @@
 @font-face {
+  font-family: 'Gowun First';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/gowun-first-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gowun First';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/gowun-first-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gowun Batang';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/gowun-400.woff2') format('woff2');
+  unicode-range: U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Gowun Batang';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/gowun-700.woff2') format('woff2');
+  unicode-range: U+AC00-D7A3;
+}
+@font-face {
   font-family: 'Pretendard GOV';
   font-weight: 45 920;
   font-display: swap;
@@ -8,11 +34,19 @@
 /* Shared color roles. Theme changes need only update data-theme on <html>. */
 :root {
   --navy: #112b42;
-  --serif: Georgia, 'Times New Roman', var(--font-body);
+  --serif: var(--font-body);
   --grain: url('/atelier/grain.svg');
   --ivory: #fff7e5;
   --ice: #c2e2d9;
-  --font-body: 'Pretendard GOV', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+  --font-ui: 'Pretendard GOV', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+  --font-body: 'Gowun First', 'Gowun Batang', 'AppleMyungjo', Batang, var(--font-ui);
+  --font-display: var(--font-body);
+  --type-display: 400 clamp(36px, min(5.7vw, 8.7svh), 94px)/1.24 var(--font-display);
+  --type-title: 700 clamp(25px, 3.2vw, 38px)/1.4 var(--font-display);
+  --type-story: 400 clamp(18px, 1.55vw, 22px)/1.78 var(--font-body);
+  --type-copy: 400 clamp(16px, 1.1vw, 18px)/1.78 var(--font-body);
+  --type-action: 570 15px/1.45 var(--font-ui);
+  --type-caption: 480 13px/1.5 var(--font-ui);
   --radius-pill: 10px;
   --radius-control: 8px;
   --radius-panel: 14px;
@@ -70,6 +104,12 @@
   --action-label: #fff7e5;
   --shadow: #46281126;
   color-scheme: light;
+}
+body {
+  font-synthesis-weight: none;
+}
+:where(time, code, small, select, input[type='number'], input[type='datetime-local']) {
+  font-family: var(--font-ui);
 }
 ::placeholder {
   color: var(--muted);

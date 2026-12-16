@@ -108,33 +108,32 @@
 .tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: var(--wash);
-  border-radius: 16px;
-  padding: 4px;
 }
 .tabs button {
   display: flex;
   position: relative;
-  isolation: isolate;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: 12px;
   color: var(--muted);
   font-size: 14px;
   font-weight: 630;
   min-height: 44px;
+  transition: color 0.18s;
+}
+.tabs button:hover {
+  color: var(--ink);
 }
 .tabs button[aria-pressed='true'] {
-  color: var(--ink);
+  color: var(--accent);
 }
 .active {
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: 12px;
-  background: var(--paper);
-  box-shadow: 0 2px 5px var(--shadow);
+  bottom: 3px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 2px;
+  background: currentColor;
 }
 .tools:global(.editing) {
   grid-area: tools;
@@ -149,7 +148,7 @@
   gap: 8px;
 }
 .stickerTools :global(.spread) > div button:first-child {
-  width: 38px;
+  width: 44px;
 }
 .stickerTools :global(.spread) button {
   gap: 5px;
@@ -244,7 +243,6 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 2px solid var(--ivory);
   background: var(--navy);
   color: var(--ivory);
   box-shadow: 0 2px 6px #152b4233;
@@ -274,11 +272,6 @@
   display: block;
   aspect-ratio: 1;
 }
-.pick[aria-pressed='true'] {
-  box-shadow:
-    0 0 0 2px var(--paper),
-    0 0 0 4px var(--blue);
-}
 .pick img {
   position: absolute;
   inset: 0;
@@ -287,6 +280,13 @@
   border-radius: inherit;
   display: block;
   object-fit: cover;
+}
+.photos > .pick[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--photo-check);
 }
 .pick span {
   position: absolute;
@@ -306,8 +306,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   color: var(--paper);
   background: var(--ink);
   box-shadow: 0 1px 5px var(--shadow);

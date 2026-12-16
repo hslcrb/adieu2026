@@ -4,8 +4,6 @@
   --edge: #6a4832;
   --fibre: var(--grain, none);
   --stock: color-mix(in srgb, var(--paper) 91%, #dab776);
-  --red: #953729;
-  --soft-shadow: 0 2px 4px #38210e24;
   width: min(100%, 1080px);
   margin-inline: auto;
   text-align: left;
@@ -123,17 +121,26 @@
   letter-spacing: -0.04em;
   line-height: 1.26;
 }
+.mail,
+.player,
+.location,
+.title small,
+.mood,
+.choices legend,
+.personal label {
+  font-family: var(--font-ui);
+}
 .identity button {
-  border: 1px solid var(--line);
-  background-color: var(--paper);
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
   padding: 8px;
-  border-radius: 50%;
   flex-shrink: 0;
 }
 .identity button:hover,
 .tweak:hover,
 .player button:hover {
-  background: var(--wash);
+  color: var(--accent);
 }
 .mood {
   font-size: 13px;
@@ -170,33 +177,24 @@
 .mail {
   justify-content: center;
   font-size: 15px;
-  background: var(--red);
-  background-image: var(--fibre);
-  color: #fff1d7;
-  border-radius: 7px;
-  min-height: 43px;
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: var(--radius-control);
+  min-height: 44px;
   padding: 6px;
   font-weight: 660;
-  box-shadow:
-    0 2px #602216,
-    var(--soft-shadow),
-    inset 0 1px #fff7d03d;
-  transition: translate 0.16s;
+  transition: transform 0.18s var(--ease-spring), background-color 0.18s;
 }
 .mail:active {
-  translate: 0 2px;
+  transform: translateY(1px) scale(0.98);
 }
 .mail:hover {
-  background-color: #aa4833;
+  background-color: var(--ink);
 }
 .player {
   margin-top: auto;
   padding: 7px 4px 7px 7px;
   min-width: 0;
-  background-color: var(--paper);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 4px #30140017;
-  border-radius: 7px;
   justify-content: space-between;
   gap: 5px;
 }
@@ -231,10 +229,9 @@
 }
 .player button {
   flex-shrink: 0;
-  width: 34px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   justify-content: center;
-  border-radius: 5px;
 }
 .player span {
   display: flex;
@@ -325,31 +322,22 @@
 .bookmarks button {
   padding: 11px 19px;
   min-height: 44px;
-  color: var(--ink);
+  color: var(--muted);
   font-size: 14px;
   font-weight: 650;
-  border: 1px solid var(--line);
-  border-top: 0;
-  border-radius: 0 0 6px 6px;
-  box-shadow:
-    inset 0 2px 3px #46200714,
-    0 2px 1px #63442119;
-  background-color: var(--wash);
-  background-image: var(--fibre);
-  transition:
-    background-color 0.2s,
-    translate 0.25s cubic-bezier(0.15, 1.7, 0.45, 1);
+  transition: color 0.18s, transform 0.18s var(--ease-spring);
 }
 .bookmarks button:hover {
-  translate: 0 2px;
+  color: var(--ink);
 }
 .bookmarks button[aria-current] {
-  color: #fff5e4;
-  background-color: var(--red);
-  box-shadow:
-    inset 0 2px 3px #320b004d,
-    0 2px #682116;
-  translate: 0 3px;
+  color: var(--accent);
+  background: var(--tab-mark);
+}
+.bookmarks button:active,
+.choices button:active,
+.tweak:active {
+  transform: translateY(1px) scale(0.98);
 }
 .title {
   justify-content: space-between;
@@ -370,16 +358,12 @@
   letter-spacing: 0.08em;
 }
 .tweak {
-  background: var(--paper);
-  padding: 6px 12px;
-  border-radius: 7px;
-  min-height: 38px;
+  padding: 6px 0 6px 12px;
+  min-height: 44px;
   font-size: 14px;
   font-weight: 640;
-  color: var(--ink);
-  box-shadow:
-    0 0 0 1px var(--line),
-    var(--soft-shadow);
+  color: var(--muted);
+  transition: color 0.18s, transform 0.18s var(--ease-spring);
   flex-shrink: 0;
 }
 .stage {
@@ -423,7 +407,6 @@
 }
 .stage button:hover {
   background: #ffe4ac22;
-  box-shadow: inset 0 0 0 1px #ffe9c1b0;
 }
 .stage button:focus-visible {
   outline-color: #fff8df;
@@ -569,21 +552,19 @@
 }
 .choices button {
   padding: 9px 11px;
-  background-color: var(--paper);
-  color: var(--ink);
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  min-height: 40px;
+  color: var(--muted);
+  transition: color 0.18s, transform 0.18s var(--ease-spring);
+  min-height: 44px;
   font-weight: 560;
   font-size: 14px;
 }
-.choices button[aria-pressed='true'],
 .choices button:hover {
-  background-color: var(--leather);
-  color: #fff6e2;
+  color: var(--ink);
 }
 .choices button[aria-pressed='true'] {
-  box-shadow: inset 0 -3px 0 #9e7a45;
+  color: var(--accent);
+  background: var(--tab-mark);
+  font-weight: 700;
 }
 .personal {
   gap: 16px;
@@ -595,6 +576,7 @@
   border-radius: 5px;
   background-color: var(--paper);
   font-size: 16px;
+  font-family: var(--font-body);
   font-weight: 500;
   padding: 12px;
   color: var(--ink);
@@ -680,7 +662,7 @@
   .mail {
     grid-area: 1/3/2;
     padding-inline: 8px;
-    min-height: 38px;
+    min-height: 44px;
     font-size: 14px;
   }
   .player {
@@ -692,10 +674,6 @@
   }
   .player > div {
     max-width: 108px;
-  }
-  .player button {
-    width: 32px;
-    height: 32px;
   }
   .leaf {
     --pad: 15px;
@@ -736,9 +714,8 @@
   .player {
     grid-area: 2/3/3/4;
     gap: 0;
-    box-shadow: none;
     padding: 0 3px;
-    height: 39px;
+    min-height: 40px;
   }
   .player i {
     flex-basis: 27px;
@@ -747,11 +724,7 @@
     display: none;
   }
   .player button {
-    min-height: 36px;
     width: 42px;
-  }
-  .player[data-playing='true'] {
-    background-color: var(--wash);
   }
   .mail {
     font-size: 13px;

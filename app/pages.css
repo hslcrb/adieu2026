@@ -24,12 +24,18 @@
 .pageHead {
   min-height: 86px;
   justify-content: space-between;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line);
   gap: 18px;
 }
 .pageHead > a {
-  color: var(--ink);
+  color: var(--persimmon);
   white-space: nowrap;
+}
+.pageFoot,
+.cloudState,
+.routeBanner,
+.pageHead nav {
+  font-family: var(--font-ui);
 }
 .pageHead nav {
   gap: clamp(3px, 1vw, 16px);
@@ -38,44 +44,43 @@
   gap: 7px;
   padding: 11px clamp(8px, 1vw, 18px);
   font-size: 15px;
-  font-weight: 630;
-  letter-spacing: -0.04em;
-  border-radius: 8px;
-  color: var(--muted);
-  transition:
-    background 0.24s,
-    transform 0.35s cubic-bezier(0.2, 1.8, 0.3, 1);
-}
-.pageHead nav a {
   position: relative;
-  isolation: isolate;
+  min-height: 44px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--muted);
+  transition: color 0.18s, transform 0.18s var(--ease-spring);
 }
 .navCursor {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  z-index: -1;
-  background: var(--blue);
+  bottom: 3px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 2px;
+  background: currentColor;
 }
 .pageHead nav a[aria-current] {
-  color: var(--paper);
+  color: var(--accent);
 }
 .pageHead nav a:not([aria-current]):hover {
-  background: var(--mist);
   color: var(--ink);
-  transform: translateY(-2px);
 }
-.pageHead nav a:active {
-  transform: scale(0.92);
+.pageHead nav a:active,
+.pageExtras :is(button, a):active {
+  transform: translateY(1px) scale(0.97);
 }
 .pageExtras button,
 .pageExtras a {
-  height: 42px;
-  width: 42px;
+  height: 44px;
+  width: 44px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line);
+  color: var(--ink);
+  transition: color 0.18s, transform 0.18s var(--ease-spring);
+}
+.pageExtras :is(button, a):hover,
+.pageExtras a[aria-current] {
+  color: var(--persimmon);
 }
 .pageBody {
   flex: 1;
@@ -93,9 +98,9 @@
 }
 .pageTitle h1 {
   font-size: clamp(29px, 3.2vw, 43px);
-  line-height: 1.2;
-  letter-spacing: -0.065em;
-  font-weight: 780;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  font-weight: 700;
   outline: none;
   margin: 0;
 }
@@ -111,20 +116,15 @@
   color: var(--danger);
 }
 .pageContent :is(.recovery, .inbox) {
-  border: 1px solid var(--line);
-  border-radius: 26px;
-  background: var(--paper);
   padding: clamp(24px, 4vw, 50px);
-  box-shadow: 0 14px 54px -30px #13385a2f;
 }
 .pageContent .recovery {
   max-width: 610px;
   margin-inline: auto;
 }
 .pageContent .editor {
-  border-radius: 24px;
+  border-radius: var(--radius-control);
   overflow: clip;
-  border: 1px solid var(--line);
 }
 .pageContent .editor .editing {
   background: var(--paper);
@@ -146,7 +146,7 @@
   justify-content: space-between;
   gap: 22px;
   color: var(--muted);
-  border-top: 1px solid var(--line);
+  border-top: 1px dashed var(--line);
   font-size: 13px;
   padding: 26px 0 36px;
 }
@@ -157,7 +157,7 @@
   display: inline-flex;
   gap: 2px;
   align-items: center;
-  min-height: 32px;
+  min-height: 40px;
 }
 .routeBanner {
   position: fixed;
@@ -168,8 +168,7 @@
   padding: 16px 26px;
   background: var(--ink);
   color: var(--paper);
-  border-radius: 22px;
-  box-shadow: 0 12px 64px #0313243d;
+  border-radius: var(--radius-control);
   text-align: center;
   max-width: 92%;
   width: max-content;
@@ -206,10 +205,8 @@
   .pageHead {
     min-height: 64px;
   }
-  .pageExtras button,
-  .pageExtras a {
-    height: 36px;
-    width: 36px;
+  .pageExtras {
+    gap: 6px;
   }
   .pageHead nav {
     position: fixed;
@@ -219,23 +216,24 @@
     z-index: 60;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    background: var(--paper);
-    box-shadow: 0 -6px 25px #09244608;
+    background: var(--grain), var(--paper);
     border-top: 1px solid var(--line);
     padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
   }
+  .pageHead[data-member='true'] nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .pageHead nav a {
     justify-content: center;
-    font-size: clamp(10px, 2.95vw, 13px);
+    font-size: clamp(13px, 4vw, 14px);
+    min-height: 52px;
     padding: 9px 0;
-    gap: 4px;
-    flex-direction: column;
+    gap: 7px;
     white-space: nowrap;
-    border-radius: 13px;
   }
   .pageHead nav a svg {
-    width: 20px;
-    height: 20px;
+    width: 17px;
+    height: 17px;
   }
   .pageTitle {
     flex-wrap: wrap;
@@ -273,7 +271,6 @@
   }
   .pageContent :is(.recovery, .inbox) {
     padding: clamp(16px, 4.8vw, 28px);
-    border-radius: 20px;
   }
   .pageContent .editor .preview {
     min-height: 0;
@@ -286,6 +283,14 @@
   }
   .pageFoot span {
     display: none;
+  }
+}
+@media (max-width: 420px) {
+  .pageHead[data-member='true'] nav a {
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 0 9px;
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -312,6 +317,12 @@
 }
 .entryCurtain {
   display: none;
+}
+.entryLoading {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  background: var(--grain), var(--night);
 }
 html[data-entry] .entryCurtain {
   display: grid;
@@ -355,42 +366,6 @@ html[data-entry] #top {
   gap: 8px;
   justify-content: flex-end;
 }
-.pageExtras button,
-.pageExtras a {
-  background: var(--paper);
-  color: var(--ink);
-  transition: rotate 0.25s;
-}
-.pageExtras button:hover,
-.pageExtras a:hover {
-  rotate: -7deg;
-}
-.pageExtras a[aria-current] {
-  background: var(--ink);
-  color: var(--paper);
-}
-.pageHead > a {
-  color: var(--persimmon);
-}
-.pageHead,
-.pageFoot {
-  border-color: var(--line);
-  border-style: dashed;
-  border-width: 0;
-}
-.pageHead {
-  border-bottom-width: 1px;
-}
-.pageFoot {
-  border-top-width: 1px;
-}
-.pageHead nav a {
-  font-weight: 700;
-}
-.pageContent .editor {
-  border-radius: 14px;
-  box-shadow: 0 12px 42px -19px var(--shadow);
-}
 .guide {
   color: var(--ink);
   background: var(--grain), var(--night);
@@ -400,12 +375,6 @@ html[data-entry] #top {
   box-shadow: 0 14px 46px var(--shadow);
   border-radius: 8px;
 }
-.welcome .googleLogin {
-  border-radius: 10px;
-  box-shadow:
-    0 3px 0 var(--line),
-    0 6px 16px var(--shadow);
-}
 @media (min-width: 811px) {
   .pageHead {
     display: grid;
@@ -413,23 +382,5 @@ html[data-entry] #top {
   }
   .pageHead > a {
     justify-self: start;
-  }
-}
-@media (max-width: 810px) {
-  .pageHead nav {
-    background: var(--grain), var(--paper);
-  }
-  .pageHead nav a {
-    flex-direction: row;
-    gap: 7px;
-    min-height: 52px;
-    font-size: 14px;
-    border-radius: 8px;
-  }
-  .pageExtras {
-    gap: 6px;
-  }
-  .pageHead nav a svg {
-    width: 17px;
   }
 }

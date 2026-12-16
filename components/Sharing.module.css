@@ -8,9 +8,8 @@
 }
 .status {
   gap: 4px;
-  padding: 12px 15px;
-  background: var(--mist);
-  border-radius: 13px;
+  padding-block: 10px;
+  font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.5;
   color: var(--accent);
@@ -39,6 +38,7 @@
   font-size: 14px;
 }
 .links label {
+  font-family: var(--font-ui);
   font-size: 14px;
   gap: 6px;
 }

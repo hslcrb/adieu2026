@@ -39,14 +39,24 @@
 }
 .brand > button {
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+  transition: color 0.18s;
+}
+.brand > button:hover,
+.back:hover {
+  color: var(--persimmon);
 }
 
+.summary small,
+.send small,
+.sign span,
 .back {
+  font-family: var(--font-ui);
+}
+.back {
+  min-height: 44px;
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -891,12 +901,11 @@
 }
 
 a.summary {
-  border: 1px solid var(--line);
   border-radius: 4px;
   padding: 19px 17px;
   margin-bottom: 8px;
   background: var(--fibre), var(--surface);
-  box-shadow: 0 3px 3px -2px var(--shadow);
+  transition: color 0.18s;
   text-decoration: none;
   position: relative;
 }
@@ -931,7 +940,6 @@ a.summary:focus-visible {
 @media (hover: hover) {
   a.summary:hover {
     color: var(--persimmon);
-    border-color: color-mix(in srgb, var(--persimmon) 45%, var(--line));
   }
   a.summary:hover .envelope {
     transform: rotate(6deg);

@@ -3,52 +3,40 @@ button.googleLogin {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  min-height: 42px;
+  min-height: 44px;
   background: #fff;
   color: #152b42;
   font-size: 15px;
   font-weight: 640;
   padding: 10px 21px;
-  border-radius: 999px;
-  border: 1px solid #152b423b;
+  border-radius: var(--radius-control);
+  white-space: nowrap;
   letter-spacing: -0.025em;
   transition:
-    transform 0.32s cubic-bezier(0.17, 1.5, 0.31, 1),
-    box-shadow 0.25s;
+    transform 0.18s var(--ease-spring),
+    background-color 0.18s;
 }
-button.googleLogin:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 0 #0a172719;
+button.googleLogin:enabled:hover {
+  background: #f0f5f3;
 }
-button.googleLogin:active {
-  transform: scale(0.94);
+button.googleLogin:enabled:active {
+  transform: translateY(1px) scale(0.98);
 }
-header nav button.googleLogin:is([aria-label]) {
+:where(header nav) button.googleLogin {
   padding: 8px 15px;
-  background: #fff;
-  color: #152b42;
-  min-height: 36px;
-  height: auto;
-  width: auto;
-  white-space: nowrap;
 }
-header nav button.googleLogin:is([aria-label]) svg {
+:where(header nav) button.googleLogin svg {
   width: 17px;
   height: 17px;
   flex-shrink: 0;
 }
-header nav button.googleLogin:is([aria-label]) span {
-  display: inline;
-}
 @media (max-width: 490px) {
-  header nav button.googleLogin:is([aria-label]) {
+  :where(header nav) button.googleLogin {
     font-size: 13px;
-    min-width: auto;
-    min-height: 33px;
     padding: 6px 9px;
-    gap: 5px;
+    gap: 6px;
   }
-  header nav button.googleLogin:is([aria-label]) svg {
+  :where(header nav) button.googleLogin svg {
     width: 14px;
     height: 14px;
   }
@@ -70,8 +58,8 @@ header nav button.googleLogin:is([aria-label]) span {
 }
 .welcome h2 {
   font-size: clamp(27px, 4vw, 39px);
-  line-height: 1.24;
-  letter-spacing: -0.057em;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
   margin: 18px 0 28px;
 }
 .welcome .notice {
@@ -81,7 +69,6 @@ header nav button.googleLogin:is([aria-label]) span {
   width: min(100%, 300px);
   min-height: 54px;
   font-size: 17px;
-  box-shadow: 0 6px 16px var(--shadow);
 }
 .welcome > p {
   font-size: 13px;
@@ -99,10 +86,14 @@ header nav button.googleLogin:is([aria-label]) span {
   }
 }
 .policyLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 .policyLinks {
+  font-family: var(--font-ui);
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -110,13 +101,6 @@ header nav button.googleLogin:is([aria-label]) span {
   padding: 6px 0;
   color: var(--dim);
   font-size: 13px;
-}
-.recovery .textBtn {
-  min-height: 40px;
-}
-.recovery .solid,
-.recovery .pill {
-  min-height: 44px;
 }
 .guide {
   padding: 0 max(5vw, 18px);
@@ -134,6 +118,7 @@ header nav button.googleLogin:is([aria-label]) span {
   padding: 25px 0;
 }
 .guide > nav {
+  font-family: var(--font-ui);
   justify-content: center;
   gap: 24px;
   border-top: 1px solid var(--line);
@@ -157,7 +142,7 @@ header nav button.googleLogin:is([aria-label]) span {
 .guide h1 {
   font-size: clamp(32px, 5vw, 54px);
   margin: 16px 0 8px;
-  font-weight: 830;
+  font-weight: 700;
 }
 .guide h1 + p {
   font-size: 1.1em;

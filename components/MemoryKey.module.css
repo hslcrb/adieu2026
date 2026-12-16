@@ -4,20 +4,14 @@
   max-width: 600px;
   width: 100%;
   margin: 16px auto 30px;
-  border: 1px solid var(--line);
-  border-radius: 25px;
   padding: clamp(22px, 4vw, 45px);
-  background: linear-gradient(155deg, var(--mist), var(--paper) 53%);
   color: var(--ink);
 }
 .panel[data-manage='true'] {
-  border: 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   padding: 27px 0;
   margin: 0;
-  background: none;
-  border-radius: 0;
 }
 .panel p,
 .panel small {
@@ -57,6 +51,7 @@
   flex-wrap: wrap;
 }
 .links {
+  font-family: var(--font-ui);
   border-top: 1px solid var(--line);
   padding-top: 12px;
   color: var(--muted);
@@ -67,15 +62,15 @@
   justify-content: flex-start;
 }
 .key {
-  background: var(--paper);
-  border-radius: 16px;
-  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   padding: 6px 12px;
+  transition: background-color 0.18s;
 }
 .key button:first-child {
   flex: 1;
   text-align: left;
-  padding: 10px;
+  padding: 10px 0;
+  min-height: 48px;
   font-size: 16px;
 }
 .key svg:first-child {
@@ -88,7 +83,7 @@
 }
 .key:focus-within,
 .key:hover {
-  border-color: var(--blue);
+  background: var(--wash);
 }
 .code {
   display: block;
@@ -147,8 +142,6 @@
 }
 
 .panel[data-manage='false'] {
-  background: none;
-  border: none;
   text-align: center;
   width: min(100%, 430px);
   padding: 0 12px;
@@ -162,7 +155,10 @@
   filter: drop-shadow(0 8px 12px var(--shadow));
 }
 .panel[data-manage='false'] .key {
-  box-shadow: 0 6px 16px var(--shadow);
+  background: var(--paper);
+}
+.panel[data-manage='false'] .key:is(:hover, :focus-within) {
+  background: var(--mist);
 }
 .panel[data-manage='false'] .key button:first-child {
   min-height: 58px;

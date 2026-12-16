@@ -108,22 +108,18 @@
   flex-direction: column;
   gap: 8px;
   padding-block: 16px 13px;
-  border: 1.5px solid var(--line);
-  border-radius: 5px;
   color: var(--quiet);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.012em;
   line-height: 1.2;
   transition:
-    border-color 0.18s,
-    transform 0.32s cubic-bezier(0.2, 1.5, 0.5, 1);
+    color 0.18s,
+    transform 0.18s var(--ease-spring);
 }
 .choices button[aria-pressed='true'] {
-  background: var(--wash);
+  background: var(--tab-mark);
   color: var(--accent);
-  border-color: var(--blue);
-  box-shadow: inset 0 0 0 0.5px var(--blue);
 }
 .choices button span {
   position: absolute;
@@ -138,12 +134,11 @@
   border-radius: 50%;
 }
 .choices button:enabled:hover {
-  transform: translateY(-2px);
-  border-color: var(--blue);
+  color: var(--accent);
 }
 .choices button:enabled:active,
 .save:enabled:active {
-  transform: scale(0.96);
+  transform: translateY(1px) scale(0.98);
 }
 .export .detail {
   padding: 14px 0 20px;
@@ -165,6 +160,11 @@
   display: flex;
   align-items: center;
   gap: 9px;
+}
+.mail,
+.detail,
+.privacy {
+  font-family: var(--font-ui);
 }
 .mail {
   justify-content: space-between;
@@ -191,10 +191,8 @@
 .privacy {
   align-items: flex-start;
   gap: 12px;
-  border-radius: 15px;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--quiet);
-  padding: 15px 17px;
+  padding-block: 15px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -219,24 +217,27 @@
   font-weight: 670;
   letter-spacing: -0.03em;
   height: 52px;
-  border-radius: 15px;
+  border-radius: var(--radius-control);
   justify-content: center;
   transition:
-    transform 0.2s,
-    filter 0.2s;
+    transform 0.18s var(--ease-spring),
+    background-color 0.18s,
+    color 0.18s;
 }
 .save {
   flex: 1;
-  background: var(--ink);
-  color: var(--paper, white);
+  background: var(--accent);
+  color: var(--paper);
 }
 .save:enabled:hover {
-  filter: brightness(1.22);
+  background: var(--ink);
 }
 .cancel {
   width: 48px;
-  background: var(--wash);
-  color: var(--accent);
+  color: var(--muted);
+}
+.cancel:enabled:hover {
+  color: var(--ink);
 }
 .export .success,
 .export .warning {
@@ -258,7 +259,7 @@
   text-underline-offset: 3px;
 }
 .warning button {
-  margin-top: 6px;
+  min-height: 40px;
 }
 .spin {
   animation: turn 1s linear infinite;
@@ -280,7 +281,6 @@
     margin-top: 8px;
   }
   .choices button {
-    border-radius: 12px;
     font-size: 12px;
     padding-top: 17px;
   }
@@ -295,7 +295,7 @@
     padding-bottom: 14px;
   }
   .privacy {
-    padding: 12px;
+    padding-block: 12px;
     gap: 8px;
   }
 }
