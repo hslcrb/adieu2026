@@ -1,26 +1,6 @@
-import type { ReactNode } from 'react'
-import Art from '../Art'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '../ui/Button'
 
-export function AccountHeading({
-  icon,
-  title,
-  children,
-}: {
-  icon: string
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <div className="joinHeading">
-      <Art id={icon} size={icon === 'bear' ? 59 : 65} />
-      <div>
-        <h2>{title}</h2>
-        <p>{children}</p>
-      </div>
-    </div>
-  )
-}
 export function GoogleSymbol() {
   return (
     <svg focusable="false" width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
@@ -62,6 +42,12 @@ export function GoogleLogin({
       title="Google 계정으로 로그인"
       disabled={disabled}
       busy={busy}
+      busyLabel={
+        <>
+          <LoaderCircle size={18} />
+          로그인 중
+        </>
+      }
       onClick={onClick}
     >
       <GoogleSymbol />

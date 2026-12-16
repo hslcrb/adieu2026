@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { usePageQuery } from '../lib/use-page-query'
 import {
   Archive,
   ArrowDownToLine,
@@ -28,36 +30,31 @@ const formats = [
     id: 'zip',
     icon: Archive,
     label: 'ZIP',
-    title: '모든 형식 한 번에',
-    detail: '아래 네 형식에 사진, 스티커, 편지, 달력 CSV까지 따로 담아요',
+    title: '사진과 달력까지 모든 형식 한 번에',
   },
   {
     id: 'pdf',
     icon: BookOpen,
     label: 'PDF',
-    title: '한 권의 책',
-    detail: '사진과 글을 A4 크기의 이미지로 엮어요. 인쇄할 때 좋아요',
+    title: '인쇄해서 간직할 A4 사진책',
   },
   {
     id: 'html',
     icon: Globe,
     label: 'HTML',
-    title: '오프라인 웹페이지',
-    detail: '인터넷 없이도 사진과 글을 한 페이지에서 볼 수 있어요',
+    title: '인터넷 없이 보는 웹페이지',
   },
   {
     id: 'md',
     icon: FileText,
     label: 'MD',
-    title: '마크다운 노트',
-    detail: '글에 사진을 포함해요. 노트 앱에 따라 사진 대신 긴 코드가 보일 수 있어요',
+    title: '사진과 글이 담긴 마크다운 노트',
   },
   {
     id: 'json',
     icon: Braces,
     label: 'JSON',
-    title: '데이터 파일',
-    detail: '다른 도구에서 가공할 수 있도록 사진과 스티커 좌표까지 담아요',
+    title: '다른 앱에서 쓸 수 있는 데이터 파일',
   },
 ] as const
 
@@ -109,6 +106,7 @@ function FormatPicker({
   disabled: boolean
   onChange: (format: Format) => void
 }) {
+  const reduced = useReducedMotion()
   const current = formats.find((f) => f.id === value)!
   return (
     <>
@@ -126,17 +124,26 @@ function FormatPicker({
               <Icon size={23} strokeWidth={1.7} />
               {label}
               {value === id && (
-                <span>
+                <motion.span
+                  layoutId={reduced ? undefined : 'export-format-check'}
+                  transition={{ type: 'spring', stiffness: 490, damping: 32 }}
+                >
                   <Check size={11} strokeWidth={3} />
-                </span>
+                </motion.span>
               )}
             </>
           ),
         }))}
       />
       <p className={s.detail} aria-live="polite">
-        <strong>{current.title}</strong>
-        {current.detail}
+        <motion.strong
+          key={value}
+          initial={reduced ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.17 }}
+        >
+          {current.title}
+        </motion.strong>
       </p>
     </>
   )
@@ -145,7 +152,8 @@ function FormatPicker({
 type FileLink = { url: string; filename: string }
 
 export default function Export({ diary }: { diary: Diary }) {
-  const [format, setFormat] = useState<Format>('zip')
+  const [params, setQuery] = usePageQuery()
+  const format = formats.find((item) => item.id === params.get('format'))?.id ?? 'zip'
   const [mail, setMail] = useState<InboxLetter[] | 'loading' | 'failed'>('loading')
   const [include, setInclude] = useState(true)
   const [retry, setRetry] = useState(0)
@@ -172,7 +180,16 @@ export default function Export({ diary }: { diary: Diary }) {
       closed = true
     }
   }, [retry])
-  useEffect(() => () => running.current?.abort(), [])
+  useEffect(() => {
+    // History navigation can switch formats while a file is being prepared.
+    setProgress('')
+    setError('')
+    setDownload(null)
+    return () => {
+      running.current?.abort()
+      running.current = null
+    }
+  }, [format])
   useEffect(
     () => () => {
       if (download) URL.revokeObjectURL(download.url)
@@ -209,8 +226,7 @@ export default function Export({ diary }: { diary: Diary }) {
       link.click()
       link.remove()
     } catch {
-      if (!job.signal.aborted)
-        setError('파일을 만들지 못했어요. 다시 시도하거나 다른 형식을 골라 주세요')
+      if (!job.signal.aborted) setError('파일을 만들지 못했어요. 다시 시도하거나 다른 형식을 골라 주세요')
     } finally {
       if (running.current === job) {
         running.current = null
@@ -226,8 +242,7 @@ export default function Export({ diary }: { diary: Diary }) {
         value={format}
         disabled={busy}
         onChange={(id) => {
-          reset()
-          setFormat(id)
+          if (id !== format) setQuery({ format: id })
         }}
       />
       <div className={s.mail}>
@@ -242,13 +257,11 @@ export default function Export({ diary }: { diary: Diary }) {
           <Mail size={18} />
           받은 편지도 담기
         </CheckField>
-        <span>
-          {mail === 'loading' ? '불러오는 중' : letters ? letters.length + '통' : '연결 실패'}
-        </span>
+        <span>{mail === 'loading' ? '불러오는 중' : letters ? letters.length + '통' : '연결 실패'}</span>
       </div>
       {mail === 'failed' && include && (
         <div role="alert" className={s.warning}>
-          편지함에 연결할 수 없어요. 편지를 빼고 저장하려면 체크를 해제해 주세요
+          편지를 불러오지 못했어요
           <Button
             type="button"
             onClick={() => {
@@ -269,9 +282,8 @@ export default function Export({ diary }: { diary: Diary }) {
       <div className={s.privacy}>
         <LockOpen size={18} strokeWidth={1.8} />
         <p>
-          <strong>공유하지 않은 기록까지 담겨요</strong>
-          암호화되지 않아 누구나 열 수 있어요. 나만 볼 수 있는 곳에 보관해 주세요. 계정 키와 공유 키는
-          포함하지 않아요
+          <strong>비공개 기록도 담겨요</strong>
+          누구나 열 수 있는 파일이에요. 나만 볼 수 있는 곳에 보관해 주세요
         </p>
       </div>
       <div className={s.actions}>
@@ -307,9 +319,8 @@ export default function Export({ diary }: { diary: Diary }) {
       )}
       {download && (
         <p role="status" className={s.success}>
-          다운로드가 시작되지 않으면{' '}
           <a download={download.filename} href={download.url}>
-            여기를 눌러 저장하세요
+            {download.filename} 다시 받기
           </a>
         </p>
       )}

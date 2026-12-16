@@ -1,5 +1,6 @@
 'use client'
 
+import { AppLink } from './ui/AppLink'
 import { SiteLinks } from './ui/SiteLinks'
 import { useEffect, useRef } from 'react'
 import { ArrowUp, KeyRound } from 'lucide-react'
@@ -200,10 +201,9 @@ export default function Footer({ onOpen }: { onOpen: () => void }) {
         <span className={styles.signature}>
           Adieu <i>2026</i>
         </span>
-        <button type="button" onClick={onOpen}>
-          <KeyRound aria-hidden size={15} />
-          내 계정
-        </button>
+        <AppLink href="/account" className={styles.account} go={onOpen}>
+          <KeyRound aria-hidden size={15} />내 계정
+        </AppLink>
         <SiteLinks variant="footer" />
         <a className={styles.toTop} href="#top" aria-label="맨 위로">
           <span>맨 위로</span>

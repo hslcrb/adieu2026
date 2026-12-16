@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Notice } from './ui/Notice'
 import { PageFrame } from './PageFrame'
+import { navigate, usePageQuery } from '../lib/use-page-query'
 import { pageOf, pages } from '../lib/routes'
 import { Button } from './ui/Button'
 import Hero, { type Panel } from './Hero'
@@ -25,6 +26,7 @@ import {
 
 import {
   startGoogle,
+  pendingDestination,
   getAccount,
   invalidateAccountInspection,
   notifyTabs,
@@ -45,9 +47,9 @@ const Calendar = dynamic(() => import('./Calendar'), {
 type Status = 'loading' | 'ready' | 'busy' | 'saved' | 'offline' | 'conflict' | 'error'
 const statusText = {
   loading: '여는 중',
-  ready: '자동 저장 켜짐',
+  ready: '자동 저장',
   busy: '저장 중',
-  saved: '암호화 저장됨',
+  saved: '저장됨',
   offline: '저장 대기 중',
   conflict: '동기화 확인',
   error: '저장 확인',
@@ -58,6 +60,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [failure, fail] = useState('')
   const [starting, begin] = useState(false)
   const startingNow = useRef(false)
+  const continueLogin = useRef(false)
   const waitingForFriend = useRef(false)
   const sessionEpoch = useRef(0)
   const loggedOut = useRef(false)
@@ -65,7 +68,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [lockIssue, setLockIssue] = useState(false)
   const signedIn = account?.signedIn ?? false
   const [unlocked, grant] = useState(false)
-  const [returnToFriend, afterUnlock] = useState(false)
+  const [params, queryPage] = usePageQuery()
   const protectedAccount = signedIn && account?.mode !== 'legacy'
   const needsKey = protectedAccount && !unlocked
   const [visiting, visit] = useState(false)
@@ -151,29 +154,31 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     const epoch = sessionEpoch.current
     fail('')
     const google = new URLSearchParams(location.search).has('adieu_google')
+    const target = google ? pendingDestination() : null
+    // Shared links and provider returns use the root HTML export. Keep the
+    // landing animation out of both, even before the first status response.
+    if (!google && /^\/(home|result)\//.test(location.pathname)) visit(true)
     try {
       const state = await getAccount()
       if (epoch !== sessionEpoch.current) return
-      if (google) {
-        const path = state.error ? '/account' : state.destination || '/review'
-        history.replaceState(null, '', path)
+      if (target) {
+        navigate(state.destination || target.destination, true)
+        if (state.friendWindow && state.signedIn) window.close()
+        continueLogin.current = !!state.continueWithPasskey
       }
       visit(/^\/(home|result)\//.test(location.pathname))
       set(pageOf(location.pathname))
       setAccount(state)
       const ready = state.mode === 'legacy' || (!!keySession() && keySession()?.vault === state.vault)
       grant(ready)
-      if (state.signedIn && waitingForFriend.current) {
-        waitingForFriend.current = false
-        if (!ready && /^\/(home|result)\//.test(location.pathname)) afterUnlock(true)
-      }
+      if (state.signedIn) waitingForFriend.current = false
       if (state.signedIn && ready) await initialize()
     } catch (error) {
       if (epoch !== sessionEpoch.current) return
       fail((error as Error).message)
-      if (google) {
-        history.replaceState(null, '', '/account')
-        set('key')
+      if (target) {
+        navigate(target.destination, true)
+        set(pageOf(location.pathname))
       }
       visit(/^\/(home|result)\//.test(location.pathname))
     }
@@ -182,6 +187,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     const navigated = () => {
       const dest = pageOf(location.pathname)
       set(dest)
+      fail('')
       visit(/^\/(home|result)\//.test(location.pathname))
       if (dirty.current && !blocked.current) void save().catch(() => {})
     }
@@ -208,11 +214,14 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     }
   }, [save])
   useEffect(() => {
+    if (panel || visiting) delete document.documentElement.dataset.entry
     if (panel) document.title = pages[panel].title + ' · 아듀 2026'
-    else document.title = 'Adieu 2026 · 아듀 2026'
-    window.scrollTo(0, 0)
+    else document.title = visiting ? '친구의 2026 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
+    if (!panel && !visiting && location.hash === '#countdown') {
+      document.getElementById('countdown')?.scrollIntoView({ behavior: 'instant' })
+    } else window.scrollTo({ top: 0, behavior: 'instant' })
     document.querySelector<HTMLElement>('.pageTitle h1')?.focus({ preventScroll: true })
-  }, [panel])
+  }, [panel, visiting])
   const resetEditor = useCallback(() => {
     sessionEpoch.current++
     blocked.current = true
@@ -259,11 +268,11 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       void clearLocalVault()
       setLockIssue(false)
       setLogoutIssue(false)
+      continueLogin.current = false
       loggedOut.current = signedOut
       begin(false)
       startingNow.current = false
       fail('')
-      afterUnlock(false)
       if (signedOut) {
         waitingForFriend.current = false
         setAccount({ signedIn: false, googleEnabled: true })
@@ -347,7 +356,6 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     if (!keySession() || keySession()?.vault !== account?.vault) return
     setAccount((old) => (old ? { ...old, mode: 'sealed' } : old))
     grant(true)
-    afterUnlock(false)
     await initialize()
   }
   useEffect(() => {
@@ -403,7 +411,6 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       if (waitingForFriend.current) {
         begin(false)
         startingNow.current = false
-        fail('새 탭에서 로그인한 뒤 이 화면으로 돌아와 주세요')
       }
     } catch (e) {
       waitingForFriend.current = false
@@ -412,18 +419,23 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       fail((e as Error).message)
     }
   }
-  const open = (p: Panel) => {
-    if (signedIn && visiting) {
-      afterUnlock(true)
-      return
-    }
-    if (!signedIn && !panel) {
-      void login(visiting ? location.pathname : pages[p === 'key' ? 'review' : p].path)
-      return
-    }
+  const open = (p: Panel | null, query = '') => {
+    if (startingNow.current) return
     if (dirty.current && !blocked.current) void save().catch(() => {})
-    if (pageOf(location.pathname) !== p) history.pushState(null, '', pages[p].path)
+    const path = p ? pages[p].path + query : '/'
+    navigate(path)
+    fail('')
+    if (account?.error) setAccount({ ...account, error: undefined })
     set(p)
+  }
+  const enter = async (p: Panel) => {
+    if (startingNow.current) return
+    // A slow session check must not send a returning member to Google again.
+    const here = location.href
+    const state = account || (await getAccount().catch(() => null))
+    if (here !== location.href) return
+    if (state?.signedIn) open(p)
+    else await login(pages[p].path)
   }
   const editor = { diary: data, change }
   const warning = logoutIssue ? (
@@ -445,24 +457,30 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   ) : null
   const banner =
     warning ||
-    (failure || starting ? (
-      <div className="routeBanner" role="status">
-        {failure || 'Google 로그인으로 이동하고 있어요'}
+    (failure ? (
+      <div className="routeBanner" role="alert">
+        {failure}
       </div>
     ) : null)
   if (visiting)
     return (
       <>
         {banner}
-        {needsKey && returnToFriend ? (
+        {needsKey && params.get('view') === 'write' ? (
           <main className="pageBody">
             <MemoryKey onOpen={opened} />
-            <Button variant="textBtn" onClick={() => afterUnlock(false)}>
+            <Button variant="textBtn" onClick={() => queryPage({ view: null, access: null })}>
               친구의 페이지로 돌아가기
             </Button>
           </main>
         ) : (
-          <Visitor canSend={signedIn && !needsKey} onJoin={() => open('key')} />
+          <Visitor
+            canSend={signedIn && !needsKey}
+            signedIn={signedIn}
+            onJoin={() => {
+              if (!signedIn) void login(location.pathname)
+            }}
+          />
         )}
       </>
     )
@@ -473,11 +491,12 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         <Hero
           signedIn={signedIn}
           open={open}
+          enter={() => void enter('review')}
           hasDraft={data.answers.some((v) => v.trim())}
           overlay={starting}
         />
         <div id="countdown">
-          <Countdown onOpen={() => open('calendar')} />
+          <Countdown onOpen={(date) => open('calendar', '?date=' + date)} />
         </div>
         <Footer onOpen={() => open('key')} />
       </main>
@@ -486,8 +505,9 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   return (
     <PageFrame
       panel={panel}
+      gated={!signedIn || needsKey}
       open={open}
-      status={signedIn ? (needsKey ? '잠김' : statusText[status]) : undefined}
+      status={signedIn && !needsKey ? statusText[status] : undefined}
       waiting={status === 'loading' || status === 'busy'}
       alert={['offline', 'conflict', 'error'].includes(status)}
     >
@@ -511,17 +531,18 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         </Notice>
       )}
       {!account && !failure ? (
-        <p className="empty">계정을 확인하고 있어요</p>
+        <div className="entryWait" role="status" aria-label="로그인 확인 중" />
       ) : !signedIn ? (
         <Welcome
+          panel={panel}
           message={failure || account?.error || ''}
           busy={starting}
-          onLogin={() => void login(pages[panel].path)}
+          onLogin={() => void login(location.pathname + location.search)}
         />
       ) : needsKey ? (
-        <MemoryKey onOpen={opened} />
+        <MemoryKey onOpen={opened} continueLogin={continueLogin} />
       ) : status === 'loading' ? (
-        <p className="empty">기록을 열고 있어요</p>
+        <div className="entryWait" role="status" aria-label="기록 여는 중" />
       ) : status === 'conflict' ? (
         <section className="stack recovery">
           <h2>두 곳에서 고친 기록이 있어요</h2>

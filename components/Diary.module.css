@@ -1,0 +1,212 @@
+.editor:global(.editor) {
+  --gutter: clamp(16px, 2.2vw, 26px);
+  display: grid;
+  grid-template-areas: 'bar preview' 'tools preview';
+  grid-template-columns: minmax(310px, 40%) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  scroll-margin-top: 10px;
+}
+.toolbar {
+  grid-area: bar;
+  padding: var(--gutter) var(--gutter) 0;
+  background: var(--paper);
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--wash);
+  border-radius: 16px;
+  padding: 4px;
+}
+.tabs button {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 630;
+  min-height: 44px;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--ink);
+}
+.active {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 2px 5px var(--shadow);
+}
+.tools:global(.editing) {
+  grid-area: tools;
+  padding: var(--gutter);
+  min-width: 0;
+  gap: 20px;
+}
+.tools :global(.stickers),
+.tools :global(.covers) {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: clamp(5px, 0.64vw, 8px);
+}
+.tools :global(.textBtn),
+.tools :global(.upload) {
+  min-height: 42px;
+}
+.preview {
+  grid-area: preview;
+  min-width: 0;
+}
+.sheet {
+  position: sticky;
+  top: 20px;
+}
+.sheet :global(.paper) {
+  transition: background-color 0.32s ease;
+}
+.expand:global(.textBtn) {
+  display: none;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+  padding: 8px 8px 0 0;
+}
+.photos > div {
+  position: relative;
+}
+.pick {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  display: block;
+  aspect-ratio: 1;
+}
+.pick[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 4px var(--blue);
+}
+.pick img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  display: block;
+  object-fit: cover;
+}
+.pick span {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  color: white;
+  background: #102239df;
+  font-size: 11px;
+  font-weight: 700;
+}
+.remove {
+  position: absolute;
+  right: -8px;
+  top: -8px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: 0 1px 5px var(--shadow);
+}
+.sharing > b {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+.sharing > p {
+  margin: 5px 0 14px;
+  font-size: 14px;
+}
+.sharing label {
+  padding: 10px 0;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.tools p.privacy {
+  padding: 12px 15px;
+  background: var(--mist);
+  border-radius: 13px;
+  font-size: 14px;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .editor:global(.editor) {
+    grid-template-areas: 'bar' 'preview' 'tools';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    --gutter: clamp(14px, 4.8vw, 24px);
+  }
+  .toolbar {
+    padding-block: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+  .sheet {
+    position: static;
+  }
+  .preview:global(.preview) {
+    padding: var(--gutter);
+  }
+  .preview[data-full='false'] :global(.paper) {
+    max-width: 340px;
+    padding: 14px 18px;
+  }
+  .preview[data-full='false'] :global(.paper) > :not(header, :global(.stickerArea)) {
+    display: none;
+  }
+  .preview[data-full='false'] :global(.stickerArea) {
+    margin: 8px auto 0;
+    padding-bottom: 4px;
+  }
+  .preview[data-full='false'] :global(.instant) {
+    width: min(66%, 144px);
+  }
+  .preview[data-full='false'] :global(.instant span) {
+    padding: 6px 0;
+  }
+  .preview[data-full='false'] :global(.instant:before) {
+    height: 14px;
+    top: -6px;
+  }
+  .expand:global(.textBtn) {
+    display: flex;
+    min-height: 42px;
+    margin: 12px auto -8px;
+    color: var(--accent);
+  }
+  .expand span {
+    display: grid;
+  }
+  .sharing label {
+    min-width: 0;
+  }
+}
+@media (max-width: 355px) {
+  .tools :global(.stickers),
+  .tools :global(.covers) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .tools :global(.stickers button) {
+    padding: 5px;
+  }
+}

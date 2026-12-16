@@ -9,6 +9,7 @@ import {
   Mail,
   Monitor,
   MousePointer2,
+  Orbit,
   Paintbrush,
   RotateCcw,
   Search,
@@ -27,6 +28,8 @@ import {
   LoaderCircle,
   LockKeyhole,
 } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { usePageQuery } from '../../lib/use-page-query'
 import { Logo } from '../../components/Hero'
 import { ThemeButton } from '../../components/Atmosphere'
 import Art from '../../components/Art'
@@ -47,7 +50,6 @@ const stories = [
     group: '그래픽',
     name: '스티커',
     label: 'Art',
-    desc: '다이어리 속 그림을 고르고 크기와 각도를 조절해 보세요',
     icon: Sticker,
   },
   {
@@ -55,7 +57,6 @@ const stories = [
     group: '기본 요소',
     name: '색상',
     label: 'Color',
-    desc: '색상을 누르면 현재 테마의 색상 값을 복사해요',
     icon: Paintbrush,
   },
   {
@@ -63,7 +64,6 @@ const stories = [
     group: '기본 요소',
     name: '글자와 선택',
     label: 'Typography',
-    desc: '내가 쓴 문장을 다양한 굵기로 살펴보고 드래그해 보세요',
     icon: CaseSensitive,
   },
   {
@@ -71,15 +71,20 @@ const stories = [
     group: '기본 요소',
     name: '간격과 모서리',
     label: 'Spacing',
-    desc: '같은 글이 여백과 모서리에 따라 어떻게 달라지는지 비교해 보세요',
     icon: Ruler,
+  },
+  {
+    id: 'motion',
+    group: '기본 요소',
+    name: '움직임',
+    label: 'Framer Motion',
+    icon: Orbit,
   },
   {
     id: 'button',
     group: '컴포넌트',
     name: '버튼',
     label: 'Button',
-    desc: '버튼을 누르거나 키보드로 선택해 동작을 확인하세요',
     icon: MousePointer2,
   },
   {
@@ -87,7 +92,6 @@ const stories = [
     group: '컴포넌트',
     name: '선택 버튼 묶음',
     label: 'ChoiceGroup',
-    desc: '여기서 고른 한 단어로 회고와 다이어리를 시작해요',
     icon: ListFilter,
   },
   {
@@ -95,7 +99,6 @@ const stories = [
     group: '컴포넌트',
     name: '체크박스',
     label: 'CheckField',
-    desc: '문구를 누르거나 스페이스 키로 선택을 바꿔 보세요',
     icon: SquareCheck,
   },
   {
@@ -103,7 +106,6 @@ const stories = [
     group: '장면',
     name: '회고 질문',
     label: 'Review',
-    desc: '질문을 넘기며 남긴 답이 다이어리 예제에도 이어져요',
     icon: TextCursorInput,
   },
   {
@@ -111,7 +113,6 @@ const stories = [
     group: '장면',
     name: '다이어리',
     label: 'PageCard',
-    desc: '종이 색을 바꾸거나 스티커를 직접 끌어서 옮겨 보세요',
     icon: BookHeart,
   },
   {
@@ -119,7 +120,6 @@ const stories = [
     group: '장면',
     name: '편지 접기',
     label: 'LetterPaper',
-    desc: '마음을 담아 쓴 편지를 봉투에 넣어 보세요',
     icon: Mail,
   },
 ] as const
@@ -159,9 +159,7 @@ function useTokens() {
         ...spaces.map((i) => 'space-' + i),
         ...radii.map(([r]) => 'radius-' + r),
       ]
-      set(
-        Object.fromEntries(names.map((name) => [name, computed.getPropertyValue('--' + name).trim()])),
-      )
+      set(Object.fromEntries(names.map((name) => [name, computed.getPropertyValue('--' + name).trim()])))
     }
     read()
     const observer = new MutationObserver(read)
@@ -220,6 +218,10 @@ function Playground({
   phone: boolean
   resize: (phone: boolean) => void
 }) {
+  const reduce = useReducedMotion()
+  const [stiffness, tension] = useState(380)
+  const [damping, damp] = useState(21)
+  const [flipped, flip] = useState(false)
   const [size, scale] = useState(184)
   const [angle, rotate] = useState(-12)
   const [image, pick] = useState('star')
@@ -254,10 +256,15 @@ function Playground({
     }
   }
   const examples = {
+    motion: `<motion.button onClick={() => flip(!flipped)}
+  animate={{ rotate: flipped ? 13 : -13, x: flipped ? 45 : -45 }}
+  transition={{ type: 'spring', stiffness: ${stiffness}, damping: ${damping} }}>
+  <Art id="planet" size={90} />
+</motion.button>`,
     stickers: `<span style={{ display: 'inline-block', rotate: '${angle}deg' }}>\n  <Art id="${image}" size={${size}} />\n</span>`,
     card: '<PageCard page={diary} edit={change} />',
     letter: '<LetterPaper defaultFrom="하루" defaultText="올해의 마지막 눈이 올 때" />',
-    review: '<Review diary={diary} change={change} finish={finish} />',
+    review: '<Review embedded diary={diary} change={change} finish={finish} />',
     button: `<Button variant="${variant}" aria-pressed={active} onClick={() => toggle(!active)}${disabled ? ' disabled' : ''}${busy ? ' busy busyLabel="기억하는 중"' : ''}>\n  {active ? '기억했어요' : '기억하기'}\n</Button>`,
     field: `<CheckField checked={checked} onChange={check}${disabled ? ' disabled' : ''}>\n  회고 카드에 이 답변 담기\n</CheckField>`,
     choice: `<ChoiceGroup label="한 단어" options={options} value={answer} onChange={update} className="pills" variant="pill"${disabled ? ' disabled' : ''} />`,
@@ -290,12 +297,7 @@ function Playground({
               <Smartphone />
             </IconButton>
           </div>
-          <IconButton
-            title="점선 격자"
-            label="점선 격자"
-            aria-pressed={grid}
-            onClick={() => showGrid(!grid)}
-          >
+          <IconButton title="점선 격자" label="점선 격자" aria-pressed={grid} onClick={() => showGrid(!grid)}>
             <Grid3X3 />
           </IconButton>
           <IconButton title="예제 초기화" label="예제 초기화" onClick={reset}>
@@ -304,7 +306,18 @@ function Playground({
         </div>
         <div className={s.view} data-grid={grid} data-phone={phone}>
           <div className={s.stage} data-id={id}>
-            {id === 'stickers' ? (
+            {id === 'motion' ? (
+              <motion.button
+                type="button"
+                aria-label="토성 움직이기"
+                aria-pressed={flipped}
+                onClick={() => flip(!flipped)}
+                animate={{ rotate: flipped ? 13 : -13, x: flipped ? 45 : -45 }}
+                transition={reduce ? { duration: 0 } : { type: 'spring', stiffness, damping }}
+              >
+                <Art id="planet" size={90} decorative />
+              </motion.button>
+            ) : id === 'stickers' ? (
               <figure className={s.figure}>
                 <div className={s.cross} style={{ '--degree': angle + 'deg' } as CSSProperties}>
                   <Art id={image} size={size} />
@@ -336,9 +349,7 @@ function Playground({
                     <small>
                       {['큰 제목', '제목', '본문'][i]} · Pretendard GOV {w}
                     </small>
-                    <p
-                      style={{ fontWeight: w, fontSize: ['clamp(28px,7cqi,46px)', '24px', '16px'][i] }}
-                    >
+                    <p style={{ fontWeight: w, fontSize: ['clamp(28px,7cqi,46px)', '24px', '16px'][i] }}>
                       {value || 'Adieu 2026'}
                     </p>
                   </div>
@@ -394,14 +405,11 @@ function Playground({
               <PageCard page={diary} edit={change} />
             ) : id === 'review' ? (
               <div className={s.real}>
-                <Review diary={diary} change={change} finish={() => go('card')} />
+                <Review embedded diary={diary} change={change} finish={() => go('card')} />
               </div>
             ) : (
               <div className={s.mail}>
-                <LetterPaper
-                  defaultFrom="하루"
-                  defaultText={'올해의 마지막 눈이 올 때\n네 옆에 있고 싶어'}
-                />
+                <LetterPaper defaultFrom="하루" defaultText={'올해의 마지막 눈이 올 때\n네 옆에 있고 싶어'} />
               </div>
             )}
           </div>
@@ -414,21 +422,23 @@ function Playground({
           속성
         </h2>
         <div className={s.controls}>
-          {id === 'stickers' ? (
+          {id === 'motion' ? (
+            <>
+              <RangeControl label="탄성" min={100} max={600} value={stiffness} onChange={tension} suffix="" />
+              <RangeControl label="감쇠" min={10} max={50} value={damping} onChange={damp} suffix="" />
+              <Button variant="solid" onClick={() => flip(!flipped)}>
+                토성 옮기기
+              </Button>
+              {reduce && <small>기기에서 동작 줄이기를 사용 중이에요</small>}
+            </>
+          ) : id === 'stickers' ? (
             <>
               <div className={s.choiceTitle}>
                 스티커 <strong>{stickerLabel(image)}</strong>
               </div>
               <StickerPalette className={s.album} size={44} selected={image} onPick={pick} />
               <RangeControl label="크기" min={48} max={208} value={size} onChange={scale} suffix="px" />
-              <RangeControl
-                label="기울기"
-                min={-90}
-                max={90}
-                value={angle}
-                onChange={rotate}
-                suffix="°"
-              />
+              <RangeControl label="기울기" min={-90} max={90} value={angle} onChange={rotate} suffix="°" />
             </>
           ) : id === 'color' ? (
             <>
@@ -446,12 +456,7 @@ function Playground({
             <>
               <label>
                 문장
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={value}
-                  onChange={(e) => type(e.target.value)}
-                />
+                <input type="text" maxLength={80} value={value} onChange={(e) => type(e.target.value)} />
               </label>
               <p>짧은 제목은 촘촘하게, 긴 문장은 줄 간격을 넉넉하게 두어요</p>
             </>
@@ -564,9 +569,7 @@ function Playground({
       </section>
       <div role="status" className={s.feedback}>
         {copied}
-        {copied && !copied.endsWith('복사 완료') && (
-          <Button onClick={() => note('')}>닫기</Button>
-        )}
+        {copied && !copied.endsWith('복사 완료') && <Button onClick={() => note('')}>닫기</Button>}
       </div>
     </div>
   )
@@ -575,7 +578,10 @@ function Playground({
 export default function Studio() {
   const [current, choose] = useState('stickers')
   const [q, search] = useState('')
-  const [phone, resize] = useState(false)
+  const [params, query] = usePageQuery()
+  const phone = params.get('size') === 'phone'
+  const resize = (small: boolean) => query({ size: small ? 'phone' : null })
+  const reduce = useReducedMotion()
   const [key, reset] = useState(0)
   const [hidden, hide] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -670,7 +676,7 @@ export default function Studio() {
                   {items.map((item) => (
                     <a
                       key={item.id}
-                      href={'#' + item.id}
+                      href={(phone ? '?size=phone' : '') + '#' + item.id}
                       onClick={(e) => {
                         if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
                           e.preventDefault()
@@ -703,8 +709,9 @@ export default function Studio() {
           </IconButton>
           {story.group} <ChevronRight size={14} /> <span>{story.label}</span>
         </div>
-        <h1>{story.name}</h1>
-        <p>{story.desc}</p>
+        <motion.h1 key={story.id} initial={reduce ? false : { x: -9 }} animate={{ x: 0 }}>
+          {story.name}
+        </motion.h1>
         <Playground
           story={story}
           key={key}

@@ -840,8 +840,8 @@ test("interrupted, inconsistent PRF or racing writes leave the old account reada
     enroll(
       state,
       "migrate",
-      (text) => {
-        if (text.includes("두 번째")) controller.abort();
+      (step) => {
+        if (step === "check") controller.abort();
       },
       controller.signal,
     ),
@@ -930,8 +930,8 @@ test("protected writes and key rotation survive loss, oversized inputs and a los
     enroll(
       state,
       "rotate",
-      (msg) => {
-        if (msg.includes("두 번째")) abort.abort();
+      (step) => {
+        if (step === "check") abort.abort();
       },
       abort.signal,
     ),

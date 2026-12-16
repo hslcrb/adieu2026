@@ -28,7 +28,8 @@ import { fresh } from './diary'
 
 type PublicSlot = Pick<Slot, 'box' | 'salt' | 'id'> & { generation: number }
 type Snapshot = Awaited<ReturnType<typeof migrationSnapshot>>
-type Report = (message: string) => void
+export type EnrollmentStep = 'register' | 'probe' | 'stage' | 'check' | 'commit'
+type Report = (step: EnrollmentStep) => void
 const random = () => encodePasskeyValue(crypto.getRandomValues(new Uint8Array(32)))
 const damaged = () => new MemoryError('damaged')
 const bind = (
@@ -136,7 +137,7 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
   let created: Uint8Array | null | undefined
   let committed = false
   try {
-    report('패스키를 저장할 곳을 골라 주세요')
+    report('register')
     const options = await challenge('register', state, undefined, action, signal)
     const registration = await registerPasskey({ ...options, signal })
     created = registration.prf
@@ -146,13 +147,10 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
       undefined,
       signal,
     )
-    report('첫 번째 확인 · 방금 만든 패스키로 열쇠를 준비해요')
+    report('probe')
     const probe = await assertion('probe', state, id, signal)
     first = probe.prf
-    if (
-      options.salt !== probe.salt ||
-      (created && encodePasskeyValue(created) !== encodePasskeyValue(first))
-    )
+    if (options.salt !== probe.salt || (created && encodePasskeyValue(created) !== encodePasskeyValue(first)))
       throw damaged()
     const key = add ? current!.master : (local = await createMaster())
     const wrapped = await wrapMaster(key, first, bind(ctx, id, options.salt))
@@ -169,7 +167,7 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
       docs,
       source: action === 'migrate' ? source?.source : undefined,
     }
-    report('암호화된 사본을 임시 보관하고 다시 읽고 있어요')
+    report('stage')
     const { batch } = await memoryCall<{ batch: string }>(
       'stage',
       { ...stage, nextProof, keyring: source?.keyring, login: source?.login },
@@ -185,7 +183,7 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
       JSON.stringify(staged.source) !== JSON.stringify(stage.source)
     )
       throw damaged()
-    report('두 번째 확인 · 같은 패스키로 기록을 다시 여는지 시험해요')
+    report('check')
     const check = await assertion('check', state, id, signal)
     second = check.prf
     if (check.salt !== options.salt) throw damaged()
@@ -199,7 +197,7 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
       if (JSON.stringify(restored) !== JSON.stringify(source.value)) throw damaged()
     }
     if (signal?.aborted || epoch !== lockEpoch()) throw new MemoryError('locked')
-    report('확인한 사본으로 전환하고 있어요')
+    report('commit')
     const updated = await memoryCall<MemoryState>('commit', { batch, nextProof }, undefined, signal)
     committed = true
     if (updated.generation !== ctx.generation || updated.mode !== 'sealed') throw damaged()

@@ -15,3 +15,34 @@ export function pageOf(url: string) {
 export function isPage(url: string) {
   return pageOf(url) !== null
 }
+
+// Only public view selectors may cross the trip to Google. Build a relative
+// path from a known page, never from a URL, arbitrary query, or share fragment.
+const views: Record<Panel, Record<string, RegExp>> = {
+  review: { step: /^[1-7]$/ },
+  calendar: {
+    date: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+    kind: /^(event|book|buy)$/,
+    view: /^(import|export|new|edit)$/,
+    year: /^\d{4}$/,
+    entry: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
+  },
+  inbox: { view: /^(scheduled|self|write)$/, letter: /^[0-9a-f]{32}$/ },
+  diary: { tab: /^(edit|share)$/, preview: /^full$/ },
+  home: { tab: /^(edit|share)$/, preview: /^full$/ },
+  key: { view: /^(delete|add|migrate|rotate|backup)$/ },
+  export: { format: /^(zip|pdf|html|md|json)$/ },
+}
+export function returnPath(value: string) {
+  const [path, search] = value.split('#', 1)[0].split('?', 2)
+  const panel = pageOf(path)
+  if (!panel) return pages.review.path
+  const input = new URLSearchParams(search)
+  const params = new URLSearchParams()
+  const allowed = { ...views[panel], access: /^(recover|lost|cancel)$/ }
+  for (const [name, pattern] of Object.entries(allowed)) {
+    const items = input.getAll(name)
+    if (items.length === 1 && pattern.test(items[0])) params.set(name, items[0])
+  }
+  return pages[panel].path + (params.size ? '?' + params : '')
+}

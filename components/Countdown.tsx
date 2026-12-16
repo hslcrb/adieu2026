@@ -1,8 +1,11 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { usePageQuery } from '../lib/use-page-query'
 import { CalendarDays } from 'lucide-react'
 import { countdownAt, occasions } from '../lib/calendar'
+import { AppLink } from './ui/AppLink'
 import { Button } from './ui/Button'
 import s from './Countdown.module.css'
 
@@ -56,8 +59,12 @@ function CountdownClock({ parts }: { parts: string[] }) {
   )
 }
 
-export default function Countdown({ onOpen }: { onOpen: () => void }) {
-  const [active, setActive] = useState(2)
+export default function Countdown({ onOpen }: { onOpen: (date: string) => void }) {
+  const [params, query] = usePageQuery()
+  const current = occasions.findIndex((day) => day.date === params.get('day'))
+  const active = current < 0 ? 2 : current
+  const setActive = (index: number) => query({ day: occasions[index].date }, { anchor: 'countdown' })
+  const reduce = useReducedMotion()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const now = useNow()
   const id = useId()
@@ -114,18 +121,25 @@ export default function Countdown({ onOpen }: { onOpen: () => void }) {
             </Button>
           ))}
         </div>
-        <div role="tabpanel" id={id + '-panel'} aria-labelledby={tab(active)} className={s.panel}>
+        <motion.div
+          key={active}
+          initial={reduce ? false : { y: 9 }}
+          animate={{ y: 0 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+          role="tabpanel"
+          id={id + '-panel'}
+          aria-labelledby={tab(active)}
+          className={s.panel}
+        >
           <CountdownClock key={active} parts={parts} />
           <p className={s.date} aria-live="polite">
             <strong>{occasion.title}</strong>
-            <time dateTime={occasion.date + 'T00:00:00+09:00'}>
-              {koreanDate(occasion.date)} 00:00 KST 기준
-            </time>
+            <time dateTime={occasion.date + 'T00:00:00+09:00'}>{koreanDate(occasion.date)} 0시</time>
           </p>
-        </div>
-        <Button type="button" className={s.open} onClick={onOpen}>
+        </motion.div>
+        <AppLink href={'/calendar?date=' + occasion.date} className={s.open} go={() => onOpen(occasion.date)}>
           <CalendarDays size={18} strokeWidth={1.7} /> 나의 달력 열기
-        </Button>
+        </AppLink>
       </div>
     </section>
   )

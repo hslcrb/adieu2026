@@ -20,7 +20,11 @@ import {
 import dynamic from 'next/dynamic'
 import { ThemeButton } from './Atmosphere'
 import { CircleUserRound } from 'lucide-react'
-import { IconButton, Button } from './ui/Button'
+import { motion, useReducedMotion } from 'framer-motion'
+import { AppLink } from './ui/AppLink'
+import { navigate, usePageQuery } from '../lib/use-page-query'
+import { pages } from '../lib/routes'
+import { IconButton } from './ui/Button'
 import styles from './Hero.module.css'
 
 import { GoogleLogin } from './member/AccountElements'
@@ -59,14 +63,14 @@ function Glint() {
     </svg>
   )
 }
-export function Logo() {
+export function Logo({ onHome }: { onHome?: () => void } = {}) {
   return (
-    <a className={styles.logo} href="/" aria-label="아듀 2026 처음으로">
+    <AppLink className={styles.logo} href="/" aria-label="아듀 2026 처음으로" go={onHome}>
       <span>Adieu</span> 2026
       <sup>
         <Glint />
       </sup>
-    </a>
+    </AppLink>
   )
 }
 
@@ -197,8 +201,8 @@ function Music() {
     if (!active) return
     const ctx = audio.current!
     const seq = [
-      62, 69, 73, 76, 78, 73, 69, 66, 59, 66, 69, 73, 76, 74, 69, 66, 55, 62, 66, 69, 73, 69, 66, 62, 57,
-      64, 69, 71, 76, 73, 69, 64,
+      62, 69, 73, 76, 78, 73, 69, 66, 59, 66, 69, 73, 76, 74, 69, 66, 55, 62, 66, 69, 73, 69, 66, 62, 57, 64,
+      69, 71, 76, 73, 69, 64,
     ]
     let step = 0
     const note = () => {
@@ -242,30 +246,37 @@ const sections = [
   { panel: 'inbox', icon: Mail, title: '편지함' },
   { panel: 'home', icon: House, title: '미니홈피' },
 ] as const
-function MainNav({ open, signedIn }: { open: (panel: Panel) => void; signedIn: boolean }) {
+type Navigation = { open: (panel: Panel) => void; signedIn: boolean; enter: () => void; overlay: boolean }
+function MainNav({ open, signedIn, enter, overlay }: Navigation) {
+  const link = (p: Panel) => ({ href: pages[p].path, go: () => open(p) })
   return (
     <header className={styles.header}>
-      <Logo />
+      <Logo
+        onHome={() => {
+          navigate('/')
+          window.scrollTo({ top: 0 })
+        }}
+      />
       <nav aria-label="나의 2026">
         {sections.map(({ panel, title, icon: Icon }) => (
-          <Button
+          <AppLink
             key={panel}
             className={panel === 'home' ? styles.home : undefined}
-            onClick={() => open(panel)}
+            {...link(panel)}
             aria-label={title}
           >
             <Icon />
             <span>{title}</span>
-          </Button>
+          </AppLink>
         ))}
         <ThemeButton />
         {signedIn ? (
-          <Button className={styles.member} onClick={() => open('key')} aria-label="내 계정">
+          <AppLink className={styles.member} {...link('key')} aria-label="내 계정">
             <CircleUserRound />
             <span>내 계정</span>
-          </Button>
+          </AppLink>
         ) : (
-          <GoogleLogin className={styles.member} onClick={() => open('key')} />
+          <GoogleLogin className={styles.member} onClick={enter} busy={overlay} />
         )}
       </nav>
     </header>
@@ -273,33 +284,41 @@ function MainNav({ open, signedIn }: { open: (panel: Panel) => void; signedIn: b
 }
 function BackgroundPicker({ scene, select }: { scene: number; select: (n: number) => void }) {
   const Scene = sceneIcons[scene]
+  const reduce = useReducedMotion()
   return (
     <div className={styles.scene}>
       <IconButton label="이전 배경" onClick={() => select((scene + names.length - 1) % names.length)}>
         <ChevronLeft size={17} />
       </IconButton>
-      <span key={scene}>
+      <motion.span
+        key={scene}
+        initial={reduce ? false : { x: 7 }}
+        animate={{ x: 0 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 21 }}
+        aria-live="polite"
+      >
         <Scene size={16} />
         {names[scene]}
-      </span>
+      </motion.span>
       <IconButton label="다음 배경" onClick={() => select((scene + 1) % names.length)}>
         <ChevronRight size={17} />
       </IconButton>
     </div>
   )
 }
+const scenes = ['memories', 'night', 'spring', 'sea']
 export default function Hero({
+  enter: onEnter,
   open,
   hasDraft,
   overlay,
   signedIn,
-}: {
-  open: (p: Panel) => void
-  hasDraft: boolean
-  overlay: boolean
-  signedIn: boolean
-}) {
-  const [scene, setScene] = useState(0)
+}: Navigation & { hasDraft: boolean }) {
+  const [params, query] = usePageQuery()
+  const picked = scenes.indexOf(params.get('scene') ?? '')
+  const [cycle, setCycle] = useState(0)
+  const scene = picked >= 0 ? picked : cycle
+  const reduce = useReducedMotion()
   const [pause, toggle] = useState(false)
   const [peek, show] = useState(false)
   const [launch, begin] = useState(false)
@@ -323,10 +342,10 @@ export default function Hero({
     }
   }, [])
   useEffect(() => {
-    if (paused || peek || launch) return
-    const id = setTimeout(() => setScene((s) => (s + 1) % 4), scene === 0 ? 17000 : 10000)
+    if (paused || peek || launch || picked >= 0) return
+    const id = setTimeout(() => setCycle((s) => (s + 1) % 4), scene === 0 ? 17000 : 10000)
     return () => clearTimeout(id)
-  }, [scene, paused, peek, launch])
+  }, [scene, paused, peek, launch, picked])
   const enter = () => {
     if (locked.current || peek) return
     change(count.current++ % 3)
@@ -338,12 +357,12 @@ export default function Hero({
     begin(true)
     timer.current = setTimeout(
       () => {
-        open('review')
+        onEnter()
         begin(false)
         show(false)
         locked.current = false
       },
-      pause ? 20 : 750,
+      pause || reduce ? 0 : 390,
     )
   }
   return (
@@ -364,7 +383,7 @@ export default function Hero({
         <MemoryField paused={paused || !!scene} />
       </div>
       <div className={styles.portal}>{(peek || launch) && <Portal kind={kind} />}</div>
-      <MainNav open={open} signedIn={signedIn} />
+      <MainNav open={open} signedIn={signedIn} enter={onEnter} overlay={overlay} />
       <div className={styles.copy}>
         <h1>
           2026년, 나에겐
@@ -383,8 +402,13 @@ export default function Hero({
           <span>당신에게 올해는 </span>
           <span>어떤 의미였나요?</span>
         </p>
-        <button
+        <motion.button
           className={styles.start}
+          disabled={overlay}
+          aria-busy={overlay}
+          whileHover={reduce ? undefined : { scale: 1.055 }}
+          whileTap={reduce ? undefined : { scale: 0.935 }}
+          transition={{ type: 'spring', stiffness: 480, damping: 20 }}
           onPointerEnter={enter}
           onFocus={(e) => {
             if (e.currentTarget.matches(':focus-visible')) enter()
@@ -396,11 +420,11 @@ export default function Hero({
         >
           {hasDraft ? '나의 2026 이어 쓰기' : '나의 2026 돌아보기'}
           <ArrowRight size={21} strokeWidth={2.3} />
-        </button>
+        </motion.button>
       </div>
       <div className={styles.bottom}>
-        <BackgroundPicker scene={scene} select={setScene} />
-        <a href="#countdown" aria-label="기념일 카운트다운으로">
+        <BackgroundPicker scene={scene} select={(i) => query({ scene: scenes[i] }, { anchor: 'top' })} />
+        <a href={(params.size ? '?' + params : '') + '#countdown'} aria-label="기념일 카운트다운으로">
           <ArrowDown size={21} />
         </a>
         <div className={styles.controls}>

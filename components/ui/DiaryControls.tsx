@@ -1,3 +1,5 @@
+import { useId } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Check } from 'lucide-react'
 import { stickers, themes } from '../../lib/diary'
 import { stickerLabel } from '../../lib/stickers'
@@ -6,13 +8,9 @@ import { IconButton } from './Button'
 
 const colors = ['버터', '복숭아', '아이보리', '민트', '하늘']
 
-export function PaperSwatches({
-  value,
-  onChange,
-}: {
-  value: number
-  onChange: (index: number) => void
-}) {
+export function PaperSwatches({ value, onChange }: { value: number; onChange: (index: number) => void }) {
+  const id = useId()
+  const reduced = useReducedMotion()
   return (
     <div className="pills" role="group" aria-label="종이 색">
       {themes.map((color, index) => (
@@ -24,7 +22,15 @@ export function PaperSwatches({
           style={{ background: color }}
           onClick={() => onChange(index)}
         >
-          {value === index && <Check size={17} />}
+          {value === index && (
+            <motion.span
+              style={{ display: 'grid' }}
+              layoutId={reduced ? undefined : id}
+              transition={{ type: 'spring', stiffness: 450, damping: 30 }}
+            >
+              <Check size={17} />
+            </motion.span>
+          )}
         </IconButton>
       ))}
     </div>

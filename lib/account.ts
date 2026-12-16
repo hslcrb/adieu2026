@@ -1,7 +1,7 @@
 import { keySession } from './memory-session'
 import type { Mode } from './memory-types'
 import { accountProof, clearLocalVault, legacyFor, useSessionKey, revokeLegacyShares } from './vault'
-import { isPage } from './routes'
+import { returnPath } from './routes'
 
 export type AccountState = {
   signedIn: boolean
@@ -9,6 +9,8 @@ export type AccountState = {
   error?: string
   destination?: string
   friendReturn?: boolean
+  friendWindow?: boolean
+  continueWithPasskey?: boolean
   mode?: Mode
   vault?: string
 }
@@ -58,9 +60,8 @@ async function auth<T>(path: string, body?: object): Promise<T> {
 }
 
 const issues: Record<string, string> = {
-  cancelled: 'Google 인증이 취소됐어요. 계속하려면 계정을 다시 선택해 주세요',
-  state:
-    '인증을 시작한 브라우저와 연결이 끊겼어요. 같은 브라우저에서 쿠키를 허용하고 한 탭에서 다시 시작해 주세요',
+  cancelled: 'Google 인증이 취소됐어요',
+  state: '로그인이 끊겼어요. 쿠키를 허용하고 다시 시도해 주세요',
   expired: '인증 시간이 지났어요. Google에서 다시 인증해 주세요',
   client: 'Google 로그인 설정을 확인해야 해요. 도움말의 문의처에 G04를 알려 주세요',
   grant: 'Google에서 로그인 요청의 유효기간이 지났거나 이미 처리됐어요. 처음부터 다시 시도해 주세요',
@@ -68,7 +69,7 @@ const issues: Record<string, string> = {
   network: 'Google 인증 서버에 연결하지 못했어요. 문제가 계속되면 G10을 알려 주세요',
   request: 'Google에서 로그인 요청을 거절했어요. 도움말의 문의처에 G11을 알려 주세요',
   token: 'Google의 본인 확인 정보를 검증하지 못했어요. 다시 시도해도 같다면 G07을 알려 주세요',
-  keys: 'Google 서명 확인용 키를 가져오지 못했어요. 잠시 후 다시 시도해 주세요',
+  keys: 'Google에 연결하지 못했어요. 잠시 후 다시 시도해 주세요',
   storage: 'Google 인증은 끝났지만 보관함 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요',
   cookie: 'Google 인증 후 연결 정보가 사라졌어요. 브라우저에서 사이트 쿠키를 허용하고 다시 로그인해 주세요',
   invalid: '이전 로그인 요청을 마무리하지 못했어요. Google에서 다시 시작해 주세요',
@@ -78,16 +79,17 @@ export function googleProblem(result: string | null) {
 }
 
 const friendReturn = 'friend'
+const friendWindow = 'friend-window'
 const sharedPath = /^\/(?:home|result)\/[\w-]{43}\/?(?:#.*)?$/
-function returnedTo() {
+export function pendingDestination() {
   let dest = ''
   try {
     dest = sessionStorage.getItem(returnKey) || ''
-    sessionStorage.removeItem(returnKey)
   } catch {}
   // Earlier versions stored the whole link. Discard the fragment on sight.
+  if (dest === friendWindow) return { destination: '/account', friendReturn: true, friendWindow: true }
   if (dest === friendReturn || sharedPath.test(dest)) return { destination: '/account', friendReturn: true }
-  return { destination: isPage(dest) ? dest : '/review' }
+  return { destination: returnPath(dest) }
 }
 
 let revision = 0
@@ -105,18 +107,16 @@ async function inspectAccount(epoch: number): Promise<AccountState> {
   assertCurrent()
   const outcome =
     typeof window !== 'undefined' ? new URLSearchParams(location.search).get('adieu_google') : null
-  const route = outcome ? returnedTo() : {}
-  if (!outcome && typeof window !== 'undefined') {
+  const route = outcome ? pendingDestination() : {}
+  if (typeof window !== 'undefined') {
     try {
-      if (sessionStorage.getItem(returnKey)?.includes('#')) sessionStorage.removeItem(returnKey)
+      if (outcome || sessionStorage.getItem(returnKey)?.includes('#')) sessionStorage.removeItem(returnKey)
     } catch {}
   }
-  const state = { signedIn: false, googleEnabled: status.googleEnabled, ...route }
-  const error = googleProblem(
-    outcome === 'ready' && !status.pending && !status.signedIn ? 'cookie' : outcome,
-  )
+  const state: AccountState = { signedIn: false, googleEnabled: status.googleEnabled, ...route }
+  const error = googleProblem(outcome === 'ready' && !status.pending && !status.signedIn ? 'cookie' : outcome)
   if (error) return { ...state, error }
-  const redeem = status.pending && (outcome === 'ready' || typeof window === 'undefined')
+  const redeem = status.pending === true && (outcome === 'ready' || typeof window === 'undefined')
   if (!redeem && (!status.signedIn || !status.googleLinked)) return state
   const expected = redeem ? status.target : status.vault
   // An active session can belong to a different account than a pending ticket.
@@ -141,7 +141,13 @@ async function inspectAccount(epoch: number): Promise<AccountState> {
   else if (keySession()?.vault !== result.vault) await clearLocalVault()
   assertCurrent()
   if (redeem) notifyTabs()
-  return { ...state, signedIn: true, mode, vault: result.vault }
+  return {
+    ...state,
+    signedIn: true,
+    mode,
+    vault: result.vault,
+    continueWithPasskey: redeem && mode === 'sealed' && !state.friendReturn,
+  }
 }
 
 // Deduplicate React's repeated mount without letting an old completion clear a newer request.
@@ -192,7 +198,7 @@ export async function startGoogle(destination = '/review'): Promise<void> {
     const { url } = await auth<{ url: string }>('google/start', {})
     if (new URL(url).origin !== 'https://accounts.google.com')
       throw new Error('Google 주소를 확인하지 못했어요')
-    const next = friend ? friendReturn : isPage(destination) ? destination : '/review'
+    const next = popup ? friendWindow : friend ? friendReturn : returnPath(destination)
     if (popup?.closed) throw new Error('로그인 창을 닫았어요. 다시 시도해 주세요')
     try {
       const storage = popup ? popup.sessionStorage : sessionStorage

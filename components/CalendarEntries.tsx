@@ -1,14 +1,6 @@
 import { useState } from 'react'
-import {
-  BookOpen,
-  CalendarDays,
-  Check,
-  Pencil,
-  Plus,
-  ShoppingBag,
-  Sparkles,
-  Trash2,
-} from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { BookOpen, CalendarDays, Check, Pencil, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react'
 import { kinds, validDay, type Entry } from '../lib/calendar'
 import { Button, IconButton } from './ui/Button'
 import s from './Calendar.module.css'
@@ -56,33 +48,56 @@ export function EntryKinds({
 }
 
 type EditorProps = {
-  draft: Entry
-  error: string
-  setDraft: (entry: Entry | null) => void
+  entry?: Entry
+  date: string
+  kind: Kind
+  setKind: (kind: Kind) => void
   select: (date: string) => void
-  update: (remove?: boolean) => void
+  close: () => void
+  update: (draft: Entry, remove?: boolean) => string
 }
 
-export function EntryEditor({ draft, setDraft, error, select, update }: EditorProps) {
+export function EntryEditor({ entry, date, kind, setKind, select, close, update }: EditorProps) {
+  const reduce = useReducedMotion()
+  const [title, setTitle] = useState(entry?.title ?? '')
+  const [note, setNote] = useState(entry?.note ?? '')
+  const [time, setTime] = useState(entry?.time ?? '')
+  const [clearedDate, setClearedDate] = useState('')
+  const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const draft = {
+    id: entry?.id ?? '',
+    date: date === clearedDate ? '' : date,
+    title,
+    note,
+    kind,
+    ...(time ? { time } : {}),
+  }
   return (
-    <form
+    <motion.form
+      initial={reduce ? false : { opacity: 0, y: 12, rotate: -0.5 }}
+      animate={{ opacity: 1, y: 0, rotate: 0 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
       className={s.form}
+      onChange={() => {
+        setError('')
+        setConfirmDelete(false)
+      }}
       onSubmit={(e) => {
         e.preventDefault()
-        update()
+        if (!confirmDelete) setError(update(draft))
       }}
     >
-      <EntryKinds value={draft.kind} onChange={(kind) => setDraft({ ...draft, kind })} />
+      <EntryKinds value={kind} onChange={setKind} />
       <label>
-        {draft.kind === 'book' ? '책 제목' : '제목'}
+        {kind === 'book' ? '책 제목' : kind === 'buy' ? '물건 이름' : '제목'}
         <input
           autoFocus
           required
           maxLength={300}
-          value={draft.title}
-          placeholder={placeholders[draft.kind]}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+          value={title}
+          placeholder={placeholders[kind]}
+          onChange={(e) => setTitle(e.target.value)}
         />
       </label>
       <div className={s.dates}>
@@ -96,18 +111,16 @@ export function EntryEditor({ draft, setDraft, error, select, update }: EditorPr
             value={draft.date}
             onChange={(e) => {
               const day = e.target.value
-              if (validDay(day)) select(day)
-              else setDraft({ ...draft, date: day })
+              if (validDay(day)) {
+                setClearedDate('')
+                select(day)
+              } else setClearedDate(date)
             }}
           />
         </label>
         <label>
           시간 <small>선택</small>
-          <input
-            type="time"
-            value={draft.time || ''}
-            onChange={(e) => setDraft({ ...draft, time: e.target.value })}
-          />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </label>
       </div>
       <label>
@@ -115,8 +128,8 @@ export function EntryEditor({ draft, setDraft, error, select, update }: EditorPr
         <textarea
           rows={3}
           maxLength={2000}
-          value={draft.note}
-          onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
           placeholder="기억하고 싶은 한마디"
         />
       </label>
@@ -132,7 +145,7 @@ export function EntryEditor({ draft, setDraft, error, select, update }: EditorPr
             <Button className={s.link} onClick={() => setConfirmDelete(false)}>
               취소
             </Button>
-            <Button className={s.delete} onClick={() => update(true)}>
+            <Button className={s.delete} onClick={() => setError(update(draft, true))}>
               삭제
             </Button>
           </>
@@ -143,7 +156,7 @@ export function EntryEditor({ draft, setDraft, error, select, update }: EditorPr
                 <Trash2 size={18} />
               </IconButton>
             )}
-            <Button className={s.outline} onClick={() => setDraft(null)}>
+            <Button className={s.outline} onClick={close}>
               취소
             </Button>
             <Button type="submit" className={s.solid}>
@@ -153,7 +166,7 @@ export function EntryEditor({ draft, setDraft, error, select, update }: EditorPr
           </>
         )}
       </div>
-    </form>
+    </motion.form>
   )
 }
 
@@ -168,9 +181,15 @@ export function EntryList({
   edit: (entry?: Entry) => void
   notice: string
 }) {
+  const reduce = useReducedMotion()
   return (
     <>
-      <div className={s.entries}>
+      <motion.div
+        className={s.entries}
+        initial={reduce ? false : { opacity: 0.35, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.16 }}
+      >
         {visible.map((entry) => {
           const Icon = icons[entry.kind]
           return (
@@ -194,18 +213,23 @@ export function EntryList({
             <span>
               <Sparkles size={29} strokeWidth={1.65} />
             </span>
-            {filter ? '이달엔 아직 기록이 없어요' : '이날은 무엇을 남길까요?'}
+            {filter ? '이달엔 아직 기록이 없어요' : '어떤 하루였나요?'}
           </div>
         )}
-      </div>
+      </motion.div>
       <Button className={s.add} onClick={() => edit()}>
         <Plus size={19} strokeWidth={2.6} />
         {filter ? kinds[filter] + ' 추가' : '기록 추가'}
       </Button>
       {notice && (
-        <div className={s.notice} role="status">
+        <motion.div
+          className={s.notice}
+          role="status"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
           {notice}
-        </div>
+        </motion.div>
       )}
     </>
   )

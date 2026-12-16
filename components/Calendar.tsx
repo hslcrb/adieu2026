@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   ChevronDown,
   ChevronLeft,
@@ -25,6 +26,7 @@ import {
   validDay,
   type Entry,
 } from '../lib/calendar'
+import { usePageQuery } from '../lib/use-page-query'
 import { Button, IconButton } from './ui/Button'
 import { ChoiceGroup } from './ui/ChoiceGroup'
 import { EntryEditor, EntryKinds, EntryList } from './CalendarEntries'
@@ -35,6 +37,8 @@ type Kind = Entry['kind']
 type Props = { entries: Entry[]; onChange: (entries: Entry[]) => void }
 const labels = ['일', '월', '화', '수', '목', '금', '토']
 const choices = Object.keys(kinds) as Kind[]
+const spring = { type: 'spring', stiffness: 450, damping: 31 } as const
+const closePanel = { view: null, year: null, entry: null }
 
 function dayLabel(date: string) {
   const d = atMidnight(date)
@@ -107,13 +111,21 @@ function MonthPicker({
 }
 
 export default function Calendar({ entries, onChange }: Props) {
+  const [params, setQuery] = usePageQuery()
+  const reduce = useReducedMotion()
+  const layoutId = useId()
   const [today, setToday] = useState(koreaToday)
-  const [date, setDate] = useState(today)
-  const [filter, setFilter] = useState<Kind | null>(null)
-  const [pickerYear, setPickerYear] = useState<number | null>(null)
-  const [draft, setDraft] = useState<Entry | null>(null)
-  const [transfer, setTransfer] = useState<'import' | 'export' | null>(null)
-  const [error, setError] = useState('')
+  const view = params.get('view')
+  const transfer = view === 'import' || view === 'export' ? view : null
+  const requestedYear = params.get('year') || ''
+  const pickerYear = /^[1-9]\d{3}$/.test(requestedYear) ? Number(requestedYear) : null
+  const entryId = params.get('entry')
+  const entry = view === 'edit' ? entries.find((item) => item.id === entryId) : undefined
+  const editing = view === 'new' || !!entry
+  const requestedDay = params.get('date') || ''
+  const date = validDay(requestedDay) ? requestedDay : entry?.date || today
+  const kind = choices.find((k) => k === params.get('kind')) ?? null
+  const filter = editing ? null : kind
   const [notice, setNotice] = useState('')
   const selected = useRef<HTMLButtonElement>(null)
   const month = date.slice(0, 7)
@@ -140,14 +152,19 @@ export default function Calendar({ entries, onChange }: Props) {
     const interval = window.setInterval(() => setToday(koreaToday()), 60000)
     return () => window.clearInterval(interval)
   }, [])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 2600)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
-  function select(day: string, keepFilter = false) {
+  function select(day: string, keepFilter = false, replace = false) {
     if (!validDay(day)) return
-    setDate(day)
-    setPickerYear(null)
     setNotice('')
-    if (draft) setDraft({ ...draft, date: day })
-    if (!keepFilter) setFilter(null)
+    setQuery(
+      { date: day, year: null, kind: keepFilter || editing ? kind : null },
+      { replace: editing || pickerYear !== null || replace },
+    )
   }
   function navigate(e: KeyboardEvent) {
     const deltas: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
@@ -155,31 +172,41 @@ export default function Calendar({ entries, onChange }: Props) {
     e.preventDefault()
     const day = atMidnight(date)
     day.setUTCDate(day.getUTCDate() + deltas[e.key])
-    select(isoDay(day))
+    select(isoDay(day), false, e.repeat)
     requestAnimationFrame(() => selected.current?.focus())
   }
   function edit(entry?: Entry) {
-    setTransfer(null)
     setNotice('')
-    setError('')
-    setDraft(entry || { id: '', date, kind: filter || 'event', title: '', note: '' })
-    if (entry) setDate(entry.date)
-    setFilter(null)
+    setQuery({
+      view: entry ? 'edit' : 'new',
+      entry: entry?.id ?? null,
+      year: null,
+      date: entry?.date ?? date,
+      kind: entry ? null : filter,
+    })
   }
-  function update(remove = false) {
-    if (!draft) return
+  function showDay(day: string) {
+    setQuery({ ...closePanel, kind: null, date: day }, { replace: true })
+  }
+  function toggleTransfer(mode: 'import' | 'export') {
+    const closing = mode === transfer
+    setQuery(
+      { ...closePanel, view: closing ? null : mode, date },
+      { replace: closing || pickerYear !== null },
+    )
+  }
+  function update(draft: Entry, remove = false) {
     const entry = { ...draft, title: draft.title.trim(), id: draft.id || crypto.randomUUID() }
     if (!remove && (!validDay(draft.date) || !entry.title)) {
-      setError('날짜와 제목을 확인해 주세요')
-      return
+      return '날짜와 제목을 확인해 주세요'
     }
     const next = entries.filter((item) => item.id !== draft.id)
     if (!remove) next.push(entry)
-    if (!remove && !calendarFits(next)) return setError(calendarFull)
+    if (!remove && !calendarFits(next)) return calendarFull
     onChange(next)
-    if (!remove) select(entry.date)
-    setDraft(null)
+    showDay(remove ? date : entry.date)
     setNotice(remove ? '기록을 지웠어요' : '기록을 저장했어요')
+    return ''
   }
 
   return (
@@ -188,25 +215,43 @@ export default function Calendar({ entries, onChange }: Props) {
         <Button
           className={s.monthName}
           aria-expanded={pickerYear !== null}
-          onClick={() => setPickerYear(pickerYear === null ? year : null)}
+          onClick={() =>
+            setQuery(
+              { date, year: pickerYear === null ? String(year) : null },
+              { replace: editing || pickerYear !== null },
+            )
+          }
         >
-          {year}년 {monthNum}월 <ChevronDown size={19} />
+          {year}년 {monthNum}월
+          <motion.span
+            className={s.chevron}
+            initial={false}
+            animate={{ rotate: pickerYear === null ? 0 : 180 }}
+            transition={reduce ? { duration: 0 } : spring}
+          >
+            <ChevronDown size={19} />
+          </motion.span>
         </Button>
-        <Pager unit="달" step={(delta) => select(shiftMonth(date, delta), true)}>
+        <Pager
+          unit="달"
+          first={month === '1000-01'}
+          last={month === '9999-12'}
+          step={(delta) => select(shiftMonth(date, delta), true)}
+        >
           <Button onClick={() => select(today)}>오늘</Button>
         </Pager>
         <div className={s.files}>
           <Button
-            disabled={!!draft}
-            onClick={() => setTransfer(transfer === 'import' ? null : 'import')}
+            disabled={editing}
+            onClick={() => toggleTransfer('import')}
             aria-expanded={transfer === 'import'}
           >
             <Upload size={16} />
             가져오기
           </Button>
           <Button
-            disabled={!!draft || !entries.length}
-            onClick={() => setTransfer(transfer === 'export' ? null : 'export')}
+            disabled={editing || (!entries.length && transfer !== 'export')}
+            onClick={() => toggleTransfer('export')}
             aria-expanded={transfer === 'export'}
           >
             <Download size={16} />
@@ -220,19 +265,23 @@ export default function Calendar({ entries, onChange }: Props) {
           mode={transfer}
           entries={entries}
           year={year}
-          close={() => setTransfer(null)}
+          close={() => toggleTransfer(transfer)}
           onImport={(added) => {
             onChange(entries.concat(added))
-            select(added[0].date)
+            showDay(added[0].date)
             setNotice(added.length + '개를 가져왔어요')
-            setTransfer(null)
           }}
         />
       )}
       <div className={s.spread}>
         <div className={s.left}>
           {pickerYear !== null ? (
-            <MonthPicker date={date} year={pickerYear} onYear={setPickerYear} select={select} />
+            <MonthPicker
+              date={date}
+              year={pickerYear}
+              onYear={(year) => setQuery({ year: String(year) }, { replace: true })}
+              select={(day) => select(day, true)}
+            />
           ) : (
             <div className={s.page}>
               <div className={s.week}>
@@ -240,7 +289,16 @@ export default function Calendar({ entries, onChange }: Props) {
                   <span key={label}>{label}</span>
                 ))}
               </div>
-              <div className={s.grid} onKeyDown={navigate} role="group" aria-label="날짜 선택">
+              <motion.div
+                key={month}
+                initial={reduce ? false : { opacity: 0.55, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={spring}
+                className={s.grid}
+                onKeyDown={navigate}
+                role="group"
+                aria-label="날짜 선택"
+              >
                 {monthGrid(date).map((day) => {
                   const active = day === date
                   const items = perDay.get(day) || []
@@ -255,18 +313,21 @@ export default function Calendar({ entries, onChange }: Props) {
                       aria-current={day === today ? 'date' : undefined}
                       aria-label={
                         validDay(day)
-                          ? dayLabel(day) +
-                            ' ' +
-                            (milestones[day] || '') +
-                            ' 기록 ' +
-                            items.length +
-                            '개'
+                          ? dayLabel(day) + ' ' + (milestones[day] || '') + ' 기록 ' + items.length + '개'
                           : undefined
                       }
                       data-adjacent={!day.startsWith(month)}
                       disabled={!validDay(day)}
                       onClick={() => select(day)}
                     >
+                      {active && (
+                        <motion.span
+                          aria-hidden
+                          className={s.selection}
+                          layoutId={reduce ? undefined : layoutId + month}
+                          transition={spring}
+                        />
+                      )}
                       {milestones[day] && (
                         <span className={s.sticker}>
                           <Sticker size={15} strokeWidth={2.4} />
@@ -276,23 +337,21 @@ export default function Calendar({ entries, onChange }: Props) {
                       <span className={s.dots}>
                         {choices.map(
                           (kind) =>
-                            items.some((item) => item.kind === kind) && (
-                              <i key={kind} data-kind={kind} />
-                            ),
+                            items.some((item) => item.kind === kind) && <i key={kind} data-kind={kind} />,
                         )}
                       </span>
                     </Button>
                   )
                 })}
-              </div>
+              </motion.div>
             </div>
           )}
           <EntryKinds
             value={filter}
             entries={monthEntries}
-            disabled={!!draft}
+            disabled={editing}
             onChange={(kind) => {
-              setFilter(filter === kind ? null : kind)
+              setQuery({ ...closePanel, date, kind: filter === kind ? null : kind })
               setNotice('')
             }}
           />
@@ -300,18 +359,15 @@ export default function Calendar({ entries, onChange }: Props) {
         <section className={s.notes}>
           <div className={s.noteTop}>
             <h3 aria-live="polite">{filter ? monthNum + '월의 ' + kinds[filter] : dayLabel(date)}</h3>
-            {draft || filter ? (
+            {editing || filter ? (
               <IconButton
-                label={draft ? '작성 취소' : '필터 해제'}
-                onClick={() => {
-                  setDraft(null)
-                  setFilter(null)
-                }}
+                label={editing ? '작성 취소' : '필터 해제'}
+                onClick={() => showDay(entry?.date ?? date)}
               >
                 <X size={19} />
               </IconButton>
             ) : (
-              <span>기록 {visible.length}</span>
+              <span>{visible.length}개</span>
             )}
           </div>
           {!filter && milestones[date] && (
@@ -320,16 +376,25 @@ export default function Calendar({ entries, onChange }: Props) {
               {milestones[date]}
             </div>
           )}
-          {draft ? (
+          {editing ? (
             <EntryEditor
-              draft={draft}
-              setDraft={setDraft}
-              error={error}
+              key={entry?.id ?? 'new'}
+              entry={entry}
+              date={date}
+              kind={kind || entry?.kind || 'event'}
+              setKind={(kind) => setQuery({ kind }, { replace: true })}
               select={select}
+              close={() => showDay(entry?.date ?? date)}
               update={update}
             />
           ) : (
-            <EntryList visible={visible} filter={filter} edit={edit} notice={notice} />
+            <EntryList
+              key={filter ? month + filter : date}
+              visible={visible}
+              filter={filter}
+              edit={edit}
+              notice={view === 'edit' ? '기록을 찾을 수 없어요' : notice}
+            />
           )}
         </section>
       </div>

@@ -158,7 +158,7 @@
   vertical-align: top;
 }
 .header nav,
-.header button,
+.header :is(button, nav a),
 .bottom button,
 .bottom a,
 .controls,
@@ -172,7 +172,7 @@
 .header nav {
   gap: clamp(14px, 2.2vw, 40px);
 }
-.header button {
+.header :is(button, nav a) {
   color: #f2f8fb;
   font-size: 15px;
   font-weight: 550;
@@ -180,12 +180,12 @@
   min-height: 40px;
   transition: transform 0.2s;
 }
-.header button:hover,
+.header :is(button, nav a):hover,
 .bottom button:hover {
   transform: scale(1.08);
   color: #fff;
 }
-.header button svg {
+.header :is(button, nav a) svg {
   width: 18px;
   height: 18px;
   stroke-width: 1.8;
@@ -279,20 +279,19 @@
     0 9px 26px #0004,
     inset 0 -2px 1px #d3dfe7;
   transition:
-    transform 0.45s cubic-bezier(0.24, 1.8, 0.33, 1),
     background 0.3s,
     color 0.3s;
 }
 .start:hover,
 .start:focus-visible {
-  transform: scale(1.06);
   box-shadow: inset 0 0 0 1px #fff9;
   background: #ffffff26;
   color: #fff;
   backdrop-filter: blur(12px);
 }
-.start:active {
-  transform: scale(0.93);
+.start:disabled {
+  cursor: progress;
+  opacity: 0.85;
 }
 .portal {
   clip-path: circle(0 at 50% 66%);
@@ -330,8 +329,12 @@
 .portalVisual[data-kind='1'] {
   background: radial-gradient(ellipse, #183956 0%, #030f1d 67%);
 }
-.portalVisual i:nth-child(3n) { --streak: #ff9c84; }
-.portalVisual i:nth-child(3n + 1) { --streak: #ffe39a; }
+.portalVisual i:nth-child(3n) {
+  --streak: #ff9c84;
+}
+.portalVisual i:nth-child(3n + 1) {
+  --streak: #ffe39a;
+}
 .portalVisual i {
   position: absolute;
   top: 50%;
@@ -346,8 +349,7 @@
   inset: -50%;
   background:
     radial-gradient(at 74% 30%, #ffbe32 10%, transparent 41%),
-    radial-gradient(at 33% 60%, #f05332, transparent 37%),
-    linear-gradient(30deg, #ff9019, #e24b35, #ae2821);
+    radial-gradient(at 33% 60%, #f05332, transparent 37%), linear-gradient(30deg, #ff9019, #e24b35, #ae2821);
   animation: aurora 10s infinite linear;
 }
 .bottom {
@@ -363,7 +365,6 @@
   gap: 8px;
   font-size: 14px;
   font-weight: 510;
-  animation: copy 0.55s;
 }
 .bottom button {
   width: 34px;
@@ -491,17 +492,17 @@
   .header nav {
     gap: 8px;
   }
-  .header button,
+  .header :is(button, nav a),
   .header .home {
     min-width: 37px;
     min-height: 37px;
     padding: 0;
   }
-  .header button svg {
+  .header :is(button, nav a) svg {
     width: 20px;
     height: 20px;
   }
-  .header button span {
+  .header :is(button, nav a) span {
     display: none;
   }
   .header {
@@ -623,7 +624,7 @@
 }
 :global(html[data-theme='light'])
   .hero[data-field='true'][data-launch='false']
-  :is(.logo, .bottom, .header button, .bottom a, .bottom button) {
+  :is(.logo, .bottom, .header :is(button, nav a), .bottom a, .bottom button) {
   color: var(--navy);
   text-shadow: none;
 }
@@ -640,10 +641,10 @@
   .header nav {
     gap: 6px;
   }
-  .header button span {
+  .header :is(button, nav a) span {
     display: none;
   }
-  .header button,
+  .header :is(button, nav a),
   .header .home {
     min-width: 39px;
     padding: 0;
@@ -660,7 +661,7 @@
   .logo {
     font-size: 19px;
   }
-  .header button,
+  .header :is(button, nav a),
   .header .member,
   .header .home {
     min-width: 37px;
@@ -670,7 +671,7 @@
   .logo {
     font-size: 17px;
   }
-  .header button,
+  .header :is(button, nav a),
   .header .member,
   .header .home {
     min-width: 33px;

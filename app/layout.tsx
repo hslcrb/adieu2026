@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { MotionProvider } from '../components/PublicShell'
 import { WinterSelection } from '../components/Atmosphere'
 import PublicShell from '../components/PublicShell'
 import './globals.css'
@@ -21,12 +22,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{document.documentElement.dataset.theme=localStorage.getItem('adieu-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch{document.documentElement.dataset.theme='dark'}",
+              "if(location.pathname==='/'&&new URLSearchParams(location.search).has('adieu_google')||/^\\/(home|result)\\//.test(location.pathname))document.documentElement.dataset.entry='pending';try{document.documentElement.dataset.theme=localStorage.getItem('adieu-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch{document.documentElement.dataset.theme='dark'}",
           }}
         />
       </head>
       <body>
-        {children}
+        <div className="entryCurtain" role="status" aria-label="여는 중">
+          <i className="entryWait" />
+        </div>
+        <MotionProvider>{children}</MotionProvider>
         <WinterSelection />
         <PublicShell />
       </body>

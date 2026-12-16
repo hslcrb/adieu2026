@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Check, Download, Upload, X } from 'lucide-react'
 import { calendarFits, newRecords, toCSV, type Entry } from '../lib/calendar'
 import { Button, IconButton } from './ui/Button'
 import { FileButton } from './ui/FileButton'
 import s from './Calendar.module.css'
 
-export const calendarFull = '기록 공간이 부족해요. CSV로 내려받고 오래된 기록을 정리해 주세요'
+export const calendarFull = '달력이 가득 찼어요. 기록을 내려받고 오래된 항목을 정리해 주세요'
 
 function saveCSV(data: Entry[], filename: string) {
   const url = URL.createObjectURL(new Blob([toCSV(data)], { type: 'text/csv;charset=utf-8' }))
@@ -29,6 +30,7 @@ export function CalendarTransfer({
   onImport: (added: Entry[]) => void
   close: () => void
 }) {
+  const reduce = useReducedMotion()
   const [parsed, setParsed] = useState<Entry[] | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -73,19 +75,23 @@ export function CalendarTransfer({
   }
 
   return (
-    <section className={s.transfer} aria-label="기록 파일">
+    <motion.section
+      className={s.transfer}
+      aria-label={mode === 'import' ? '기록 가져오기' : '기록 내보내기'}
+      initial={reduce ? false : { opacity: 0.5, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', stiffness: 390, damping: 28 }}
+    >
       <IconButton className={s.close} label="닫기" onClick={close}>
         <X size={18} />
       </IconButton>
       {mode === 'export' ? (
         <>
-          <h3>CSV로 내보내기</h3>
-          <p>
-            모든 연도의 기록 {entries.length}개를 암호화하지 않은 파일로 저장해요. 나만 볼 수 있는 곳에
-            보관해 주세요
-          </p>
+          <h3>{entries.length ? '전체 기록 ' + entries.length + '개' : '내보낼 기록이 없어요'}</h3>
+          {entries.length > 0 && <p>누구나 열 수 있는 파일이에요. 안전한 곳에 보관해 주세요</p>}
           <Button
             className={s.solid}
+            disabled={!entries.length}
             onClick={() => {
               saveCSV(entries, 'adieu-calendar')
               close()
@@ -97,36 +103,25 @@ export function CalendarTransfer({
       ) : (
         <>
           <h3>기록 가져오기</h3>
-          <p>
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href="https://support.google.com/calendar/answer/37111?hl=ko"
-            >
-              Google Calendar 내보내기
-            </a>
-            로 받은 ICS 또는 ZIP에서 {year}년 일정의 제목과 시작 일시만 한국 시간으로 가져와요
-          </p>
-          <p>
-            책과 구매 기록은 연도 제한 없이 CSV로 가져올 수 있어요{' '}
-            <Button className={s.link} onClick={() => saveCSV([], 'adieu-template')}>
-              CSV 양식 받기
-            </Button>
-          </p>
-          <details>
-            <summary>CSV 작성 방법</summary>
-            <p>
-              첫 줄에 날짜, 종류, 제목, 메모, 시간을 적어 주세요. 날짜(2026-12-24)와 제목은 필수예요.
-              종류는 일정, 읽은 책, 산 것 중 하나로, 시간은 18:30처럼 써 주세요. UTF-8 형식으로 저장해
-              주세요
-            </p>
-          </details>
+          <p>Google 캘린더의 {year}년 일정(ICS·ZIP) 또는 모든 연도의 기록(CSV)</p>
           {parsed && (
-            <div className={s.preview} role="status">
+            <motion.div
+              className={s.preview}
+              role="status"
+              initial={reduce ? false : { opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+            >
               <strong>
-                {parsed.length
-                  ? '새 기록 ' + added.length + '개 · 중복 ' + (parsed.length - added.length) + '개'
-                  : '가져올 기록이 없어요'}
+                {!parsed.length
+                  ? '가져올 기록이 없어요'
+                  : !added.length
+                    ? '이미 모두 달력에 있어요'
+                    : '새 기록 ' +
+                      added.length +
+                      '개' +
+                      (added.length === parsed.length
+                        ? ''
+                        : ' · 중복 ' + (parsed.length - added.length) + '개 제외')}
               </strong>
               {added.slice(0, 3).map((item) => (
                 <div key={item.id}>
@@ -135,7 +130,7 @@ export function CalendarTransfer({
               ))}
               {added.length > 3 && <div>외 {added.length - 3}개</div>}
               {!fits && <p className={s.error}>{calendarFull}</p>}
-            </div>
+            </motion.div>
           )}
           {message && (
             <p role="alert" className={s.error}>
@@ -143,9 +138,14 @@ export function CalendarTransfer({
             </p>
           )}
           <div className={s.actions}>
-            <FileButton className={s.outline} busy={busy} accept=".ics,.zip,.csv" onFile={read}>
+            <FileButton
+              className={added.length ? s.outline : s.solid}
+              busy={busy}
+              accept=".ics,.zip,.csv"
+              onFile={read}
+            >
               <Upload size={16} />
-              {busy ? '읽는 중' : '파일 선택'}
+              {busy ? '읽는 중' : parsed ? '다시 선택' : '파일 선택'}
             </FileButton>
             {added.length > 0 && (
               <Button className={s.solid} disabled={!fits} onClick={() => onImport(added)}>
@@ -153,9 +153,23 @@ export function CalendarTransfer({
                 {added.length}개 추가
               </Button>
             )}
+            {!parsed && (
+              <>
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href="https://support.google.com/calendar/answer/37111?hl=ko"
+                >
+                  Google 캘린더에서 받기
+                </a>
+                <Button className={s.link} onClick={() => saveCSV([], 'adieu-template')}>
+                  CSV 양식 받기
+                </Button>
+              </>
+            )}
           </div>
         </>
       )}
-    </section>
+    </motion.section>
   )
 }

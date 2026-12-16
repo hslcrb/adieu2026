@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { googleProblem, getAccount, startGoogle, sessionChanged, signOut, invalidateAccountInspection, notifyTabs } from '../lib/account'
+import {
+  googleProblem,
+  getAccount,
+  startGoogle,
+  sessionChanged,
+  signOut,
+  invalidateAccountInspection,
+  notifyTabs,
+} from '../lib/account'
 
 test('a login click goes straight to Google, an anonymous page has no session', async () => {
   const old = globalThis.fetch
@@ -77,7 +85,7 @@ function fakeStorage() {
   }
 }
 
-test('a share opens an isolated sign-in tab and neither tab persists its link or fragment', async t => {
+test('a share opens an isolated sign-in tab and neither tab persists its link or fragment', async (t) => {
   const parent = fakeStorage()
   const child = fakeStorage()
   const key = 'x'.repeat(43)
@@ -88,8 +96,14 @@ test('a share opens an isolated sign-in tab and neither tab persists its link or
     opener: {} as unknown,
     sessionStorage: child,
     closed: false,
-    location: { replace(value: string) { destination = value } },
-    close() { this.closed = true },
+    location: {
+      replace(value: string) {
+        destination = value
+      },
+    },
+    close() {
+      this.closed = true
+    },
   }
   replace(t, 'sessionStorage', parent)
   replace(t, 'window', { open: () => popup })
@@ -102,12 +116,17 @@ test('a share opens an isolated sign-in tab and neither tab persists its link or
   await startGoogle(shared)
   assert.equal(destination, 'https://accounts.google.com/auth')
   assert.equal(parent.values.size, 0)
-  assert.deepEqual([...child.values.values()], ['friend'])
+  assert.deepEqual([...child.values.values()], ['friend-window'])
 })
 
-test('a blocked popup returns to account with an explicit reopen notice, not a saved share', async t => {
+test('a blocked popup returns to account with an explicit reopen notice, not a saved share', async (t) => {
   const storage = fakeStorage()
-  const page = { search: '', assign: (url: string) => { assert.equal(url, 'https://accounts.google.com/auth') } }
+  const page = {
+    search: '',
+    assign: (url: string) => {
+      assert.equal(url, 'https://accounts.google.com/auth')
+    },
+  }
   replace(t, 'window', { open: () => null })
   replace(t, 'location', page)
   replace(t, 'sessionStorage', storage)
@@ -126,14 +145,25 @@ test('a blocked popup returns to account with an explicit reopen notice, not a s
   assert.equal(storage.values.size, 0)
 })
 
-test('a pending target can request a legacy device key only with an explicit server signal', async t => {
+test('a pending target can request a legacy device key only with an explicit server signal', async (t) => {
   let reads = 0
   let needsLegacyKey = false
-  replace(t, 'localStorage', { getItem() { reads++; return null } })
+  replace(t, 'localStorage', {
+    getItem() {
+      reads++
+      return null
+    },
+  })
   replace(t, 'fetch', async (path: string, init: RequestInit) => {
-    if (path.endsWith('status')) return Response.json({
-      signedIn: true, mode: 'legacy', vault: 'previous', pending: true, target: 'next', needsLegacyKey,
-    })
+    if (path.endsWith('status'))
+      return Response.json({
+        signedIn: true,
+        mode: 'legacy',
+        vault: 'previous',
+        pending: true,
+        target: 'next',
+        needsLegacyKey,
+      })
     assert.equal(init.body, '{}')
     return Response.json({ mode: 'sealed', signedIn: true, googleLinked: true, vault: 'next' })
   })
@@ -144,7 +174,7 @@ test('a pending target can request a legacy device key only with an explicit ser
   assert.equal(reads, 1)
 })
 
-test('tab focus checks never redeem pending tickets and detect a changed account', async t => {
+test('tab focus checks never redeem pending tickets and detect a changed account', async (t) => {
   let pending = true
   replace(t, 'fetch', async (url: string) => {
     assert.equal(url, '/api/auth/status')
@@ -157,7 +187,7 @@ test('tab focus checks never redeem pending tickets and detect a changed account
   assert.equal(await sessionChanged({ ...account, vault: 'new' }), false)
 })
 
-test('a different browser tab leaves pending Google verification to the callback and drops old fragment storage', async t => {
+test('a different browser tab leaves pending Google verification to the callback and drops old fragment storage', async (t) => {
   const storage = fakeStorage()
   storage.setItem('adieu:google-return', '/home/' + 'a'.repeat(43) + '#' + 'b'.repeat(43))
   replace(t, 'window', {})
@@ -171,7 +201,7 @@ test('a different browser tab leaves pending Google verification to the callback
   assert.equal(storage.values.size, 0)
 })
 
-test('a stale account inspection cannot restore state after a session boundary', async t => {
+test('a stale account inspection cannot restore state after a session boundary', async (t) => {
   replace(t, 'fetch', async () => Response.json({ signedIn: false, googleEnabled: true }))
   const earlier = getAccount()
   invalidateAccountInspection()
@@ -180,18 +210,26 @@ test('a stale account inspection cannot restore state after a session boundary',
   assert.equal((await later).signedIn, false)
 })
 
-test('local logout and remote-tab notification happen before a failed network request', async t => {
+test('local logout and remote-tab notification happen before a failed network request', async (t) => {
   const events: string[] = []
   const page = new EventTarget()
   page.addEventListener('adieu:session-ended', () => events.push('this tab'))
   page.addEventListener('adieu:logout-failed', () => events.push('retry'))
   replace(t, 'window', page)
   let channels = 0
-  replace(t, 'BroadcastChannel', class {
-    constructor() { channels++ }
-    postMessage(message: string) { events.push(message) }
-    close() {}
-  })
+  replace(
+    t,
+    'BroadcastChannel',
+    class {
+      constructor() {
+        channels++
+      }
+      postMessage(message: string) {
+        events.push(message)
+      }
+      close() {}
+    },
+  )
   replace(t, 'fetch', async () => {
     events.push('network')
     throw new Error('offline')
@@ -201,4 +239,47 @@ test('local logout and remote-tab notification happen before a failed network re
   await assert.rejects(signOut(), /offline/)
   assert.equal(channels, 1)
   assert.deepEqual(events, ['activity', 'locked', 'signed-out', 'this tab', 'network', 'retry'])
+})
+
+test('login sends no page details to Google and restores the exact view after cancellation', async (t) => {
+  const storage = fakeStorage()
+  const page = { search: '', assign: () => {} }
+  replace(t, 'window', {})
+  replace(t, 'sessionStorage', storage)
+  replace(t, 'location', page)
+  replace(t, 'fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('start')) {
+      assert.equal(init.body, '{}')
+      return Response.json({ url: 'https://accounts.google.com/signin' })
+    }
+    return Response.json({ pending: false, signedIn: false, googleEnabled: true })
+  })
+  await startGoogle('/calendar?date=2026-12-25&view=new&body=private#private')
+  assert.deepEqual([...storage.values.values()], ['/calendar?date=2026-12-25&view=new'])
+  page.search = '?adieu_google=cancelled'
+  const result = await getAccount()
+  assert.match(result.error!, /취소/)
+  assert.equal(result.destination, '/calendar?date=2026-12-25&view=new')
+  assert.equal(storage.values.size, 0)
+})
+
+test('a successful return to a question can continue with a passkey only once', async (t) => {
+  const storage = fakeStorage()
+  const page = { search: '?adieu_google=ready' }
+  replace(t, 'window', {})
+  replace(t, 'sessionStorage', storage)
+  replace(t, 'location', page)
+  replace(t, 'BroadcastChannel', undefined)
+  storage.setItem('adieu:google-return', '/review?step=4')
+  replace(t, 'fetch', async (path: string) => {
+    if (path.endsWith('status') && page.search)
+      return Response.json({ pending: true, googleEnabled: true, target: 'same' })
+    return Response.json({ signedIn: true, mode: 'sealed', vault: 'same', googleLinked: true })
+  })
+  const state = await getAccount()
+  assert.equal(state.destination, '/review?step=4')
+  assert.equal(state.continueWithPasskey, true)
+  page.search = ''
+  assert.equal((await getAccount()).continueWithPasskey, false)
+  assert.equal(storage.values.size, 0)
 })

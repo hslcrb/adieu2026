@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { usePageQuery } from '../lib/use-page-query'
 import {
   ArrowRight,
   Check,
@@ -12,7 +14,15 @@ import {
   X,
 } from 'lucide-react'
 import { startGoogle, signOut, notifyTabs } from '../lib/account'
-import { confirmRecovery, createRecovery, enroll, memoryState, recover, unlock } from '../lib/memory'
+import {
+  type EnrollmentStep,
+  confirmRecovery,
+  createRecovery,
+  enroll,
+  memoryState,
+  recover,
+  unlock,
+} from '../lib/memory'
 import { memoryCall, MemoryError } from '../lib/memory-session'
 import { passkeyAvailable, PasskeyError } from '../lib/webauthn'
 import type { MemoryState, Operation } from '../lib/memory-types'
@@ -22,27 +32,46 @@ import { SiteLink } from './ui/SiteLinks'
 import Art from './Art'
 import style from './MemoryKey.module.css'
 
+const progress: Record<EnrollmentStep, string> = {
+  register: '패스키를 저장할 곳을 골라 주세요',
+  probe: '방금 만든 패스키로 확인해 주세요 (1/2)',
+  stage: '기록을 확인하고 있어요',
+  check: '같은 패스키로 한 번 더 확인해 주세요 (2/2)',
+  commit: '거의 다 됐어요',
+}
 const operations = {
-  initialize: ['기억의 열쇠 만들기', '처음 한 번, 기록을 여는 패스키를 만들어요'],
-  migrate: ['기억의 열쇠로 전환', '기존 기록, 다이어리 주소와 편지함은 그대로 이어져요'],
-  add: ['패스키 추가', '새 패스키로도 이 기록을 열 수 있게 해요'],
-  rotate: ['금고 키 교체', '새 패스키와 새 암호화 키로 모든 개인 기록을 다시 암호화해요'],
+  initialize: '기억의 열쇠 만들기',
+  migrate: '기억의 열쇠로 전환',
+  add: '패스키 추가',
+  rotate: '금고 키 교체',
 } as const
 export type MemoryProps = {
   onOpen: () => Promise<void>
   onLock?: () => Promise<void>
   manage?: boolean
+  continueLogin?: { current: boolean }
   flush?: () => Promise<void>
 }
-export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps) {
+export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin }: MemoryProps) {
   const [state, set] = useState<MemoryState>()
-  const [operation, choose] = useState<Operation>()
+  const [params, query] = usePageQuery()
+  const reduce = useReducedMotion()
+  const view = params.get('view')
+  const access = params.get('access')
+  const active = state?.mode === 'sealed'
+  const setup = state?.mode === 'setup' && !manage
+  const operation: Operation | undefined =
+    manage && active && (view === 'add' || view === 'rotate')
+      ? view
+      : manage && state?.mode === 'legacy' && view === 'migrate'
+        ? 'migrate'
+        : undefined
   const [error, report] = useState('')
   const [note, announce] = useState('')
   const [working, wait] = useState('')
-  const [recovery, show] = useState(false)
-  const [lost, explain] = useState(false)
-  const [abandon, leave] = useState(false)
+  const recovery = active && (manage ? view === 'backup' : !!state?.recovery && access === 'recover')
+  const lost = !manage && access === 'lost'
+  const abandon = setup && access === 'cancel'
   const [print, offer] = useState<{ code: string; id: string }>()
   const [remove, confirm] = useState('')
   const [reauth, ask] = useState(false)
@@ -60,12 +89,17 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
       running.current?.abort()
     }
   }, [])
+  useEffect(() => {
+    if (!recovery) offer(undefined)
+    confirm('')
+    report('')
+    announce('')
+    ask(false)
+  }, [view, access])
   function reset() {
-    choose(undefined)
+    if (manage && (operation || recovery)) query({ view: null }, { replace: true })
+    if (!manage && access) query({ access: null }, { replace: true })
     offer(undefined)
-    show(false)
-    explain(false)
-    leave(false)
     confirm('')
     ask(false)
     report('')
@@ -113,16 +147,20 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
       set(await memoryState())
       reset()
     })
-  const signIn = () => run(() => startGoogle(location.pathname + location.hash))
+  const signIn = () =>
+    run(async () => {
+      if (flush) await flush()
+      const shared = /^\/(home|result)\//.test(location.pathname)
+      await startGoogle(location.pathname + (shared ? '' : location.search))
+    })
   const logout = () =>
     run(async () => {
       await signOut()
       location.replace('/')
     })
   const supported = passkeyAvailable()
-  const active = state?.mode === 'sealed'
-  const initiating = operation === 'initialize' || operation === 'migrate'
-  const needsGoogle = reauth || !!(state && !state.fresh && (initiating || recovery))
+  const initiating = setup || operation === 'migrate'
+  const needsGoogle = !abandon && (reauth || !!(state && !state.fresh && (initiating || recovery)))
   const busy = !!working
   function submit(action: Operation) {
     if (!state) return
@@ -130,14 +168,12 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
       if (flush) await flush()
       const current = await memoryState()
       if (current.mode !== state.mode || current.vault !== state.vault) throw new MemoryError('conflict')
-      const updated = await enroll(current, action, wait, signal)
+      const updated = await enroll(current, action, (stage) => wait(progress[stage]), signal)
       set(updated)
       reset()
       notifyTabs()
       await onOpen()
-      announce(
-        updated.cleaning ? '이전 열쇠의 정리를 다시 확인하고 있어요' : '새 패스키로 기록을 확인했어요',
-      )
+      announce(updated.cleaning ? '이전 열쇠의 정리를 다시 확인하고 있어요' : '새 패스키로 기록을 확인했어요')
     })
   }
   function authenticate(id: string) {
@@ -145,18 +181,34 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
     void run(async (signal) => {
       if (manage && flush) await flush()
       await unlock(state, id, signal)
-      reset()
-      if (!manage) await onOpen()
-      else announce('본인 확인을 마쳤어요. 보호 설정을 다시 선택해 주세요')
+      if (!manage) {
+        reset()
+        await onOpen()
+      } else {
+        set(await memoryState())
+        announce('본인 확인을 마쳤어요')
+      }
     })
   }
+  // Consume only a freshly redeemed ticket, never a URL flag, a reload or an idle lock.
+  // The platform still requires user verification. Several keys need an explicit choice.
+  useEffect(() => {
+    if (!state || !continueLogin?.current) return
+    continueLogin.current = false
+    if (active && !access && supported && state.keys.length === 1 && !manage && !busy)
+      authenticate(state.keys[0].id)
+  }, [state, continueLogin, active, access, supported, manage, busy])
   const heading = operation
-    ? operations[operation][0]
-    : manage
-      ? '기억의 열쇠'
-      : active
-        ? '다시 만난 나의 2026'
-        : '나만 열 수 있는 기록'
+    ? operations[operation]
+    : recovery
+      ? manage
+        ? '복구 키 관리'
+        : '복구 키로 열기'
+      : manage
+        ? '기억의 열쇠'
+        : setup
+          ? operations.initialize
+          : '다시 만난 나의 2026'
   const keys = state?.keys.map((key, i) => (
     <div key={key.id} className={style.key}>
       <Button
@@ -169,9 +221,9 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
           <strong>
             {manage ? '패스키 ' + (i + 1) : i ? '패스키 ' + (i + 1) + '로 열기' : '패스키로 열기'}
           </strong>
-          <small>
-            {new Date(key.created).toLocaleDateString('ko-KR')} 등록{manage ? ' · 다시 확인' : ''}
-          </small>
+          {(manage || state.keys.length > 1) && (
+            <small>{new Date(key.created).toLocaleDateString('ko-KR')} 등록</small>
+          )}
         </span>
         <ChevronRight size={18} />
       </Button>
@@ -189,40 +241,29 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
       )}
     </div>
   ))
+  if (!state && !error) return <div className="entryWait" role="status" aria-label="열쇠 확인 중" />
   return (
-    <section className={style.panel} data-manage={manage} aria-busy={busy}>
+    <motion.section
+      className={style.panel}
+      data-manage={manage}
+      aria-busy={busy}
+      initial={reduce ? false : { y: 6 }}
+      animate={{ y: 0 }}
+      transition={{ type: 'spring', stiffness: 350, damping: 23 }}
+    >
       <div className={style.heading}>
         {!manage && <Art id={active ? 'planet' : 'star'} size={65} />}
         <div>
           <h2>{heading}</h2>
-          {state && (
-            <p>
-              {operation
-                ? operations[operation][1]
-                : active
-                  ? manage
-                    ? '잠금, 추가 패스키와 복구 방법을 관리해요'
-                    : '등록한 패스키를 선택해 기록을 열어 주세요'
-                  : state.mode === 'legacy'
-                    ? '이전 기록은 서버가 관리하는 열쇠로 보호되고 있어요'
-                    : 'Google로 로그인했어요. 이제 패스키로 기록을 보호해요'}
-            </p>
-          )}
+          {setup && <p>같은 패스키로 두 번 확인하면 준비가 끝나요</p>}
         </div>
       </div>
-      {!state && !error && <p role="status">보호 설정을 확인하고 있어요</p>}
       {state?.cleaning && (
         <Notice>
-          새 방식으로 전환했어요. 이전 서버 열쇠를 정리하고 있어요{' '}
-          <Button onClick={refresh}>다시 확인</Button>
+          전환 후 정리 중이에요 <Button onClick={refresh}>다시 확인</Button>
         </Notice>
       )}
-      {!supported && (
-        <Notice>
-          이 환경에서는 패스키를 사용할 수 없어요. 패스키의 PRF 기능을 지원하는 브라우저나 등록한 다른
-          기기에서 열어 주세요
-        </Notice>
-      )}
+      {!supported && <Notice>패스키를 지원하는 다른 브라우저나 기기에서 열어 주세요</Notice>}
       {state &&
         (!operation && !recovery && !print && !remove ? (
           <>
@@ -235,31 +276,18 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
                       <Button
                         variant="pill"
                         disabled={!supported || busy || state.keys.length >= 8}
-                        onClick={() => {
-                          reset()
-                          choose('add')
-                        }}
+                        onClick={() => query({ view: 'add' })}
                       >
                         패스키 추가
                       </Button>
                       <Button
                         variant="pill"
                         disabled={busy || !supported}
-                        onClick={() => {
-                          reset()
-                          choose('rotate')
-                        }}
+                        onClick={() => query({ view: 'rotate' })}
                       >
                         금고 키 교체
                       </Button>
-                      <Button
-                        variant="pill"
-                        disabled={busy}
-                        onClick={() => {
-                          reset()
-                          show(true)
-                        }}
-                      >
+                      <Button variant="pill" disabled={busy} onClick={() => query({ view: 'backup' })}>
                         {state.recovery ? '복구 방법 관리' : '복구 키 만들기'}
                       </Button>
                     </div>
@@ -282,19 +310,21 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
                 ) : (
                   <>
                     {state.recovery && (
-                      <Button variant="pill" disabled={busy} onClick={() => show(true)}>
+                      <Button variant="pill" disabled={busy} onClick={() => query({ access: 'recover' })}>
                         복구 키로 열기
                       </Button>
                     )}
-                    <small>새 기기라면 같은 패스키가 동기화되었는지 먼저 확인해 주세요</small>
-                    <Button variant="textBtn" disabled={busy} onClick={() => explain(!lost)}>
+                    <Button
+                      variant="textBtn"
+                      disabled={busy}
+                      aria-expanded={lost}
+                      onClick={() => query({ access: lost ? null : 'lost' })}
+                    >
                       열쇠를 모두 잃어버렸어요
                     </Button>
                     {lost && (
                       <Notice>
-                        패스키나 복구 키가 하나도 없으면 기존 기록을 되살릴 수 없어요. 기존 금고는 그대로
-                        남겨 두고 아듀에 가입하지 않은 다른 Google 계정으로 빈 금고를 만들 수 있어요. 나중에
-                        열쇠를 찾으면 원래 계정에서 기록을 다시 열 수 있어요
+                        열쇠를 전부 잃으면 기록을 복구할 수 없어요. 먼저 이전 기기에서 패스키를 찾아보세요
                         <Button
                           variant="pill"
                           disabled={busy}
@@ -309,27 +339,30 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
               </>
             ) : (
               <>
-                <p>기기 화면 잠금이나 얼굴·지문으로 확인해요. 아듀는 생체정보와 기기 PIN을 받지 않아요</p>
-                <Button
-                  variant="solid"
-                  disabled={!supported || busy}
-                  onClick={() => {
-                    reset()
-                    choose(manage ? 'migrate' : 'initialize')
-                  }}
-                >
-                  <KeyRound size={17} />
-                  {manage ? '기억의 열쇠로 전환' : '기억의 열쇠 만들기'}
-                  <ArrowRight size={16} />
-                </Button>
-                {!manage && state.mode === 'setup' && (
+                {setup && !abandon && <small>열쇠를 모두 잃으면 기록을 복구할 수 없어요</small>}
+                {!needsGoogle && !abandon && (
+                  <Button
+                    variant="solid"
+                    disabled={!supported || busy}
+                    onClick={() => (manage ? query({ view: 'migrate' }) : submit('initialize'))}
+                  >
+                    <KeyRound size={17} />
+                    {manage ? operations.migrate : '패스키 등록'}
+                    <ArrowRight size={16} />
+                  </Button>
+                )}
+                {setup && (
                   <>
-                    <Button variant="textBtn" disabled={busy} onClick={() => leave(!abandon)}>
-                      가입 취소
+                    <Button
+                      variant="textBtn"
+                      disabled={busy}
+                      onClick={() => query({ access: abandon ? null : 'cancel' })}
+                    >
+                      {abandon ? '돌아가기' : '가입 취소'}
                     </Button>
                     {abandon && (
                       <Notice>
-                        금고를 아직 만들지 않은 이 계정의 가입 정보를 삭제해요
+                        이 계정의 가입 정보를 삭제할까요?
                         {state.fresh ? (
                           <Button
                             variant="pill"
@@ -367,33 +400,15 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
           </>
         ) : operation ? (
           <>
-            <ul className={style.details}>
-              <li>패스키를 등록한 뒤 같은 열쇠로 두 번 확인해요. 두 번째 확인까지 성공해야 적용돼요</li>
-              <li>
-                다른 기기에서도 같은 패스키가 필요해요. 등록 후 예비 패스키나 복구 키를 따로 준비해 주세요
-              </li>
-              <li>모든 열쇠를 잃으면 Google에 로그인해도 운영자가 기록을 복구해 드릴 수 없어요</li>
-              {operation === 'migrate' && (
-                <li>
-                  전환하면 이전 서버 열쇠로 열 수 없어요. 이미 남은 백업과 과거 사본에는 이전 보호 방식이
-                  적용될 수 있어요
-                </li>
-              )}
-              {operation === 'rotate' && (
-                <li>
-                  이전 패스키와 복구 키가 모두 해제되고 다른 세션에서 로그아웃돼요. 교체한 다음 복구 방법을
-                  새로 준비하세요
-                </li>
-              )}
-            </ul>
-            {initiating && (
-              <p>
-                아래 버튼을 누르면 위 방식으로{' '}
-                {operation === 'migrate'
-                  ? '기존 기록을 옮기고 이전 열쇠를 해제하는 데'
-                  : '기록을 보호하는 데'}{' '}
-                동의하게 돼요
-              </p>
+            <p>새 패스키를 등록하고 같은 패스키로 두 번 확인해요</p>
+            {operation === 'migrate' && (
+              <Notice>
+                기록과 편지는 그대로 옮겨요. 전환 후에는 이전 열쇠를 쓸 수 없고, 새 열쇠를 모두 잃으면 복구할
+                수 없어요. 과거 백업은 기존 방식으로 보호돼요
+              </Notice>
+            )}
+            {operation === 'rotate' && (
+              <Notice>다른 기기는 로그아웃되고 기존 패스키와 복구 키가 모두 해제돼요</Notice>
             )}
             {!needsGoogle && (
               <Button variant="solid" disabled={busy || !supported} onClick={() => submit(operation)}>
@@ -412,7 +427,7 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
               {remove === 'recovery'
                 ? '복구 키를 사용 중지할까요?'
                 : '선택한 패스키를 이 금고에서 해제할까요?'}{' '}
-              다른 기기의 로그인도 종료돼요. 이미 복제된 열쇠까지 무효화해야 한다면 새 금고 키로 교체하세요
+              다른 기기에서도 로그아웃돼요
             </p>
             <Button
               variant="solid"
@@ -455,35 +470,33 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
             </Button>
           </>
         ) : manage ? (
-          <>
-            <p>
-              패스키를 잃어버렸을 때 사용할 예비 열쇠예요. 다른 사람이 볼 수 없는 곳에 보관해 주세요. 새
-              키를 활성화하면 이전 코드는 사용할 수 없어요
-            </p>
-            <Button
-              variant="solid"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  offer(await createRecovery())
-                })
-              }
-            >
-              복구 키 발급
-            </Button>
-            {state.recovery && (
+          !needsGoogle && (
+            <>
+              <p>패스키를 잃었을 때 쓸 수 있어요. 새 키를 활성화하면 기존 키는 해제돼요</p>
               <Button
-                variant="textBtn"
+                variant="solid"
                 disabled={busy}
-                onClick={() => {
-                  reset()
-                  confirm('recovery')
-                }}
+                onClick={() =>
+                  run(async () => {
+                    offer(await createRecovery())
+                  })
+                }
               >
-                현재 복구 키 해제
+                복구 키 발급
               </Button>
-            )}
-          </>
+              {state.recovery && (
+                <Button
+                  variant="textBtn"
+                  disabled={busy}
+                  onClick={() => {
+                    confirm('recovery')
+                  }}
+                >
+                  현재 복구 키 해제
+                </Button>
+              )}
+            </>
+          )
         ) : (
           !needsGoogle && (
             <form
@@ -564,6 +577,6 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush }: MemoryProps
           </Button>
         </div>
       )}
-    </section>
+    </motion.section>
   )
 }
