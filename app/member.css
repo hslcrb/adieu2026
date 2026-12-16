@@ -58,8 +58,16 @@ header nav button.googleLogin:is([aria-label]) span {
   margin-inline: auto;
   width: min(100%, 430px);
 }
-.keepsake {width:clamp(150px,24svh,225px);margin:0 auto;filter:drop-shadow(0 9px 9px var(--shadow))}
-.keepsake img{width:100%;height:auto;display:block}
+.keepsake {
+  width: clamp(150px, 24svh, 225px);
+  margin: 0 auto;
+  filter: drop-shadow(0 9px 9px var(--shadow));
+}
+.keepsake img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
 .welcome h2 {
   font-size: clamp(27px, 4vw, 39px);
   line-height: 1.24;

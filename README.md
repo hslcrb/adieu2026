@@ -10,7 +10,6 @@
 
 [내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [개발기](docs/devlog.md)
 
-
 ## 로그인과 기억의 열쇠
 
 두 기기에서 패스키가 같은 결과를 내는지 [기억의 열쇠 호환성 시험](https://adieu2026-key-check.dlghtp581.workers.dev/)에서 미리 확인할 수 있습니다. 시험용 키와 실제 금고는 서로 독립적입니다. [기기별 검증 기록](docs/security-reform-evidence.md)과 [현재 운영 빌드](https://adieu2026.rhee.life/build-info.json)도 확인할 수 있습니다.
@@ -63,9 +62,7 @@ node scripts/deploy.mjs --check
 
 ## 디자인과 자료
 
-![한여름의 별밤과 은하수](docs/midsummer.jpg)
-
-첫 화면은 사용자가 제공한 Luma 화면과 녹화본의 인터랙션을 참고했습니다. 참고 자료 자체는 배포하지 않습니다. 추억 사진은 이 프로젝트용으로 생성한 이미지이며 불꽃 영상, 배경과 푸터의 입자 효과는 코드로 만들었습니다. 푸터 문구와 귀속 표기는 의뢰인이 제공한 한국어 카피입니다. 노벨 강연의 공식 번역 여부는 확인하지 못했습니다.
+[겨울 우체국과 소품 3종](art/blender/README.md)은 Blender에서 직접 모델링했습니다. 원본 장면과 재질, 조명, 투명 배경 렌더, 다시 만드는 코드까지 함께 공개합니다. 화면에는 WebGL로 별빛과 눈을 얹고, 미니룸과 음악은 브라우저에서 그려 재생합니다. 사진첩의 기본 표지는 이 프로젝트를 위해 생성한 추억 사진입니다.
 
 글꼴은 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 사용합니다. SIL Open Font License 1.1로 배포됩니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
 

@@ -503,8 +503,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   // A letter isn't a vault draft. Only advertise automatic saves where edits
   // actually update the notebook. Keep sync problems visible on every page.
   const syncAlert = ['offline', 'conflict', 'error'].includes(status)
-  const showSync =
-    signedIn && !needsKey && (syncAlert || ['diary', 'review', 'home'].includes(panel))
+  const showSync = signedIn && !needsKey && (syncAlert || ['diary', 'review', 'home'].includes(panel))
   return (
     <PageFrame
       panel={panel}

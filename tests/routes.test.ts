@@ -8,6 +8,7 @@ test('personal views have specific OAuth return addresses', () => {
     '/review?view=recap',
     '/my-home?room=decorate',
     '/my-home?room=share',
+    '/my-home?room=album&photo=3',
     '/diary?tab=share',
     '/my-home?tab=edit',
     '/letters?view=self',
@@ -30,6 +31,7 @@ test('only selectors belonging to the destination survive, without free text, fr
   ])
     assert.equal(returnPath(path), '/review')
   assert.equal(returnPath('/letters?view=import&letter=confidential&access=invalid'), '/letters')
+  assert.equal(returnPath('/my-home?room=album&photo=5#secret'), '/my-home?room=album')
   assert.equal(returnPath('/calendar/?date=2026-12-31&invite=secret#private'), '/review')
   assert.equal(returnPath('/review?step=1&step=4&view=delete'), '/review')
   assert.equal(returnPath('/diary?tab=edit&adieu_google=ready&title=hello'), '/diary?tab=edit')

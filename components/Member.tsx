@@ -52,15 +52,24 @@ export function Welcome({
   const [label, keepsake] = invitations[panel]
   const view = params.get('view')
   const title =
-    panel === 'inbox' && view === 'self' ? '미래의 나에게' : panel === 'inbox' && view === 'write'
-          ? '친구에게 쓰는 편지'
-          : panel === 'inbox' && view === 'scheduled'
-            ? '곧 도착할 편지'
-            : label
+    panel === 'inbox' && view === 'self'
+      ? '미래의 나에게'
+      : panel === 'inbox' && view === 'write'
+        ? '친구에게 쓰는 편지'
+        : panel === 'inbox' && view === 'scheduled'
+          ? '곧 도착할 편지'
+          : label
   const reduce = useReducedMotion()
   return (
     <section className="welcome">
-      <motion.div className="keepsake" initial={reduce ? false : { y: -14, rotate: -5 }} animate={{ y: 0, rotate: 0 }} transition={{ type: "spring", stiffness: 210, damping: 17 }}><Keepsake kind={keepsake}/></motion.div>
+      <motion.div
+        className="keepsake"
+        initial={reduce ? false : { y: -14, rotate: -5 }}
+        animate={{ y: 0, rotate: 0 }}
+        transition={{ type: 'spring', stiffness: 210, damping: 17 }}
+      >
+        <Keepsake kind={keepsake} />
+      </motion.div>
       <h2>{title}</h2>
       <Notice>{message}</Notice>
       <GoogleLogin onClick={onLogin} busy={busy} />

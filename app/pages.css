@@ -4,7 +4,7 @@
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  background: var(--grain),radial-gradient(ellipse at 50% 40%,var(--paper) 0%, var(--night) 100%);
+  background: var(--grain), radial-gradient(ellipse at 50% 40%, var(--paper) 0%, var(--night) 100%);
 }
 .pageHead,
 .pageFoot,
@@ -68,7 +68,8 @@
 .pageHead nav a:active {
   transform: scale(0.92);
 }
-.pageExtras button, .pageExtras a {
+.pageExtras button,
+.pageExtras a {
   height: 42px;
   width: 42px;
   display: grid;
@@ -196,7 +197,6 @@
   .pageTitle {
     margin-bottom: 16px;
   }
-
 }
 @media (max-width: 810px) {
   .notebook {
@@ -206,7 +206,8 @@
   .pageHead {
     min-height: 64px;
   }
-  .pageExtras button, .pageExtras a {
+  .pageExtras button,
+  .pageExtras a {
     height: 36px;
     width: 36px;
   }
@@ -294,7 +295,7 @@
 }
 
 .notebook[data-gated='true'] {
-  background: var(--grain),radial-gradient(ellipse at 50% 42%,var(--paper),var(--night));
+  background: var(--grain), radial-gradient(ellipse at 50% 42%, var(--paper), var(--night));
 }
 [data-gated='true'] .pageBody {
   display: grid;
@@ -348,18 +349,87 @@ html[data-entry] #top {
   }
 }
 
-.pageExtras{display:flex;align-items:center;gap:8px;justify-content:flex-end}
-.pageExtras button,.pageExtras a{background:var(--paper);color:var(--ink);transition:rotate .25s}
-.pageExtras button:hover,.pageExtras a:hover{rotate:-7deg}
-.pageExtras a[aria-current]{background:var(--ink);color:var(--paper)}
-.pageHead > a{color:var(--persimmon)}
-.pageHead,.pageFoot{border-color:var(--line);border-style:dashed;border-width:0}
-.pageHead{border-bottom-width:1px}
-.pageFoot{border-top-width:1px}
-.pageHead nav a{font-weight:700}
-.pageContent .editor{border-radius:14px;box-shadow:0 12px 42px -19px var(--shadow)}
-.guide{color:var(--ink);background:var(--grain),var(--night)}
-.guide article{background:var(--grain), var(--paper);box-shadow:0 14px 46px var(--shadow);border-radius:8px}
-.welcome .googleLogin{border-radius:10px;box-shadow:0 3px 0 var(--line),0 6px 16px var(--shadow)}
-@media(min-width:811px){.pageHead{display:grid;grid-template-columns:1fr auto 1fr}.pageHead>a{justify-self:start}}
-@media(max-width:810px){.pageHead nav{background:var(--grain),var(--paper)}.pageHead nav a{flex-direction:row;gap:7px;min-height:52px;font-size:14px;border-radius:8px}.pageExtras{gap:6px}.pageHead nav a svg{width:17px}}
+.pageExtras {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.pageExtras button,
+.pageExtras a {
+  background: var(--paper);
+  color: var(--ink);
+  transition: rotate 0.25s;
+}
+.pageExtras button:hover,
+.pageExtras a:hover {
+  rotate: -7deg;
+}
+.pageExtras a[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.pageHead > a {
+  color: var(--persimmon);
+}
+.pageHead,
+.pageFoot {
+  border-color: var(--line);
+  border-style: dashed;
+  border-width: 0;
+}
+.pageHead {
+  border-bottom-width: 1px;
+}
+.pageFoot {
+  border-top-width: 1px;
+}
+.pageHead nav a {
+  font-weight: 700;
+}
+.pageContent .editor {
+  border-radius: 14px;
+  box-shadow: 0 12px 42px -19px var(--shadow);
+}
+.guide {
+  color: var(--ink);
+  background: var(--grain), var(--night);
+}
+.guide article {
+  background: var(--grain), var(--paper);
+  box-shadow: 0 14px 46px var(--shadow);
+  border-radius: 8px;
+}
+.welcome .googleLogin {
+  border-radius: 10px;
+  box-shadow:
+    0 3px 0 var(--line),
+    0 6px 16px var(--shadow);
+}
+@media (min-width: 811px) {
+  .pageHead {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .pageHead > a {
+    justify-self: start;
+  }
+}
+@media (max-width: 810px) {
+  .pageHead nav {
+    background: var(--grain), var(--paper);
+  }
+  .pageHead nav a {
+    flex-direction: row;
+    gap: 7px;
+    min-height: 52px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  .pageExtras {
+    gap: 6px;
+  }
+  .pageHead nav a svg {
+    width: 17px;
+  }
+}

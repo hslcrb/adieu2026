@@ -1,5 +1,5 @@
 'use client'
-import {useEffect, useRef, type RefObject} from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 // The two passes share depth coordinates. Distant pinpoints twinkle above
 // the treeline while the brighter flakes in front catch the pointer's wake.
@@ -41,76 +41,108 @@ void main(){
   gl_FragColor=vec4(mix(vec3(.93,.97,1.),vec3(1.,.901,.666),star),alpha*mix(flake,spark,star));
 }`
 
-export function Snowfall({paused,parent}:{paused:boolean;parent:RefObject<HTMLElement|null>}){
- const ref=useRef<HTMLCanvasElement>(null)
- const phase=useRef(0)
- useEffect(()=>{
-   const el=ref.current!, root=parent.current!
-   const gl=el.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:false})
-   if(!gl)return
-   function shader(type:number,source:string){
-     const out=gl!.createShader(type)!
-     gl!.shaderSource(out,source)
-     gl!.compileShader(out)
-     return out
-   }
-   const vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,fragment)
-   const pr=gl.createProgram()!
-   gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.linkProgram(pr)
-   gl.deleteShader(vs);gl.deleteShader(fs)
-   if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){gl.deleteProgram(pr);return}
-   gl.useProgram(pr)
-   const points=new Float32Array(4*1480)
-   let x=26
-   for(let j=0;j<points.length;j++){
-      x=(x*16807)%2147483647
-      points[j]=x/2147483647
-   }
-   const buf=gl.createBuffer(), seed=gl.getAttribLocation(pr,'seed')
-   gl.bindBuffer(gl.ARRAY_BUFFER,buf)
-   gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW)
-   gl.enableVertexAttribArray(seed)
-   gl.vertexAttribPointer(seed,4,gl.FLOAT,false,0,0)
-   const u=(name:string)=>gl.getUniformLocation(pr,name)
-   const time=u('t'), air=u('breeze'), size=u('size'), dpr=u('dpr')
-   gl.enable(gl.BLEND)
-   gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-   let frame=0,last=0,amount=0,dx=0,dy=0,ax=0,ay=0
-   function draw(){
-     gl!.clear(gl!.COLOR_BUFFER_BIT)
-     gl!.uniform1f(time,phase.current);gl!.uniform2f(air,ax,ay)
-     gl!.drawArrays(gl!.POINTS,0,amount)
-   }
-   function resize(){
-     const w=el.clientWidth,h=el.clientHeight
-     const ratio=Math.min(1.6,window.devicePixelRatio)
-     el.width=w*ratio;el.height=h*ratio
-     gl!.viewport(0,0,el.width,el.height)
-     gl!.uniform2f(size,w,h);gl!.uniform1f(dpr,ratio)
-     amount=Math.min(1480,Math.round((w*h)/1090)+120)
-     draw()
-   }
-   function move(event:PointerEvent){
-     dx=event.clientX/window.innerWidth-.5;dy=event.clientY/window.innerHeight-.5
-   }
-   function tick(now:number){
-     if(!last||now-last>=31){
-       phase.current+=Math.min(.07,(now-last)*.001);last=now
-       ax+=(dx-ax)*.07;ay+=(dy-ay)*.07
-       root.style.setProperty('--drift',(-ax*11).toFixed(1)+'px')
-       draw()
-     }
-     frame=requestAnimationFrame(tick)
-   }
-   const observer=new ResizeObserver(resize)
-   observer.observe(el);resize()
-   if(!paused){frame=requestAnimationFrame(tick);root.addEventListener('pointermove',move)}
-   return ()=>{
-     cancelAnimationFrame(frame)
-     root.removeEventListener('pointermove',move)
-     observer.disconnect()
-     gl.deleteBuffer(buf);gl.deleteProgram(pr)
-   }
- },[parent,paused])
- return <canvas ref={ref} aria-hidden="true"/>
+export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObject<HTMLElement | null> }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const phase = useRef(0)
+  useEffect(() => {
+    const el = ref.current!,
+      root = parent.current!
+    const gl = el.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true })
+    el.toggleAttribute('data-paper-snow', !gl)
+    if (!gl) return
+    function shader(type: number, source: string) {
+      const out = gl!.createShader(type)!
+      gl!.shaderSource(out, source)
+      gl!.compileShader(out)
+      return out
+    }
+    const vs = shader(gl.VERTEX_SHADER, vertex),
+      fs = shader(gl.FRAGMENT_SHADER, fragment)
+    const pr = gl.createProgram()!
+    gl.attachShader(pr, vs)
+    gl.attachShader(pr, fs)
+    gl.linkProgram(pr)
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+      gl.deleteProgram(pr)
+      el.toggleAttribute('data-paper-snow', true)
+      return
+    }
+    gl.useProgram(pr)
+    const points = new Float32Array(4 * 1480)
+    let x = 26
+    for (let j = 0; j < points.length; j++) {
+      x = (x * 16807) % 2147483647
+      points[j] = x / 2147483647
+    }
+    const buf = gl.createBuffer(),
+      seed = gl.getAttribLocation(pr, 'seed')
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(seed)
+    gl.vertexAttribPointer(seed, 4, gl.FLOAT, false, 0, 0)
+    const u = (name: string) => gl.getUniformLocation(pr, name)
+    const time = u('t'),
+      air = u('breeze'),
+      size = u('size'),
+      dpr = u('dpr')
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    let frame = 0,
+      last = 0,
+      amount = 0,
+      dx = 0,
+      dy = 0,
+      ax = 0,
+      ay = 0
+    function draw() {
+      gl!.clear(gl!.COLOR_BUFFER_BIT)
+      gl!.uniform1f(time, phase.current)
+      gl!.uniform2f(air, ax, ay)
+      gl!.drawArrays(gl!.POINTS, 0, amount)
+    }
+    function resize() {
+      const w = el.clientWidth,
+        h = el.clientHeight
+      const ratio = Math.min(1.6, window.devicePixelRatio)
+      el.width = w * ratio
+      el.height = h * ratio
+      gl!.viewport(0, 0, el.width, el.height)
+      gl!.uniform2f(size, w, h)
+      gl!.uniform1f(dpr, ratio)
+      amount = Math.min(1480, Math.round((w * h) / 1090) + 120)
+      draw()
+    }
+    function move(event: PointerEvent) {
+      dx = event.clientX / window.innerWidth - 0.5
+      dy = event.clientY / window.innerHeight - 0.5
+    }
+    function tick(now: number) {
+      if (!last || now - last >= 31) {
+        phase.current += Math.min(0.07, (now - last) * 0.001)
+        last = now
+        ax += (dx - ax) * 0.07
+        ay += (dy - ay) * 0.07
+        root.style.setProperty('--drift', (-ax * 11).toFixed(1) + 'px')
+        draw()
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(el)
+    resize()
+    if (!paused) {
+      frame = requestAnimationFrame(tick)
+      root.addEventListener('pointermove', move)
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      root.removeEventListener('pointermove', move)
+      observer.disconnect()
+      gl.deleteBuffer(buf)
+      gl.deleteProgram(pr)
+    }
+  }, [parent, paused])
+  return <canvas ref={ref} aria-hidden="true" />
 }

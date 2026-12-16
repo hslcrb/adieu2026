@@ -21,7 +21,12 @@ const views: Record<Panel, Record<string, RegExp>> = {
   review: { view: /^recap$/, step: /^[1-7]$/ },
   inbox: { view: /^(scheduled|self|write)$/, letter: /^[0-9a-f]{32}$/ },
   diary: { tab: /^(edit|share)$/, preview: /^full$/ },
-  home: { room: /^(room|album|year|profile|decorate|share)$/, tab: /^(edit|share)$/, preview: /^full$/ },
+  home: {
+    room: /^(room|album|year|profile|decorate|share)$/,
+    photo: /^[1-4]$/,
+    tab: /^(edit|share)$/,
+    preview: /^full$/,
+  },
   key: { view: /^(delete|add|migrate|rotate|backup)$/ },
   export: { format: /^(zip|pdf|html|md|json)$/ },
 }

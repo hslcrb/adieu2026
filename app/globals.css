@@ -13,9 +13,6 @@ body {
   word-break: keep-all;
   -webkit-font-smoothing: antialiased;
 }
-body:has(dialog[open]) {
-  overflow: hidden;
-}
 a {
   color: inherit;
   text-decoration: none;
@@ -54,48 +51,10 @@ button:disabled {
   background-size: 408% 408%;
   background-position: calc(0.33% + var(--x) * 0.9934) calc(0.33% + var(--y) * 0.9934);
 }
-dialog {
-  width: min(650px, 94vw);
-  max-height: none;
-  max-width: none;
-  padding: 0;
-  background: var(--paper);
-  color: var(--ink);
-  border: 0;
-  border-radius: 27px;
-  box-shadow: 0 36px 130px #02142377;
-}
-dialog[open] {
-  animation: pop 0.46s var(--ease-spring);
-}
-dialog::backdrop {
-  backdrop-filter: blur(20px);
-  background: #05162896;
-}
-dialog[data-panel='diary'],
-dialog[data-panel='home'] {
-  width: min(980px, 94vw);
-}
-dialog[data-panel='calendar'] {
-  width: min(920px, 94vw);
-}
-dialog[data-panel='calendar'] .body {
-  padding: clamp(12px, 2.2vw, 26px);
-}
-.sheet {
-  background: var(--paper);
-  display: flex;
-  flex-direction: column;
-  max-height: 90dvh;
-}
-.bar,
-.bar button,
 .spread,
 .solid,
 .pill,
 .textBtn,
-.question b,
-.picker,
 .upload,
 .check,
 .backLink,
@@ -105,34 +64,6 @@ dialog[data-panel='calendar'] .body {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-}
-.bar {
-  flex: none;
-  padding: 12px 20px 12px 26px;
-  min-height: 62px;
-  border-bottom: 1px solid var(--line);
-  gap: 13px;
-}
-.bar b {
-  margin-right: auto;
-  font-size: 16px;
-}
-.saveState {
-  font-weight: 510;
-  font-size: 12px;
-  color: var(--dim);
-}
-.bar .close {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--wash);
-}
-.body {
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  flex: 1;
 }
 .spread {
   justify-content: space-between;
@@ -146,15 +77,10 @@ dialog[data-panel='calendar'] .body {
   flex-direction: column;
   gap: 18px;
 }
-.review,
 .recovery,
 .inbox {
   padding: clamp(24px, 4vw, 46px);
 }
-.review {
-  background: linear-gradient(170deg, var(--mist), var(--paper) 72%);
-}
-.progress,
 .pills,
 .photos,
 .modes {
@@ -162,49 +88,6 @@ dialog[data-panel='calendar'] .body {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-}
-.progress {
-  gap: 6px;
-  margin-bottom: 38px;
-}
-.progress button {
-  flex: 1;
-  background: var(--line);
-  height: 6px;
-  border-radius: var(--radius-panel);
-  position: relative;
-}
-.progress button:after {
-  content: '';
-  position: absolute;
-  inset: -9px 0;
-}
-.progress button[data-filled='true'] {
-  background: var(--ice);
-}
-.progress button[aria-current='step'] {
-  background: var(--blue);
-}
-.question {
-  animation: pop 0.35s ease;
-}
-.question b {
-  color: var(--blue);
-  font-size: 14px;
-  justify-content: flex-start;
-}
-.question h2 {
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.36;
-  letter-spacing: -0.045em;
-  white-space: pre-line;
-  margin: 14px 0 30px;
-}
-.question .pills {
-  margin-bottom: 16px;
-}
-.review .spread {
-  margin-top: 32px;
 }
 .pill,
 .solid {
@@ -269,19 +152,7 @@ dialog[data-panel='calendar'] .body {
   display: block;
   text-align: right;
 }
-.picker {
-  justify-content: flex-start;
-  font-size: 14px;
-  margin-top: 12px;
-  color: var(--dim);
-}
-.picker select {
-  max-width: 85%;
-  border: none;
-  background: var(--paper);
-}
-:where(.review, .editing, .letter, .inbox, .recovery)
-  :is(input:not([type='checkbox'], [type='file']), textarea) {
+:where(.editing, .letter, .inbox, .recovery) :is(input:not([type='checkbox'], [type='file']), textarea) {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -294,7 +165,7 @@ dialog[data-panel='calendar'] .body {
   line-height: 1.58;
   resize: vertical;
 }
-:where(.review, .editing, .letter, .inbox, .recovery) :is(input, textarea):focus {
+:where(.editing, .letter, .inbox, .recovery) :is(input, textarea):focus {
   outline: 2px solid var(--focus);
   outline-offset: 0;
 }
@@ -323,7 +194,7 @@ dialog[data-panel='calendar'] .body {
 .notice button {
   text-decoration: underline;
 }
-:is(.question, .editing, .inbox, .letter) small {
+:is(.editing, .inbox, .letter) small {
   color: var(--dim);
   font-size: 13px;
   line-height: 1.5;
@@ -463,8 +334,7 @@ dialog[data-panel='calendar'] .body {
   padding: 24px clamp(16px, 3vw, 32px);
   background-color: var(--tint);
   background-image:
-    linear-gradient(#23496916 1px, transparent 1px),
-    linear-gradient(90deg, #23496916 1px, transparent 1px);
+    linear-gradient(#23496916 1px, transparent 1px), linear-gradient(90deg, #23496916 1px, transparent 1px);
   background-size: 20px 20px;
   border-radius: 7px 18px 18px 7px;
   box-shadow:
@@ -680,29 +550,6 @@ details p {
     bottom: 0;
     z-index: 2;
   }
-  dialog,
-  dialog[data-panel] {
-    width: 100%;
-    max-width: 100%;
-    max-height: 100dvh;
-    border-radius: 22px 22px 0 0;
-    margin: auto 0 0;
-  }
-  .sheet {
-    max-height: 94dvh;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  dialog[data-panel='calendar'] .body {
-    padding: 12px;
-  }
-  .bar {
-    padding: 10px 14px 10px 18px;
-    gap: 9px;
-    min-height: 56px;
-  }
-  .bar b {
-    font-size: 15px;
-  }
   .pills {
     gap: 7px;
   }
@@ -710,12 +557,6 @@ details p {
     font-size: 14px;
     height: 39px;
     padding: 0 14px;
-  }
-  .review .progress {
-    margin-bottom: 24px;
-  }
-  .review .spread {
-    margin-top: 24px;
   }
   .paper header span:first-child {
     font-size: 19px;

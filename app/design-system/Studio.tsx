@@ -30,6 +30,11 @@ import {
 } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../../lib/use-page-query'
+import { MiniRoom } from '../../components/MiniRoom'
+import { RoomMusic, useRoomMusic } from '../../components/RoomMusic'
+import { defaultRoom, furnishings, type Room } from '../../lib/miniroom'
+import { Keepsake, type KeepsakeKind } from '../../components/Keepsake'
+import { House, Box } from 'lucide-react'
 import { Logo } from '../../components/Hero'
 import { ThemeButton } from '../../components/Atmosphere'
 import Art from '../../components/Art'
@@ -44,7 +49,20 @@ import { fresh, questions, type Diary } from '../../lib/diary'
 import { stickerLabel } from '../../lib/stickers'
 import s from './studio.module.css'
 
+const objects = { mail: '우체통', house: '작은 집', book: '회고록' } as const
+
+function RoomPreview({ room, write }: { room: Room; write: () => void }) {
+  const music = useRoomMusic(room.song)
+  return (
+    <div style={{ width: 'min(100%, 620px)', display: 'grid', gap: 12 }}>
+      <MiniRoom room={room} playing={music.playing} toggleMusic={music.toggleMusic} onWrite={write} visitor />
+      <RoomMusic {...music} />
+    </div>
+  )
+}
+
 const stories = [
+  { id: 'atelier', group: '그래픽', name: '우체국 모형', label: 'Keepsake', icon: Box },
   {
     id: 'stickers',
     group: '그래픽',
@@ -100,6 +118,13 @@ const stories = [
     name: '체크박스',
     label: 'CheckField',
     icon: SquareCheck,
+  },
+  {
+    id: 'room',
+    group: '장면',
+    name: '미니룸',
+    label: 'MiniRoom',
+    icon: House,
   },
   {
     id: 'review',
@@ -237,6 +262,8 @@ function Playground({
   const [grid, showGrid] = useState(true)
   const [variant, set] = useState<ButtonVariant>('solid')
   const tokens = useTokens()
+  const [kind, chooseModel] = useState<KeepsakeKind>('mail')
+  const [room, furnish] = useState(defaultRoom)
   const id = story.id
   const change = (patch: Partial<Diary>) => write((v) => ({ ...v, ...patch }))
   useEffect(() => {
@@ -256,6 +283,11 @@ function Playground({
     }
   }
   const examples = {
+    atelier: '<Keepsake kind="' + kind + '" />',
+    room:
+      '<MiniRoom room={' +
+      JSON.stringify(room) +
+      '} playing={playing} toggleMusic={toggleMusic} onWrite={write} visitor />',
     motion: `<motion.button onClick={() => flip(!flipped)}
   animate={{ rotate: flipped ? 13 : -13, x: flipped ? 45 : -45 }}
   transition={{ type: 'spring', stiffness: ${stiffness}, damping: ${damping} }}>
@@ -306,7 +338,21 @@ function Playground({
         </div>
         <div className={s.view} data-grid={grid} data-phone={phone}>
           <div className={s.stage} data-id={id}>
-            {id === 'motion' ? (
+            {id === 'atelier' ? (
+              <motion.div
+                key={kind}
+                aria-label={objects[kind]}
+                role="img"
+                style={{ width: 'min(95%, 340px)' }}
+                initial={reduce ? false : { opacity: 0, rotate: -8, y: -15 }}
+                animate={{ opacity: 1, rotate: 0, y: 0 }}
+                whileHover={reduce ? undefined : { rotate: 5, scale: 1.045 }}
+              >
+                <Keepsake kind={kind} />
+              </motion.div>
+            ) : id === 'room' ? (
+              <RoomPreview room={room} write={() => go('letter')} />
+            ) : id === 'motion' ? (
               <motion.button
                 type="button"
                 aria-label="토성 움직이기"
@@ -422,7 +468,51 @@ function Playground({
           속성
         </h2>
         <div className={s.controls}>
-          {id === 'motion' ? (
+          {id === 'atelier' ? (
+            <>
+              <div className="pills">
+                {(Object.keys(objects) as KeepsakeKind[]).map((k) => (
+                  <Button key={k} variant="pill" aria-pressed={k === kind} onClick={() => chooseModel(k)}>
+                    {objects[k]}
+                  </Button>
+                ))}
+              </div>
+              <a
+                href="https://github.com/hslcrb/adieu2026/tree/main/art/blender"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Blender 모형실 열기 <ArrowUpRight size={15} />
+              </a>
+            </>
+          ) : id === 'room' ? (
+            <>
+              {(
+                [
+                  ['backdrop', '창밖'],
+                  ['look', '미니미'],
+                  ['pet', '단짝'],
+                  ['song', '배경 음악'],
+                ] as const
+              ).map(([k, title]) => (
+                <div key={k} role="group" aria-label={title}>
+                  <strong>{title}</strong>
+                  <div className="pills">
+                    {furnishings[k].map((v, i) => (
+                      <Button
+                        variant="pill"
+                        key={v}
+                        aria-pressed={room[k] === i}
+                        onClick={() => furnish((old) => ({ ...old, [k]: i }))}
+                      >
+                        {v}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          ) : id === 'motion' ? (
             <>
               <RangeControl label="탄성" min={100} max={600} value={stiffness} onChange={tension} suffix="" />
               <RangeControl label="감쇠" min={10} max={50} value={damping} onChange={damp} suffix="" />
@@ -576,7 +666,7 @@ function Playground({
 }
 
 export default function Studio() {
-  const [current, choose] = useState('stickers')
+  const [current, choose] = useState('atelier')
   const [q, search] = useState('')
   const [params, query] = usePageQuery()
   const phone = params.get('size') === 'phone'
@@ -588,7 +678,7 @@ export default function Studio() {
   const navigation = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    const read = () => choose(location.hash.slice(1) || 'stickers')
+    const read = () => choose(location.hash.slice(1) || 'atelier')
     const focusSearch = (e: KeyboardEvent) => {
       if (
         e.key !== '/' ||

@@ -9,7 +9,8 @@ import './pages.css'
 
 export const metadata: Metadata = {
   title: 'Adieu 2026 · 아듀 2026',
-  description: '한 해의 마지막 우체국에서 편지를 부치고, 친구의 미니홈피를 찾아가고, 나의 2026년을 돌아보세요',
+  description:
+    '한 해의 마지막 우체국에서 편지를 부치고, 친구의 미니홈피를 찾아가고, 나의 2026년을 돌아보세요',
   referrer: 'no-referrer',
   manifest: '/manifest.webmanifest',
   icons: { apple: '/adieu-192.png' },

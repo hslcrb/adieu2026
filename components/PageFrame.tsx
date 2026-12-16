@@ -1,15 +1,7 @@
 'use client'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
-import {
-  House,
-  CloudCheck,
-  Mail,
-  PenLine,
-  CircleUserRound,
-  LoaderCircle,
-  CloudAlert,
-} from 'lucide-react'
+import { House, CloudCheck, Mail, PenLine, CircleUserRound, LoaderCircle, CloudAlert } from 'lucide-react'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
 import { pages, type Panel } from '../lib/routes'
@@ -61,7 +53,15 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
         </nav>
         <div className="pageExtras">
           <ThemeButton />
-          <AppLink className="memberLink" href="/account" aria-label="내 계정" aria-current={active === "key" || active === "export" ? "page" : undefined} go={() => open("key")}><CircleUserRound size={21}/></AppLink>
+          <AppLink
+            className="memberLink"
+            href="/account"
+            aria-label="내 계정"
+            aria-current={active === 'key' || active === 'export' ? 'page' : undefined}
+            go={() => open('key')}
+          >
+            <CircleUserRound size={21} />
+          </AppLink>
         </div>
       </header>
       <main className="pageBody">
