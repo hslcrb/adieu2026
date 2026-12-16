@@ -11,6 +11,7 @@ import { stickerPosition } from '../lib/sticker-placement'
 import { useEffect, useId, useState, useRef, type CSSProperties, type PointerEvent } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
+import { MiniHome } from './MiniHome'
 import styles from './Diary.module.css'
 import {
   Camera,
@@ -35,6 +36,8 @@ import {
   shrink,
   snapshot,
   checkedPage,
+  visibility,
+  chooseVisibility,
 } from '../lib/diary'
 import { readShare, revokeShare, saveShare, shareUrl, type Share } from '../lib/vault'
 import { sharedPageMatches } from '../lib/share-preview'
@@ -189,9 +192,47 @@ function StickerCanvas({ page: d, edit, tools }: CardProps) {
   )
 }
 
-export function PageCard({ page: d, edit, tools }: CardProps) {
+function Album({ page, edit, tools, children }: CardProps & { children?: React.ReactNode }) {
+  const [params, query] = usePageQuery()
+  const selected = page.photos.findIndex((_, i) => String(i + 1) === params.get('photo'))
+  const image = selected > 0 && !edit ? { ...page, photos: [page.photos[selected]] } : page
   return (
-    <article className="paper" style={{ '--tint': themes[d.theme] } as CSSProperties}>
+    <div className={styles.album}>
+      <div className={styles.sheet}>
+        <div className={'paper ' + styles.folio} style={{ '--tint': themes[page.theme] } as CSSProperties}>
+          <StickerCanvas page={image} edit={edit} tools={tools} />
+        </div>
+      </div>
+      {!edit && page.photos.length > 1 && (
+        <div className={styles.photos} role="group" aria-label="사진 고르기">
+          {page.photos.map((photo, i) => (
+            <Button
+              key={i}
+              className={styles.pick}
+              aria-label={'사진 ' + (i + 1)}
+              aria-pressed={i === Math.max(0, selected)}
+              onClick={() => query({ photo: String(i + 1) })}
+            >
+              <img src={photo} alt="" />
+            </Button>
+          ))}
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+
+export function PageCard({
+  page: d,
+  edit,
+  tools,
+  home,
+  onWrite,
+}: CardProps & { home?: boolean; onWrite?: () => void }) {
+  if (home && onWrite) return <MiniHome page={d} onWrite={onWrite} photos={<Album page={d} />} />
+  return (
+    <article className={'paper ' + styles.folio} style={{ '--tint': themes[d.theme] } as CSSProperties}>
       <header>
         <span>Adieu 2026</span>
         <span>{d.name.trim() || '나'}의 한 해</span>
@@ -316,6 +357,10 @@ function PhotoEditor({
                   change({
                     photos: photos.filter((_, j) => i !== j),
                     sharePhotos: photos.length > 1 && diary.sharePhotos,
+                    homeSelection: {
+                      ...visibility(diary, true),
+                      sharePhotos: photos.length > 1 && visibility(diary, true).sharePhotos,
+                    },
                   })
                 }
               >
@@ -360,7 +405,8 @@ function StickerEditor({ marks, tools }: { marks: PageData['marks']; tools: Stic
   )
 }
 
-function SharingFields({ diary, change, busy }: Editor & { busy: boolean }) {
+function SharingFields({ diary, change, busy, home }: Editor & { busy: boolean; home: boolean }) {
+  const selected = visibility(diary, home)
   return (
     <>
       {diary.answers.map(
@@ -370,9 +416,13 @@ function SharingFields({ diary, change, busy }: Editor & { busy: boolean }) {
               key={i}
               disabled={busy}
               className="check"
-              checked={diary.include[i]}
+              checked={selected.include[i]}
               onChange={(checked) =>
-                change({ include: diary.include.map((v, j) => (j === i ? checked : v)) })
+                change(
+                  chooseVisibility(diary, home, {
+                    include: selected.include.map((v, j) => (j === i ? checked : v)),
+                  }),
+                )
               }
             >
               <b>{questions[i].label}</b>
@@ -384,8 +434,8 @@ function SharingFields({ diary, change, busy }: Editor & { busy: boolean }) {
         <CheckField
           className="check"
           disabled={busy}
-          checked={diary.sharePhotos}
-          onChange={(sharePhotos) => change({ sharePhotos })}
+          checked={selected.sharePhotos}
+          onChange={(sharePhotos) => change(chooseVisibility(diary, home, { sharePhotos }))}
         >
           내 사진 {diary.photos.length}장 포함
         </CheckField>
@@ -521,7 +571,7 @@ function Sharing({ diary, change, home, open, flush, busy, loading, lock }: Shar
         saved = await saveShare(preview, link)
         setPublished({ link: saved, page: preview })
       }
-      change(home ? { home: saved } : { result: saved })
+      change(home ? { home: saved, homeSelection: visibility(diary, true) } : { result: saved })
       await flush()
       note(remove ? '링크를 닫았어요' : link ? '같은 주소에 새 내용을 담았어요' : '링크가 준비됐어요')
     } catch (error) {
@@ -546,8 +596,9 @@ function Sharing({ diary, change, home, open, flush, busy, loading, lock }: Shar
     <>
       <div className={styles.sharing}>
         <b>친구에게 보여 줄 기록</b>
-        <p>닉네임, 표지, 스티커{home ? '와 대문 글' : ''}는 항상 보여요</p>
+        <p>{home ? '프로필, 미니룸, 표지와 스티커는 항상 보여요' : '닉네임, 표지와 스티커는 항상 보여요'}</p>
         <SharingFields
+          home={home}
           diary={diary}
           change={(patch) => {
             note('')
@@ -609,13 +660,35 @@ function Sharing({ diary, change, home, open, flush, busy, loading, lock }: Shar
               미래의 나에게 편지 쓰기
             </AppLink>
           ) : (
-            <Button variant="textBtn" onClick={() => open('inbox')} disabled={busy}>
-              <Mail size={16} />내 편지함
-            </Button>
+            !home && (
+              <Button variant="textBtn" onClick={() => open('inbox')} disabled={busy}>
+                <Mail size={16} />내 편지함
+              </Button>
+            )
           )}
         </div>
       )}
     </>
+  )
+}
+
+function Covers({ diary: d, change }: Editor) {
+  return (
+    <div>
+      <b>{d.photos.length ? '사진을 뺄 때 쓸 표지' : '표지'}</b>
+      <div className="covers">
+        {Array.from({ length: 16 }, (_, i) => (
+          <Button
+            key={i}
+            className="film"
+            style={photoStyle(i)}
+            onClick={() => change({ cover: i })}
+            aria-label={'사진 ' + (i + 1)}
+            aria-pressed={i === d.cover}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -643,13 +716,67 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
     note('')
     try {
       // An earlier opt-in never covers a newly uploaded photo.
-      change({ photos: [...d.photos, await shrink(file)], sharePhotos: false })
+      const photo = await shrink(file)
+      change({
+        photos: [...d.photos, photo],
+        sharePhotos: false,
+        homeSelection: { ...visibility(d, true), sharePhotos: false },
+      })
     } catch (e) {
       note((e as Error).message)
     } finally {
       photoBusy(false)
     }
   }
+  const share = (
+    <Sharing
+      diary={d}
+      change={change}
+      home={home}
+      open={open}
+      flush={flush}
+      busy={busy}
+      loading={loading}
+      lock={lock}
+    />
+  )
+  const photoTools = (
+    <>
+      <StickerEditor marks={d.marks} tools={tools} />
+      <div className={styles.paperRow}>
+        <b>종이 색</b>
+        <PaperSwatches value={d.theme} onChange={(theme) => change({ theme })} />
+      </div>
+      <PhotoEditor diary={d} change={change} loading={loading} upload={upload} />
+      <Covers diary={d} change={change} />
+    </>
+  )
+  if (home)
+    return (
+      <MiniHome
+        page={d}
+        onWrite={() => open('inbox')}
+        owner={{
+          change,
+          review: () => open('review'),
+          invite: share,
+          sending: busy || loading,
+          preview: snapshot(d, true),
+        }}
+        photos={
+          <Album page={d} edit={change} tools={tools}>
+            <div className={'editing ' + styles.tools}>
+              {photoTools}
+              {message && (
+                <div className="notice" role="status">
+                  {message}
+                </div>
+              )}
+            </div>
+          </Album>
+        }
+      />
+    )
   return (
     <div className={'editor ' + styles.editor} ref={editor}>
       <EditorTabs tab={tab} switchTab={switchTab} busy={busy} />
@@ -662,27 +789,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
       >
         {tab === 'edit' ? (
           <>
-            <StickerEditor marks={d.marks} tools={tools} />
-            <div className={styles.paperRow}>
-              <b>종이 색</b>
-              <PaperSwatches value={d.theme} onChange={(theme) => change({ theme })} />
-            </div>
-            <div>
-              <b>{d.photos.length ? '사진을 뺄 때 쓸 표지' : '표지'}</b>
-              <div className="covers">
-                {Array.from({ length: 16 }, (_, i) => (
-                  <Button
-                    key={i}
-                    className="film"
-                    style={photoStyle(i)}
-                    onClick={() => change({ cover: i })}
-                    aria-label={'사진 ' + (i + 1)}
-                    aria-pressed={i === d.cover}
-                  />
-                ))}
-              </div>
-            </div>
-            <PhotoEditor diary={d} change={change} loading={loading} upload={upload} />
+            {photoTools}
             <label>
               닉네임
               <input
@@ -692,18 +799,6 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                 onChange={(e) => change({ name: e.target.value })}
               />
             </label>
-            {home && (
-              <label>
-                대문에 걸어 둘 한마디
-                <textarea
-                  rows={2}
-                  value={d.bio}
-                  maxLength={160}
-                  placeholder="여기까지 와 줘서 고마워"
-                  onChange={(e) => change({ bio: e.target.value })}
-                />
-              </label>
-            )}
             <div className={styles.actions}>
               <Button variant="pill" onClick={() => open('review')}>
                 <NotebookPen />
@@ -714,21 +809,12 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
                 친구와 나누기
               </Button>
             </div>
-            <Button variant="textBtn" onClick={() => open(home ? 'diary' : 'home')}>
-              {home ? '다이어리로 가기' : '미니홈피 꾸미기'}
+            <Button variant="textBtn" onClick={() => open('home')}>
+              미니홈피 꾸미기
             </Button>
           </>
         ) : (
-          <Sharing
-            diary={d}
-            change={change}
-            home={home}
-            open={open}
-            flush={flush}
-            busy={busy}
-            loading={loading}
-            lock={lock}
-          />
+          share
         )}
         {message && (
           <div className="notice" role="status">
@@ -738,7 +824,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
       </motion.aside>
       <Preview
         key={'preview-' + tab}
-        page={tab === 'edit' ? { ...d, bio: home ? d.bio : '' } : snapshot(d, home)}
+        page={tab === 'edit' ? { ...d, bio: '' } : snapshot(d)}
         edit={tab === 'edit' ? change : undefined}
         tools={tab === 'edit' ? tools : undefined}
       />

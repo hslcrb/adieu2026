@@ -3,7 +3,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
 type Fields = Record<string, string | null>
-type Options = { replace?: boolean; anchor?: 'countdown' | 'top' }
+type Options = { replace?: boolean }
 const event = 'adieu:navigation'
 
 function subscribe(onChange: () => void) {
@@ -35,8 +35,7 @@ export function setPageQuery(fields: Fields, options: Options = {}) {
   }
   const query = params.toString()
   // Share keys stay in the original fragment. Never copy them to state or a query.
-  const hash = options.anchor && location.pathname === '/' ? '#' + options.anchor : location.hash
-  navigate(location.pathname + (query ? '?' + query : '') + hash, options.replace)
+  navigate(location.pathname + (query ? '?' + query : '') + location.hash, options.replace)
 }
 
 export function usePageQuery() {

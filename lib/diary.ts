@@ -1,5 +1,6 @@
 import type { Entry } from './calendar'
 import type { Share } from './vault'
+import { validRoom, type Room } from './miniroom'
 
 export const questions = [
   {
@@ -45,6 +46,7 @@ import { stickers, knownSticker } from './stickers'
 export { stickers }
 export type Sticker = { icon: string; x: number; y: number; angle: number }
 export type PageData = {
+  room?: Room
   name: string
   bio: string
   theme: number
@@ -54,6 +56,7 @@ export type PageData = {
   answers: string[]
 }
 export type Diary = PageData & {
+  homeSelection?: Visibility
   entries: Entry[]
   include: boolean[]
   sharePhotos: boolean
@@ -79,26 +82,46 @@ export const fresh: Diary = {
   step: 0,
 }
 
+type Visibility = { include: boolean[]; sharePhotos: boolean }
+
+// Older notebooks used one list for both links. Retain those selections for
+// an existing home, but never opt a new home in from a previously shared result.
+export function visibility(d: Diary, home: boolean): Visibility {
+  if (home && d.homeSelection) return d.homeSelection
+  if (home && !d.home) return { include: d.answers.map(() => false), sharePhotos: false }
+  return { include: d.include, sharePhotos: d.sharePhotos }
+}
+
+export function chooseVisibility(d: Diary, home: boolean, patch: Partial<Visibility>): Partial<Diary> {
+  const existing = visibility(d, true)
+  return home ? { homeSelection: { ...existing, ...patch } } : { ...patch, homeSelection: existing }
+}
+
 // An empty answer has no checkbox in the sharing screen. A future answer
 // to that question must not inherit an invisible opt-in.
 export function editAnswer(d: Diary, step: number, value: string): Partial<Diary> {
-  const reset = d.include[step] && (!value.trim() || !d.answers[step].trim())
+  const reset = !value.trim() || !d.answers[step].trim()
+  const home = visibility(d, true)
+  const uncheck = (items: boolean[]) => items.map((checked, i) => i !== step && checked)
   return {
     step,
     answers: d.answers.map((answer, i) => (i === step ? value : answer)),
-    ...(reset ? { include: d.include.map((checked, i) => i !== step && checked) } : {}),
+    ...(reset && d.include[step] ? { include: uncheck(d.include) } : {}),
+    ...(reset && home.include[step] ? { homeSelection: { ...home, include: uncheck(home.include) } } : {}),
   }
 }
 
 export function snapshot(d: Diary, home = false): PageData {
+  const { include, sharePhotos } = visibility(d, home)
   return {
+    ...(home && d.room ? { room: d.room } : {}),
     name: d.name,
     bio: home ? d.bio : '',
     theme: d.theme,
     cover: d.cover,
-    photos: d.sharePhotos ? d.photos : [],
+    photos: sharePhotos ? d.photos : [],
     marks: d.marks,
-    answers: d.answers.map((a, i) => (d.include[i] ? a : '')),
+    answers: d.answers.map((a, i) => (include[i] ? a : '')),
   }
 }
 
@@ -107,6 +130,7 @@ export function checkedPage(d: PageData): PageData {
   const str = (x: unknown, n: number) => typeof x === 'string' && x.length <= n
   if (
     !d ||
+    (d.room !== undefined && !validRoom(d.room)) ||
     !str(d.name, 32) ||
     !str(d.bio, 240) ||
     !Number.isInteger(d.theme) ||
@@ -119,9 +143,7 @@ export function checkedPage(d: PageData): PageData {
     !d.answers.every((a) => str(a, 1000)) ||
     !Array.isArray(d.photos) ||
     d.photos.length > 4 ||
-    !d.photos.every(
-      (p) => str(p, 220000) && /^data:image\/(jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(p),
-    ) ||
+    !d.photos.every((p) => str(p, 220000) && /^data:image\/(jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(p)) ||
     !Array.isArray(d.marks) ||
     d.marks.length > 18 ||
     !d.marks.every(

@@ -5,6 +5,100 @@
   grid-template-columns: minmax(310px, 40%) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   scroll-margin-top: 10px;
+  background-color: color-mix(in srgb, var(--paper) 38%, #a68055);
+  background-image:
+    var(--grain, none), repeating-linear-gradient(92deg, #4313000a 0 1px, transparent 1px 3px);
+}
+.editor .toolbar,
+.editor .tools:global(.editing) {
+  background-image: var(--grain, none);
+}
+.album {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.album .sheet {
+  position: relative;
+  top: auto;
+}
+.album .tools:global(.editing) {
+  grid-area: auto;
+  background: transparent;
+  padding: 0;
+  gap: 14px;
+}
+.album .tools :global(.stickers),
+.album .tools :global(.covers) {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.album .tools :global(.stickers button) {
+  aspect-ratio: auto;
+  height: 42px;
+}
+.album .photos {
+  width: min(100%, 400px);
+  margin-inline: auto;
+}
+.folio:global(.paper) {
+  background-color: color-mix(in srgb, var(--tint) 78%, #ead0aa);
+  background-image:
+    var(--grain, none), linear-gradient(90deg, #7b401018, transparent 7%, transparent 96%, #a1561c0d),
+    linear-gradient(#65401511 1px, transparent 1px), linear-gradient(90deg, #65401511 1px, transparent 1px);
+  background-size:
+    auto,
+    100% 100%,
+    18px 18px,
+    18px 18px;
+  color: #462f24;
+  border-radius: 3px 8px 10px 4px;
+  box-shadow:
+    inset 8px 0 4px -4px #60331236,
+    0 2px #ad9072,
+    1px 5px #fff2d5,
+    2px 6px #947559,
+    2px 10px 22px #29170b33;
+}
+.folio :global(.instant) {
+  background-color: #fff9e9;
+  color: #624136;
+}
+.folio :global(.instant span),
+.folio :global(.signoff),
+.folio header span:first-child {
+  font-family: var(--serif, 'Pretendard GOV', sans-serif);
+  font-style: italic;
+}
+.folio :global(.instant span) {
+  font-size: clamp(12px, 2vw, 16px);
+}
+.folio header span:first-child {
+  font-size: clamp(16px, 3.4vw, 23px);
+}
+.album .folio:global(.paper) {
+  padding: 8px 20px;
+  margin: 6px auto 8px;
+  max-width: 405px;
+}
+.album .folio :global(.stickerArea) {
+  margin: 7px 0;
+}
+.album .folio :global(.instant) {
+  width: min(62%, 180px);
+}
+@media (max-width: 535px) {
+  .album .tools :global(.covers) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .album .tools :global(.stickers) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .album .folio :global(.mark) {
+    font-size: 29px;
+  }
+  .album .sheet .peel {
+    --offset: 18px;
+  }
 }
 .toolbar {
   grid-area: bar;

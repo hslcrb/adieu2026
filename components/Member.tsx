@@ -5,11 +5,9 @@ import { deleteAccount, signOut } from '../lib/account'
 import { Button } from './ui/Button'
 import { Notice } from './ui/Notice'
 import { motion, useReducedMotion } from 'framer-motion'
-import { validDay } from '../lib/calendar'
 import type { Panel } from '../lib/routes'
 import { usePageQuery } from '../lib/use-page-query'
-import Art from './Art'
-import { photoStyle } from './Hero'
+import { Keepsake } from './Keepsake'
 import { GoogleLogin } from './member/AccountElements'
 import { SiteLinks } from './ui/SiteLinks'
 function useAction() {
@@ -31,13 +29,12 @@ function useAction() {
 }
 
 const invitations = {
-  review: ['다시 만난 나의 2026', 'star', 1, 4],
-  calendar: ['기억하고 싶은 날들', 'cake', 8, 9],
-  inbox: ['내게 온 편지', 'letter', 14, 1],
-  home: ['친구를 초대할 내 공간', 'cat', 6, 2],
-  diary: ['한 해를 담은 다이어리', 'clover', 13, 8],
-  key: ['내 계정', 'bear', 11, 7],
-  export: ['나의 2026 간직하기', 'ribbon', 12, 10],
+  review: ['다시 만난 나의 2026', 'book'],
+  inbox: ['나의 편지함', 'mail'],
+  home: ['나의 미니홈피', 'house'],
+  diary: ['한 해를 담은 연말결산', 'book'],
+  key: ['내 계정', 'house'],
+  export: ['나의 2026 간직하기', 'book'],
 } as const
 
 export function Welcome({
@@ -52,15 +49,10 @@ export function Welcome({
   busy: boolean
 }) {
   const [params] = usePageQuery()
-  const [label, sticker, left, right] = invitations[panel]
-  const day = params.get('date') || ''
+  const [label, keepsake] = invitations[panel]
   const view = params.get('view')
   const title =
-    panel === 'calendar' && validDay(day)
-      ? Number(day.slice(5, 7)) + '월 ' + Number(day.slice(8)) + '일의 기록'
-      : panel === 'inbox' && view === 'self'
-        ? '미래의 나에게'
-        : panel === 'inbox' && view === 'write'
+    panel === 'inbox' && view === 'self' ? '미래의 나에게' : panel === 'inbox' && view === 'write'
           ? '친구에게 쓰는 편지'
           : panel === 'inbox' && view === 'scheduled'
             ? '곧 도착할 편지'
@@ -68,27 +60,7 @@ export function Welcome({
   const reduce = useReducedMotion()
   return (
     <section className="welcome">
-      <div className="postcards" aria-hidden="true">
-        {[left, right].map((photo, index) => (
-          <motion.div
-            className="postcard"
-            key={photo}
-            initial={reduce ? false : { y: 6, rotate: 0, x: 0 }}
-            animate={{ y: 0, rotate: index ? 11 : -13, x: index ? '32%' : '-32%' }}
-            transition={{ type: 'spring', stiffness: 240, damping: 17, delay: index * 0.06 }}
-          >
-            <div className="film" style={photoStyle(photo)} />
-          </motion.div>
-        ))}
-        <motion.div
-          className="postmark"
-          initial={reduce ? false : { scale: 0.5 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 370, damping: 15, delay: 0.12 }}
-        >
-          <Art id={sticker} size={66} decorative />
-        </motion.div>
-      </div>
+      <motion.div className="keepsake" initial={reduce ? false : { y: -14, rotate: -5 }} animate={{ y: 0, rotate: 0 }} transition={{ type: "spring", stiffness: 210, damping: 17 }}><Keepsake kind={keepsake}/></motion.div>
       <h2>{title}</h2>
       <Notice>{message}</Notice>
       <GoogleLogin onClick={onLogin} busy={busy} />

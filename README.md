@@ -1,22 +1,15 @@
 # Adieu 2026 · 아듀 2026
 
-[adieu2026.rhee.life](https://adieu2026.rhee.life)에서 올해의 한 장면, 사람, 마음을 기록하고 친구와 나눕니다. 한국 시각을 기준으로 한 해의 끝과 새해를 셉니다.
+[adieu2026.rhee.life](https://adieu2026.rhee.life)은 겨울 우체국을 배경으로 편지와 미니홈피, 회고를 나누는 웹앱입니다.
 
-![추억 사진과 함께 시작하는 아듀 2026](docs/memories.jpg)
+![눈 내린 아듀 우체국](public/atelier/station.webp)
 
-- **돌아보기**에서 일곱 질문을 순서대로 쓰거나 질문을 건너뜁니다. 달력에 저장한 제목을 불러올 수도 있습니다.
-- **다이어리**에 내 사진을 최대 네 장 올리고, 스티커를 붙이고 옮깁니다. 공유 미리보기에서 친구에게 보여 줄 답변과 사진을 직접 선택합니다.
-- **미니홈피**에서 대문 글을 쓰고 별도의 주소를 만듭니다. 결과와 미니홈피는 꾸미기 설정과 원본을 함께 쓰되 각각 발행한 시점의 내용만 보여 줍니다.
-- **편지함**에서 받은 편지를 열고 친구의 링크로 편지를 보냅니다. 공유 페이지를 읽은 친구는 로그인하고 보관함을 연 뒤 답장을 보낼 수 있습니다. 보내는 이름은 본인 인증을 거치지 않은 별명입니다.
-- **캘린더**에 일정, 책, 구입한 물건을 기록합니다. [가져오기 안내](docs/calendar.md)대로 Google Calendar의 ICS 또는 ZIP 파일을 쓰거나 CSV를 주고받습니다. Google 로그인 시 캘린더 접근 권한을 요청하지 않으며 일정은 자동으로 동기화되지 않습니다.
+- [편지](https://adieu2026.rhee.life/letters)에서 친구에게 마음을 전하거나 나중에 열 편지를 봉인해요.
+- [미니홈피](https://adieu2026.rhee.life/my-home)에서 작은 방과 내 모습을 꾸미고, 친구에게 보일 사진과 회고를 골라요.
+- [회고](https://adieu2026.rhee.life/review)에서 한 해를 일곱 질문으로 떠올리고 [연말결산](https://adieu2026.rhee.life/diary)으로 남겨요.
 
-[회고](https://adieu2026.rhee.life/review) · [다이어리](https://adieu2026.rhee.life/diary) · [캘린더](https://adieu2026.rhee.life/calendar) · [편지함](https://adieu2026.rhee.life/letters) · [미니홈피](https://adieu2026.rhee.life/my-home) · [내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export)
+[내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [개발기](docs/devlog.md)
 
-**예약 편지**는 미래의 나에게 또는 친구의 링크를 통해 보냅니다. 서버의 도착 시각이 되면 편지함에 나타납니다. 접수한 예약 편지는 수정하거나 취소하거나 개별 삭제할 수 없습니다. 수신자 계정이 삭제되면 편지함도 함께 삭제됩니다.
-
-공유 주소는 `/result/<id>#<key>`와 `/home/<id>#<key>`입니다. 앱이 자동으로 만료시키지 않습니다. 전체 주소를 받은 사람은 누구나 읽을 수 있으므로 믿을 수 있는 친구에게만 보내세요. 공유를 닫아도 이미 저장한 사본은 회수할 수 없습니다. 공유를 위해 별도로 발행한 사본은 개인 금고를 잠가도 계속 열립니다.
-
-**내 계정 → 내 기록 내보내기**에서 PDF, ZIP, Markdown, HTML, JSON을 내려받습니다. 계정 키와 공유 링크의 열쇠는 파일에 넣지 않습니다. 내려받은 파일에는 선택한 기록이 평문으로 들어가므로 보관과 전달에 주의하세요.
 
 ## 로그인과 기억의 열쇠
 
@@ -66,7 +59,7 @@ node scripts/deploy.mjs --check
 
 운영 배포는 Cloudflare Workers Builds의 `main` 트리거를 사용합니다. 별도 프리뷰는 공개 화면만 제공하고 인증, 저장, 공유 경로를 차단합니다. [설정 예시](.env.example) · [배포 안내](docs/deploy.md) · [운영 점검](docs/operations-security.md) · [개발기](docs/devlog.md)
 
-사진은 기기에서 축소합니다. 캘린더를 포함한 개인 기록에는 약 1.4 MB의 저장 한도가 있습니다. 서비스의 저장과 요청량은 [Cloudflare Workers Free와 SQLite Durable Objects의 한도](https://developers.cloudflare.com/durable-objects/platform/pricing/)를 따릅니다.
+사진은 기기에서 축소합니다. 개인 기록에는 약 1.4 MB의 저장 한도가 있습니다. 서비스의 저장과 요청량은 [Cloudflare Workers Free와 SQLite Durable Objects의 한도](https://developers.cloudflare.com/durable-objects/platform/pricing/)를 따릅니다.
 
 ## 디자인과 자료
 

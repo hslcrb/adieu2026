@@ -58,38 +58,13 @@ header nav button.googleLogin:is([aria-label]) span {
   margin-inline: auto;
   width: min(100%, 430px);
 }
-.postcards {
-  position: relative;
-  height: clamp(130px, 23svh, 208px);
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-}
-.postcard {
-  position: absolute;
-  height: 79%;
-  aspect-ratio: 1;
-  padding: 6px;
-  border-radius: 12px;
-  background: #fffffa;
-  box-shadow:
-    0 15px 30px -10px #0c233053,
-    0 2px 4px #19304824;
-}
-.postcard .film {
-  height: 100%;
-  border-radius: 7px;
-}
-.postmark {
-  position: absolute;
-  bottom: -9px;
-  filter: drop-shadow(0 3px 2px #1a2c462b);
-}
+.keepsake {width:clamp(150px,24svh,225px);margin:0 auto;filter:drop-shadow(0 9px 9px var(--shadow))}
+.keepsake img{width:100%;height:auto;display:block}
 .welcome h2 {
   font-size: clamp(27px, 4vw, 39px);
   line-height: 1.24;
   letter-spacing: -0.057em;
-  margin: 36px 0 28px;
+  margin: 18px 0 28px;
 }
 .welcome .notice {
   margin: 0 auto 18px;

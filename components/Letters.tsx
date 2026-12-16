@@ -46,7 +46,8 @@ import { checkedPage, type PageData } from '../lib/diary'
 import { PageCard } from './Diary'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
-import Art from './Art'
+import { Postage } from './Postmarks'
+import { Typewriter, type Mechanism } from './Typewriter'
 import { Button } from './ui/Button'
 import { CharacterCount } from './ui/Fields'
 import styles from './Letters.module.css'
@@ -87,35 +88,7 @@ function PaperTabs<T extends string>({
   )
 }
 
-function Postage() {
-  return (
-    <div className={styles.postage} aria-hidden="true">
-      <div className={styles.stamp}>
-        <Art id="flower" size={29} />
-        <span>2026</span>
-      </div>
-      <svg className={styles.cancel} viewBox="0 0 124 60" fill="none" stroke="currentColor">
-        <path d="M3 19 C20 8 39 33 57 19 M3 26 C20 15 39 40 57 26 M3 33 C20 22 39 47 57 33 M3 40 C20 29 39 54 57 40" />
-        <circle cx="86" cy="30" r="26" strokeWidth="1.4" />
-        <circle cx="86" cy="30" r="22" strokeDasharray="1 2" />
-        <path d="M64 24H108 M64 36H108" />
-        <g fill="currentColor" stroke="none" textAnchor="middle" fontWeight="700">
-          <text x="86" y="20" fontSize="8">
-            ADIEU
-          </text>
-          <text x="86" y="33" fontSize="9" letterSpacing="1">
-            2026
-          </text>
-          <text x="86" y="46" fontSize="8">
-            서울
-          </text>
-        </g>
-      </svg>
-    </div>
-  )
-}
-
-function Envelope({ small = false, open = false }: { small?: boolean; open?: boolean }) {
+function Envelope({ small = false, open = false, time }: { small?: boolean; open?: boolean; time?: number }) {
   return (
     <div className={styles.envelope} data-small={small} data-open={open} aria-hidden="true">
       <div className={styles.pocket}>
@@ -127,7 +100,7 @@ function Envelope({ small = false, open = false }: { small?: boolean; open?: boo
           <Heart strokeWidth={1.65} />
         </div>
       </div>
-      {!small && <Postage />}
+      {!small && <Postage time={time} />}
     </div>
   )
 }
@@ -140,7 +113,7 @@ function Writing({
   disabled,
   hit,
 }: {
-  hit: (value: string) => void
+  hit: Mechanism['strike']
   body: string
   onChange: (value: string) => void
   disabled: boolean
@@ -152,22 +125,27 @@ function Writing({
   const composing = useRef(false)
   useEffect(() => () => cancelAnimationFrame(pending.current), [])
 
-  function strike() {
+  function strike(command?: 'Enter' | 'Backspace') {
     cancelAnimationFrame(pending.current)
-    if (composing.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (composing.current || disabled) return
     pending.current = requestAnimationFrame(() => {
       const target = input.current,
         measure = mirror.current,
         ink = flash.current
       if (!target || !measure || !ink || composing.current) return
       const before = target.value.slice(0, target.selectionStart)
-      const letter = Array.from(before).pop()
-      if (!letter || !letter.trim()) return
-      hit(letter)
+      const letter = command || Array.from(before).pop()
+      if (!letter) return
+      if (command === 'Enter' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        hit(letter, 0)
+        return
+      }
       const mark = document.createElement('span')
-      mark.textContent = letter
+      mark.textContent = command ? '\u200b' : letter
       measure.style.width = target.clientWidth + 'px'
-      measure.replaceChildren(before.slice(0, -letter.length), mark)
+      measure.replaceChildren(command ? before : before.slice(0, -letter.length), mark)
+      hit(letter, (mark.offsetLeft + mark.offsetWidth) / Math.max(1, target.clientWidth))
+      if (command || !letter.trim()) return
       ink.style.left = mark.offsetLeft + 'px'
       ink.style.top = mark.offsetTop - target.scrollTop + 'px'
       ink.textContent = letter
@@ -200,9 +178,6 @@ function Writing({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === 'Backspace' || event.key === ' ') hit(event.key)
-        }}
         onCompositionStart={() => {
           composing.current = true
         }}
@@ -212,7 +187,10 @@ function Writing({
         }}
         onInput={(event) => {
           const native = event.nativeEvent as InputEvent
-          if (!native.isComposing && native.inputType === 'insertText') strike()
+          if (native.isComposing) return
+          if (native.inputType === 'insertText') strike()
+          if (native.inputType === 'insertLineBreak') strike('Enter')
+          if (native.inputType === 'deleteContentBackward') strike('Backspace')
         }}
       />
       <div className={styles.mirror} aria-hidden="true" ref={mirror} />
@@ -243,14 +221,15 @@ type SheetProps = {
   children: ReactNode
   signature: ReactNode
   folded?: boolean
+  time?: number
 }
 
-function LetterSheet({ title, children, signature, folded }: SheetProps) {
+function LetterSheet({ title, children, signature, folded, time }: SheetProps) {
   return (
     <article className={styles.sheet} onPointerDown={ripple} inert={folded}>
       <div className={styles.heading}>
         <h3>{title}</h3>
-        <Postage />
+        <Postage time={time} />
       </div>
       {children}
       <div className={styles.sign}>{signature}</div>
@@ -305,38 +284,6 @@ function koreaTime(ms: number) {
   }).format(ms)
 }
 
-function Typewriter({ mechanism }: { mechanism: React.RefObject<HTMLDivElement | null> }) {
-  return (
-    <div ref={mechanism} className={post.machine} aria-hidden="true">
-      <i className={post.platen} />
-      <div className={post.rail}>
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className={post.ribbon}>
-        <i />
-        <b>
-          ADIEU <em>26</em>
-        </b>
-        <i />
-      </div>
-      <div className={post.keys}>
-        {['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'].map((row) => (
-          <div key={row}>
-            {Array.from(row).map((key) => (
-              <i key={key}>{key}</i>
-            ))}
-          </div>
-        ))}
-        <div>
-          <i className={post.space} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function Compose({
   recipient,
   name,
@@ -367,8 +314,7 @@ function Compose({
   const packet = useRef<SealedLetter | null>(null)
   const receiptId = useRef('')
   const sending = useRef(false)
-  const machine = useRef<HTMLDivElement>(null)
-  const serial = useRef(0)
+  const machine = useRef<Mechanism>(null)
   const ack = useRef<HTMLHeadingElement>(null)
   const [retrying, retry] = useState(false)
   const expired = !done && !retrying && !busy && due && !!date
@@ -385,19 +331,6 @@ function Compose({
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsent])
 
-  function hit(key: string) {
-    const base = machine.current
-    if (!base || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const keys = base.querySelectorAll<HTMLElement>('.' + post.keys + ' i')
-    const cap = key === ' ' ? keys[keys.length - 1] : keys[key.codePointAt(0)! % (keys.length - 1)]
-    cap.animate([{ transform: 'translateY(3px)', backgroundColor: '#c74c3a' }, { transform: 'none' }], {
-      duration: 180,
-    })
-    const cursor = base.querySelector<HTMLElement>('.' + post.rail + ' i:last-child')
-    const n = key === 'Enter' ? 0 : (serial.current + (key === 'Backspace' ? 29 : 1)) % 30
-    serial.current = n
-    if (cursor) cursor.style.left = 5 + n * 3 + '%'
-  }
   useEffect(() => {
     if (!active) {
       if (done) {
@@ -491,6 +424,7 @@ function Compose({
           <LetterSheet
             title={name + '에게'}
             folded={done}
+            time={preview ? undefined : (delivery ?? now)}
             signature={
               <>
                 <input
@@ -506,18 +440,25 @@ function Compose({
               </>
             }
           >
-            {!done && <Writing body={body} onChange={setBody} disabled={busy || check} hit={hit} />}
+            {!done && (
+              <Writing
+                body={body}
+                onChange={setBody}
+                disabled={busy || check}
+                hit={(key, position) => machine.current?.strike(key, position)}
+              />
+            )}
             {done && <div className={styles.writing} />}
           </LetterSheet>
           {done && (
             <>
               <i className={styles.foldTop} aria-hidden="true" />
               <i className={styles.foldBottom} aria-hidden="true" />
-              <Envelope />
+              <Envelope time={preview ? undefined : (delivery ?? now)} />
             </>
           )}
         </div>
-        {!done && <Typewriter mechanism={machine} />}
+        {!done && <Typewriter ref={machine} />}
       </div>
       {done ? (
         <div className={styles.success} role="status">
@@ -695,7 +636,7 @@ async function loadPage(url: URL) {
   if (!match || url.origin !== location.origin || !url.hash)
     throw new Error('친구가 보낸 링크를 끝까지 복사해 주세요')
   const { data, publicKey } = await readShare<PageData>(match[2], url.hash.slice(1))
-  return { page: checkedPage(data), publicKey }
+  return { page: checkedPage(data), publicKey, home: match[1] === 'home' }
 }
 
 export function Visitor({
@@ -709,6 +650,12 @@ export function Visitor({
 }) {
   const [params, setQuery] = usePageQuery()
   const writing = params.get('view') === 'write'
+  const wasWriting = useRef(writing)
+  useEffect(() => {
+    if (wasWriting.current === writing) return
+    wasWriting.current = writing
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [writing])
   const [data, set] = useState<Awaited<ReturnType<typeof loadPage>>>()
   const [error, note] = useState('')
   useEffect(() => {
@@ -743,7 +690,7 @@ export function Visitor({
     if (!canSend) onJoin()
   }
   const back = () => setQuery({ view: null })
-  const name = data?.page.name || '친구'
+  const name = data?.page.name.trim() || '친구'
   return (
     <main className={styles.visitor}>
       <div className={styles.brand}>
@@ -757,7 +704,7 @@ export function Visitor({
               <ArrowLeft size={16} /> 친구의 페이지로
             </Button>
           ) : (
-            <PageCard page={data.page} />
+            <PageCard page={data.page} home={data.home} onWrite={() => setQuery({ view: 'write' })} />
           )}
           {canSend && (
             <Compose
@@ -768,7 +715,7 @@ export function Visitor({
               returnLabel="친구의 페이지로"
             />
           )}
-          {(!writing || !canSend) && (
+          {((!writing && !data.home) || (writing && !canSend)) && (
             <section className={styles.join}>
               <Envelope />
               {canSend ? (
@@ -821,6 +768,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
       </div>
       <LetterSheet
         title={item.unreadable ? '열 수 없는 편지' : '나에게'}
+        time={item.deliverAt ?? item.createdAt}
         signature={<strong>{item.from}</strong>}
       >
         <p className={styles.message}>{item.body}</p>
@@ -889,7 +837,7 @@ function Address({ onChoose }: { onChoose: (to: Friend) => void }) {
         note('')
         try {
           const { page, publicKey } = await loadPage(new URL(address.trim()))
-          if (active.current) onChoose({ name: page.name || '친구', publicKey })
+          if (active.current) onChoose({ name: page.name.trim() || '친구', publicKey })
         } catch (e) {
           note(e instanceof TypeError ? '친구의 링크를 확인해 주세요' : (e as Error).message)
         } finally {
@@ -897,7 +845,10 @@ function Address({ onChoose }: { onChoose: (to: Friend) => void }) {
         }
       }}
     >
-      <Envelope />
+      <div className={styles.addressHead} aria-hidden="true">
+        <span>Adieu Post</span>
+        <Postage />
+      </div>
       <label>
         친구의 미니홈피 또는 회고 링크
         <input
@@ -935,6 +886,50 @@ type Mailbox = Omit<Awaited<ReturnType<typeof readMailbox>>, 'letters'> & {
   observedAt: number
 }
 
+function WaitingRoom({
+  scheduled,
+  onSchedule,
+  onHome,
+}: {
+  scheduled: boolean
+  onSchedule: () => void
+  onHome: () => void
+}) {
+  const reduce = useReducedMotion()
+  return (
+    <div className={styles.waiting}>
+      <motion.div
+        className={styles.landscape}
+        aria-hidden="true"
+        initial={reduce ? false : { y: 5, rotate: -2 }}
+        animate={{ y: 0, rotate: 0 }}
+        whileHover={reduce ? undefined : { y: -3, rotate: 2 }}
+        transition={{ type: 'spring', stiffness: 135, damping: 14 }}
+      >
+        <img src="/atelier/mail.webp" width="320" height="320" alt="" draggable={false} />
+        {!reduce &&
+          Array.from({ length: 18 }, (_, i) => (
+            <i
+              key={i}
+              style={{
+                left: 8 + ((i * 37) % 86) + '%',
+                animationDelay: -(i * 0.67) + 's',
+                animationDuration: 4 + (i % 5) + 's',
+              }}
+            />
+          ))}
+      </motion.div>
+      <div className={styles.invite}>
+        <h3>{scheduled ? '미래의 나에게, 안녕' : '첫 편지를 기다리고 있어요'}</h3>
+        <p>{scheduled ? '아직 도착 예정인 편지가 없어요' : '친구에게 미니홈피를 알려 주세요'}</p>
+        <Button variant="pill" onClick={scheduled ? onSchedule : onHome}>
+          {scheduled ? '나에게 편지 예약하기' : '미니홈피 열기'} <ArrowRight size={16} />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Promise<void> }) {
   const [params, setQuery] = usePageQuery()
   const view = params.get('view')
@@ -954,6 +949,14 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
   const now = useMinuteClock(scheduled && !!pending.length, mail ? mail.serverTime - mail.observedAt : 0)
   const arrived = scheduled && items.some((item) => watching.includes(item.id))
   const waiting = !scheduled && pending.some((item) => watching.includes(item.id))
+  const box = useRef<HTMLElement>(null)
+  const showingDetail = composing || !!letter
+  useEffect(() => {
+    const node = box.current
+    if (node && node.getBoundingClientRect().top < 0) {
+      node.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }, [showingDetail, view, letter])
   const refresh = useCallback(async () => {
     const run = ++request.current
     lock(true)
@@ -1003,7 +1006,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
     show(null)
   }
   return (
-    <section className={styles.box}>
+    <section ref={box} className={styles.box}>
       {composing || letter ? (
         <div className={post.header}>
           <Button variant="textBtn" onClick={back}>
@@ -1027,7 +1030,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
               <Clock3 /> 미래의 나에게
             </Button>
             <Button variant="solid" onClick={() => show('write')}>
-              <Send /> 편지 쓰기
+              <Send /> 친구에게 쓰기
             </Button>
           </div>
         </div>
@@ -1066,7 +1069,9 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
         <>
           {!letter && (
             <div className={post.tools}>
-              <small role="status">{busy ? '편지 확인 중' : scheduled ? '한국 시간' : ''}</small>
+              <small role="status">
+                {busy ? '편지 확인 중' : scheduled ? '한국 시간' : items.length ? '보낸 사람' : ''}
+              </small>
               <Button variant="textBtn" onClick={refresh} disabled={busy}>
                 <RefreshCw size={15} /> 새로고침
               </Button>
@@ -1160,19 +1165,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
                     </motion.a>
                   ))}
               {!(scheduled ? pending : items).length && !busy && !message && !arrived && !waiting && (
-                <div className={styles.join}>
-                  <Envelope />
-                  <h3>{scheduled ? '도착 예정인 편지가 없어요' : '첫 편지를 기다리고 있어요'}</h3>
-                  {scheduled ? (
-                    <Button variant="pill" onClick={() => show('self')}>
-                      나에게 편지 예약하기
-                    </Button>
-                  ) : (
-                    <Button variant="pill" onClick={onHome}>
-                      미니홈피 꾸미기 <ArrowRight />
-                    </Button>
-                  )}
-                </div>
+                <WaitingRoom scheduled={scheduled} onSchedule={() => show('self')} onHome={onHome} />
               )}
             </motion.div>
           )}

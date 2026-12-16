@@ -105,9 +105,9 @@ export async function archivePDF(
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('이 기기에서는 PDF를 만들 수 없어요')
   const pages: Blob[] = []
-  const ink = '#152b42'
-  const berry = '#145f90'
-  const dim = '#516a7e'
+  const ink = '#372b21'
+  const berry = '#903727'
+  const dim = '#465b48'
   const left = 48
   const width = w - left * 2
   const bottom = h - 70
@@ -129,7 +129,7 @@ export async function archivePDF(
     ctx!.fillStyle = color
     ctx!.fillRect(0, 0, w, h)
   }
-  function rule(y: number, color = '#d4e0e7') {
+  function rule(y: number, color = '#b99b78') {
     ctx!.fillStyle = color
     ctx!.fillRect(left, y, width, .65)
   }
@@ -156,7 +156,7 @@ export async function archivePDF(
     }))
   }
   function sheet(section: string) {
-    fill('#fffefa')
+    fill('#fff9ec')
     star(left + 6, 43, 8)
     text(section, left + 22, 43, 12, 710, berry)
     text(diary.name || '나의 한 해', w - left, 43, 11, 540, dim, 'right', width / 2)
@@ -173,7 +173,7 @@ export async function archivePDF(
   try {
     fill(diary.paper)
     for (let x = 10; x < w; x += 18) for (let y = 10; y < h; y += 18) {
-      ctx.fillStyle = '#163b5722'
+      ctx.fillStyle = '#4f331e28'
       ctx.fillRect(x, y, 1, 1)
     }
     star(w / 2, 73, 15)
@@ -182,7 +182,7 @@ export async function archivePDF(
     ctx.save()
     ctx.translate(w / 2, 433)
     ctx.rotate(-.08)
-    ctx.shadowColor = '#0b2b4630'
+    ctx.shadowColor = '#4f30183b'
     ctx.shadowBlur = 32
     ctx.shadowOffsetY = 14
     ctx.fillStyle = '#fff'
@@ -192,7 +192,7 @@ export async function archivePDF(
     const front = diary.photos[0] || cover
     if (front) photo(await image(front), -164, -138, 328, 242)
     else text('2026', 0, -10, 72, 810, berry, 'center')
-    text('my favorite moment', 0, 128, 12, 530, dim, 'center')
+    text('오래 간직할 한 장면', 0, 128, 12, 530, dim, 'center')
     ctx.restore()
     for (const mark of diary.marks) {
       const sticker = await image(stickerURL(mark.icon))
@@ -241,7 +241,7 @@ export async function archivePDF(
           text(line, left, y, 13, 470)
           y += 22
         }
-        if (y + 6 < bottom) rule(y + 4, '#e6eff5')
+        if (y + 6 < bottom) rule(y + 4, '#e6d8c0')
         y += 28
       }
       await flush()

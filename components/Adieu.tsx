@@ -9,8 +9,6 @@ import { navigate, usePageQuery } from '../lib/use-page-query'
 import { pageOf, pages } from '../lib/routes'
 import { Button } from './ui/Button'
 import Hero, { type Panel } from './Hero'
-import Countdown from './Countdown'
-import Footer from './Footer'
 import Review from './Review'
 import Diary from './Diary'
 import { Visitor, Inbox } from './Letters'
@@ -39,9 +37,6 @@ import { Settings, Welcome } from './Member'
 
 const Export = dynamic(() => import('./Export'), {
   loading: () => <p className="empty">기록을 모으고 있어요</p>,
-})
-const Calendar = dynamic(() => import('./Calendar'), {
-  loading: () => <p className="empty">캘린더를 펼치고 있어요</p>,
 })
 
 type Status = 'loading' | 'ready' | 'busy' | 'saved' | 'offline' | 'conflict' | 'error'
@@ -219,9 +214,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     if (panel || visiting) delete document.documentElement.dataset.entry
     if (panel) document.title = pages[panel].title + ' · 아듀 2026'
     else document.title = visiting ? '친구의 2026 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
-    if (!panel && !visiting && location.hash === '#countdown') {
-      document.getElementById('countdown')?.scrollIntoView({ behavior: 'instant' })
-    } else window.scrollTo({ top: 0, behavior: 'instant' })
+    window.scrollTo({ top: 0, behavior: 'instant' })
     document.querySelector<HTMLElement>('.pageTitle h1')?.focus({ preventScroll: true })
   }, [panel, visiting])
   const resetEditor = useCallback(() => {
@@ -500,14 +493,10 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
           signedIn={signedIn}
           unlock={offerUnlock}
           open={open}
-          enter={() => void enter('review')}
+          enter={(target) => void enter(target)}
           hasDraft={data.answers.some((v) => v.trim())}
           overlay={starting}
         />
-        <div id="countdown">
-          <Countdown onOpen={(date) => open('calendar', '?date=' + date)} />
-        </div>
-        <Footer onOpen={() => open('key')} />
       </main>
     )
   const ready = !blocked.current && status !== 'loading'
@@ -515,7 +504,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   // actually update the notebook. Keep sync problems visible on every page.
   const syncAlert = ['offline', 'conflict', 'error'].includes(status)
   const showSync =
-    signedIn && !needsKey && (syncAlert || ['diary', 'review', 'calendar', 'home'].includes(panel))
+    signedIn && !needsKey && (syncAlert || ['diary', 'review', 'home'].includes(panel))
   return (
     <PageFrame
       panel={panel}
@@ -580,9 +569,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       ) : panel === 'export' ? (
         <Export diary={data} />
       ) : panel === 'review' ? (
-        <Review {...editor} finish={() => open('diary')} />
-      ) : panel === 'calendar' ? (
-        <Calendar entries={data.entries} onChange={(entries) => change({ entries })} />
+        <Review {...editor} finish={() => open('diary', '?tab=edit')} />
       ) : panel === 'inbox' ? (
         <Inbox onHome={() => open('home')} flush={flush} />
       ) : (

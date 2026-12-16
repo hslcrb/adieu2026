@@ -2,8 +2,6 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import {
-  CalendarDays,
-  BookHeart,
   House,
   CloudCheck,
   Mail,
@@ -11,7 +9,6 @@ import {
   CircleUserRound,
   LoaderCircle,
   CloudAlert,
-  ArrowUpRight,
 } from 'lucide-react'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
@@ -19,12 +16,9 @@ import { pages, type Panel } from '../lib/routes'
 import { AppLink } from './ui/AppLink'
 import { SiteLink } from './ui/SiteLinks'
 const links = [
-  ['review', PenLine],
-  ['diary', BookHeart],
-  ['calendar', CalendarDays],
   ['inbox', Mail],
   ['home', House],
-  ['key', CircleUserRound],
+  ['review', PenLine],
 ] as const
 type Props = {
   panel: Panel
@@ -37,7 +31,7 @@ type Props = {
 }
 export function PageFrame({ panel, open, status, waiting, alert, children, gated }: Props) {
   const reduce = useReducedMotion()
-  const active = panel === 'export' ? 'key' : panel
+  const active = panel === 'diary' ? 'review' : panel
   const Status = alert ? CloudAlert : waiting ? LoaderCircle : CloudCheck
   return (
     <div className="notebook" data-page={panel} data-gated={gated}>
@@ -65,7 +59,10 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
             </AppLink>
           ))}
         </nav>
-        <ThemeButton />
+        <div className="pageExtras">
+          <ThemeButton />
+          <AppLink className="memberLink" href="/account" aria-label="내 계정" aria-current={active === "key" || active === "export" ? "page" : undefined} go={() => open("key")}><CircleUserRound size={21}/></AppLink>
+        </div>
       </header>
       <main className="pageBody">
         <div className="pageTitle">
@@ -92,9 +89,7 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
           <span />
           <SiteLink page="help" newTab />
           <SiteLink page="privacy" newTab />
-          <SiteLink page="design" newTab>
-            디자인 시스템 <ArrowUpRight size={13} />
-          </SiteLink>
+          <SiteLink page="terms" newTab />
         </footer>
       )}
     </div>

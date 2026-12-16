@@ -30,7 +30,7 @@ const formats = [
     id: 'zip',
     icon: Archive,
     label: 'ZIP',
-    title: '사진과 달력까지 모든 형식 한 번에',
+    title: '사진과 스티커까지 모든 형식 한 번에',
   },
   {
     id: 'pdf',
@@ -89,8 +89,9 @@ function ArchivePreview({ diary }: { diary: Diary }) {
           오래 간직하기
         </h2>
         <p>
-          회고 {diary.answers.filter((a) => a.trim()).length}개 · 사진 {diary.photos.length}장 · 달력{' '}
-          {diary.entries.length}건
+          회고 {diary.answers.filter((a) => a.trim()).length}개 · 사진 {diary.photos.length}장
+          {diary.room || diary.bio ? ' · 미니홈피' : ''}
+          {diary.entries?.length ? ' · 예전 달력 ' + diary.entries.length + '건' : ''}
         </p>
       </div>
     </div>

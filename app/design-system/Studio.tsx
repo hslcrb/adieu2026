@@ -111,7 +111,7 @@ const stories = [
   {
     id: 'card',
     group: '장면',
-    name: '다이어리',
+    name: '연말결산',
     label: 'PageCard',
     icon: BookHeart,
   },
@@ -542,7 +542,7 @@ function Playground({
                 suffix={' / ' + questions.length}
               />
               <Button variant="pill" onClick={() => go('card')}>
-                다이어리에서 보기
+                연말결산에서 보기
                 <ChevronRight />
               </Button>
             </>

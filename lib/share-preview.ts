@@ -1,9 +1,11 @@
 import type { PageData } from './diary'
+import { sameRoom } from './miniroom'
 
 // Compare only the two visitor-facing cards. Private vault changes must
 // never influence the public status or prompt someone to republish.
 export function sharedPageMatches(published: PageData, preview: PageData) {
   return (
+    sameRoom(published.room, preview.room) &&
     published.name === preview.name &&
     published.bio === preview.bio &&
     published.theme === preview.theme &&

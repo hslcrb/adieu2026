@@ -254,12 +254,12 @@ test('login sends no page details to Google and restores the exact view after ca
     }
     return Response.json({ pending: false, signedIn: false, googleEnabled: true })
   })
-  await startGoogle('/calendar?date=2026-12-25&view=new&body=private#private')
-  assert.deepEqual([...storage.values.values()], ['/calendar?date=2026-12-25&view=new'])
+  await startGoogle('/my-home?room=album&body=private#private')
+  assert.deepEqual([...storage.values.values()], ['/my-home?room=album'])
   page.search = '?adieu_google=cancelled'
   const result = await getAccount()
   assert.match(result.error!, /취소/)
-  assert.equal(result.destination, '/calendar?date=2026-12-25&view=new')
+  assert.equal(result.destination, '/my-home?room=album')
   assert.equal(storage.values.size, 0)
 })
 

@@ -2,13 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strFromU8, unzipSync } from 'fflate'
 import { fresh, type Diary } from '../lib/diary'
-import { archiveHTML, archiveMarkdown, archiveZIP, makeArchive } from '../lib/export'
+import { roomLabels } from '../lib/miniroom'
+import { archiveHTML, archiveMarkdown, archiveZIP, makeArchive, recordGroups } from '../lib/export'
 import { archivePDF, packPages, wrapText } from '../lib/export-pdf'
 import { buildFile } from '../lib/export-file'
 
 const photo = 'data:image/webp;base64,QUJD'
 const diary: Diary = {
   ...fresh, name: '나의 이름', bio: '오래 간직하기', photos: [photo],
+  room: { backdrop: 2, look: 1, pet: 1, mood: 3, song: 2 },
+  homeSelection: { include: [true, false, true], sharePhotos: true },
   answers: ['설렘', '숨겨 놓은 이야기', ...fresh.answers.slice(2)],
   entries: [{ title: '비밀 일기', kind: 'book', id: 'internal-id', date: '2026-12-31', note: '안녕', time: '13:10' }],
   home: { id: 'home-id', key: 'private-key', version: 2 },
@@ -17,18 +20,44 @@ const diary: Diary = {
 const letter = { id: 'letter-id', from: '나의 친구', body: '편지 한 장', createdAt: Date.UTC(2026, 10, 5, 16) }
 const data = makeArchive(diary, [letter], Date.UTC(2026, 11, 31, 16))
 
-test('private export contains all answers, photos, calendar entries, letters but no owner or share credentials', async () => {
+test('private exports keep mini-home settings, legacy rows, photos and letters without credentials', async () => {
   assert.equal(data.createdAt, '2027-01-01 01:00 KST')
   assert.equal(data.inbox?.[0].createdAt, '2026-11-06 01:00 KST')
   assert.equal(data.diary.answers[1].answer, '숨겨 놓은 이야기')
+  assert.deepEqual(data.diary.room, roomLabels(diary.room))
   for (const format of ['html', 'md', 'json'] as const) {
     const file = await buildFile(data, format, new AbortController().signal, () => {})
     const contents = await file.text()
-    for (const text of ['나의 이름', '숨겨 놓은 이야기', '오래 간직하기', '편지 한 장', '비밀 일기', photo]) {
+    for (const text of ['나의 이름', '숨겨 놓은 이야기', '오래 간직하기', '편지 한 장', '비밀 일기', photo, ...Object.values(roomLabels(diary.room))]) {
       assert.ok(contents.includes(text), text + ' missing from ' + format)
     }
-    assert.doesNotMatch(contents, /home-id|result-id|private-key|result-key|letter-id|internal-id/)
+    assert.doesNotMatch(contents, /home-id|result-id|private-key|result-key|letter-id|internal-id|homeSelection|sharePhotos/)
   }
+})
+
+test('new users never see an empty legacy section or CSV, even with a room and a letter', async () => {
+  for (const source of [fresh, { ...diary, entries: [] }]) {
+    const record = makeArchive(source, [letter])
+    assert.ok(!Object.hasOwn(record, 'calendar'))
+    assert.doesNotMatch(JSON.stringify(recordGroups(record)), /달력/)
+    assert.doesNotMatch(archiveMarkdown(record) + archiveHTML(record), /달력|calendar/i)
+    const file = await archiveZIP(record, new Blob(['PDF']), archiveHTML(record))
+    const files = unzipSync(new Uint8Array(await file.arrayBuffer()))
+    assert.ok(!Object.hasOwn(files, 'calendar.csv'))
+    assert.doesNotMatch(strFromU8(files['Adieu-2026.json']), /calendar/)
+  }
+})
+
+test('legacy rows remain unmodified in JSON while ZIP exports neutralize spreadsheet formulas', async () => {
+  const entry = { ...diary.entries[0], title: '=2+3', note: '\t@note', date: '2026-01-01' }
+  const record = makeArchive({ ...diary, entries: [...diary.entries, entry] }, null)
+  assert.equal(record.calendar?.[0].title, entry.title)
+  assert.equal(record.calendar?.[0].note, entry.note)
+  const file = await archiveZIP(record, new Blob(['PDF']), archiveHTML(record))
+  const csv = strFromU8(unzipSync(new Uint8Array(await file.arrayBuffer()))['calendar.csv'])
+  assert.ok(csv.includes("'=2+3"))
+  assert.ok(csv.includes("'\t@note"))
+  assert.doesNotMatch(csv, /internal-id/)
 })
 
 test('standalone HTML and Markdown keep inbox content inert; invalid photos are rejected', () => {
@@ -105,6 +134,7 @@ test('PDF pagination includes every line of a very long letter and every calenda
     assert.equal(draws.filter(line => line === '긴 편지').length, 750)
     assert.ok(draws.includes('마지막 문장'))
     assert.ok(draws.includes('비밀 일기'))
+    for (const value of Object.values(roomLabels(diary.room))) assert.ok(draws.includes(value))
   } finally {
     if (previous) Object.defineProperty(globalThis, 'document', previous)
     else Reflect.deleteProperty(globalThis, 'document')
