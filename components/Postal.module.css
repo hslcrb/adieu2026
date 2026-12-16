@@ -278,7 +278,11 @@
   min-height: 42px;
   border-radius: var(--radius-pill);
   font-weight: 650;
-  padding: 9px 13px;
+  padding: 9px 10px;
+  flex: 1 0 auto;
+}
+.when input[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 .when .buttons button[aria-pressed='true'] {
   background: var(--ink);
@@ -309,6 +313,18 @@
 .check h3:focus {
   outline: none;
 }
+.check {
+  scroll-margin-block: 24px calc(88px + env(safe-area-inset-bottom));
+}
+.check strong {
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.85;
+}
+.check .buttons button {
+  min-height: 44px;
+  padding-inline: 15px;
+}
 .check .buttons,
 .remove,
 .notice {
@@ -336,6 +352,28 @@
   font-weight: 620;
   word-break: keep-all;
 }
+.locked small {
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.arrival {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  color: var(--ink);
+  background: var(--wash);
+  font-size: 15px;
+  font-weight: 640;
+}
+.arrival button {
+  min-height: 44px;
+}
 @media (width < 640px) {
   .header {
     row-gap: 14px;
@@ -358,6 +396,13 @@
   }
   .header h2 {
     font-size: 20px;
+  }
+  .when {
+    padding-top: 4px;
+  }
+  .when,
+  .schedule {
+    gap: 8px;
   }
   .studio {
     padding-inline: 3.5%;

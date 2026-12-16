@@ -173,6 +173,85 @@
   text-align: center;
 }
 
+.desk[data-compose='true'] .send > button {
+  width: 100%;
+}
+
+/* Keep a complete working typewriter beside the date controls, including
+   on a short laptop display. The design system's narrow sample stays stacked. */
+@media (width > 810px) {
+  .desk[data-compose='true'] {
+    width: min(100%, 780px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(288px, 39%);
+    align-items: center;
+    column-gap: clamp(24px, 3vw, 38px);
+    row-gap: 14px;
+  }
+  .desk[data-compose='true'] > :is(button, [role='alert'], [role='group']) {
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-block: 0;
+  }
+  .desk[data-compose='true'] .send {
+    min-width: 0;
+    gap: 20px;
+  }
+  .desk[data-compose='true'] .sheet {
+    gap: 12px;
+    padding: 16px 23px;
+  }
+  .desk[data-compose='true'] .heading h3 {
+    font-size: 22px;
+    padding-top: 0;
+  }
+  .desk[data-compose='true'] .success p {
+    text-wrap: balance;
+    word-break: keep-all;
+  }
+  .desk[data-compose='true'] .success button {
+    min-height: 46px;
+  }
+}
+
+@media (width > 810px) and (height <= 800px) {
+  .desk[data-compose='true'] .writing {
+    height: 160px;
+  }
+  .box:has(.desk) {
+    padding-top: 0;
+    gap: 8px;
+  }
+}
+
+@media (width <= 810px) {
+  .box:has(.desk) {
+    gap: 8px;
+    padding-top: 0;
+  }
+  .desk[data-compose='true'] {
+    gap: 16px;
+  }
+  .desk[data-compose='true'] .sheet {
+    padding-block: 10px 14px;
+    gap: 8px;
+  }
+  .desk[data-compose='true'] .writing {
+    height: 160px;
+  }
+  .desk[data-compose='true'] .send,
+  .desk[data-compose='true'] .success,
+  .desk[data-compose='true'] button {
+    scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (width <= 810px) and (height <= 780px) {
+  .desk[data-compose='true'] .writing {
+    height: 128px;
+  }
+}
+
 .parcel {
   position: relative;
   perspective: 1100px;

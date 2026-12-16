@@ -12,6 +12,14 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
 import {
+  defaultDeliveryTime,
+  deliveryTime,
+  firstDeliveryTime,
+  occasions,
+  receiptView,
+  timeRemaining,
+} from '../lib/postal-time'
+import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
@@ -259,14 +267,31 @@ type ComposeProps = {
   active?: boolean
   returnLabel?: string
   changeRecipient?: () => void
-  onDone?: () => void
+  onDone?: (id: string, delivery?: number) => void
 }
 
-const hour = 3600000
-const seoul = 9 * hour
-
-function pickerTime(ms: number) {
-  return new Date(ms + seoul).toISOString().slice(0, 16)
+// Align timers to the same minute boundary as the date field. Background
+// tabs may miss a tick, so resynchronise when the page comes back into view.
+function useMinuteClock(enabled: boolean, offset = 0) {
+  const [now, setNow] = useState(() => Date.now() + offset)
+  useEffect(() => {
+    if (!enabled) return
+    let timer: number
+    function tick() {
+      window.clearTimeout(timer)
+      if (document.hidden) return
+      const time = Date.now() + offset
+      setNow(time)
+      timer = window.setTimeout(tick, 60_000 - (time % 60_000))
+    }
+    tick()
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [enabled, offset])
+  return now
 }
 
 function koreaTime(ms: number) {
@@ -279,12 +304,6 @@ function koreaTime(ms: number) {
     minute: '2-digit',
   }).format(ms)
 }
-
-const occasions = [
-  ['크리스마스', '2026-12-25T09:00'],
-  ['새해 첫날', '2027-01-01T00:00'],
-  ['졸업식', '2027-01-08T09:00'],
-]
 
 function Typewriter({ mechanism }: { mechanism: React.RefObject<HTMLDivElement | null> }) {
   return (
@@ -339,18 +358,20 @@ function Compose({
   const done = phase === 'done'
   const check = phase === 'check'
   const [timed, schedule] = useState(self)
-  const [now] = useState(() => Date.now())
-  const [date, setDate] = useState(
-    () => occasions.find(([, time]) => time > pickerTime(now))?.[1] ?? pickerTime(now + 24 * hour),
-  )
-  const delivery = timed ? Date.parse(date + ':00+09:00') : undefined
+  const now = useMinuteClock(active && !preview)
+  const [date, setDate] = useState(() => defaultDeliveryTime(now))
+  const delivery = timed ? deliveryTime(date) : undefined
+  const earliest = firstDeliveryTime(now)
+  const due = delivery !== undefined && receiptView(delivery, now) === null
   const status = useRef<HTMLHeadingElement>(null)
   const packet = useRef<SealedLetter | null>(null)
+  const receiptId = useRef('')
   const sending = useRef(false)
   const machine = useRef<HTMLDivElement>(null)
   const serial = useRef(0)
   const ack = useRef<HTMLHeadingElement>(null)
   const [retrying, retry] = useState(false)
+  const expired = !done && !retrying && !busy && due && !!date
   const dateId = useId()
   const reduce = useReducedMotion()
   const unsent = !preview && !done && !!body.trim()
@@ -379,12 +400,19 @@ function Compose({
   }
   useEffect(() => {
     if (!active) {
-      if (done) step('write')
+      if (done) {
+        step('write')
+        setDate(defaultDeliveryTime(Date.now()))
+        schedule(self)
+      }
       return
     }
-    if (done) status.current?.focus()
-    if (check) ack.current?.focus()
-  }, [active, check, done])
+    const heading = done ? status.current : check ? ack.current : null
+    if (heading) {
+      heading.focus({ preventScroll: true })
+      heading.parentElement?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'instant' : 'smooth' })
+    }
+  }, [active, check, done, self, reduce])
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -409,6 +437,7 @@ function Compose({
       const signer = from.trim() || (self ? '그때의 나' : '익명의 친구')
       packet.current ??= await prepareLetter(recipient, { from: signer, body: body.trim() }, delivery)
       await postLetter(packet.current)
+      receiptId.current = packet.current.id
       packet.current = null
       setBody('')
       setFrom('')
@@ -420,6 +449,13 @@ function Compose({
         retry(true)
         note('전송을 확인하지 못했어요. 다시 확인해도 한 통만 보내요')
       } else {
+        // A definitive refusal after an uncertain retry allows rescheduling.
+        // The server checks the packet ID for prior success before the deadline.
+        if (message.startsWith('도착 시간이 지났어요')) {
+          packet.current = null
+          retry(false)
+          step('write')
+        }
         note(message)
       }
     } finally {
@@ -431,7 +467,7 @@ function Compose({
   // Keep drafts in this unlocked component only while browsing the mailbox.
   if (!active) return null
   return (
-    <form className={styles.desk} onSubmit={submit} autoComplete="off">
+    <form className={styles.desk} data-compose={!preview} onSubmit={submit} autoComplete="off">
       {changeRecipient &&
         !check &&
         !done &&
@@ -486,7 +522,11 @@ function Compose({
       {done ? (
         <div className={styles.success} role="status">
           <h3 ref={status} tabIndex={-1}>
-            {preview ? '마음을 담아 봉인했어요' : delivery ? '그날까지 잘 간직할게요' : '편지가 도착했어요'}
+            {preview
+              ? '마음을 담아 봉인했어요'
+              : delivery && !due
+                ? '그날까지 잘 간직할게요'
+                : '편지가 도착했어요'}
           </h3>
           {preview ? (
             <Button type="button" variant="pill" onClick={() => step('write')}>
@@ -495,13 +535,21 @@ function Compose({
           ) : (
             <>
               <p>
-                {delivery
-                  ? koreaTime(delivery) + '에 ' + name + '의 편지함에서 열려요'
-                  : name + '의 편지함에 마음을 전했어요'}
+                {delivery && !due ? (
+                  <>
+                    <time dateTime={new Date(delivery).toISOString()}>{koreaTime(delivery)} (한국 시간)</time>
+                    <br />
+                    {self ? '내 편지함' : name + '의 편지함'}에 도착해요
+                  </>
+                ) : self ? (
+                  '받은 편지에서 열어 보세요'
+                ) : (
+                  name + '에게 마음을 전했어요'
+                )}
               </p>
               {onDone && (
-                <Button type="button" variant="pill" onClick={onDone}>
-                  {returnLabel}
+                <Button type="button" variant="pill" onClick={() => onDone(receiptId.current, delivery)}>
+                  {self ? (due ? '받은 편지 보기' : '도착 예정 보기') : returnLabel}
                 </Button>
               )}
             </>
@@ -518,12 +566,16 @@ function Compose({
             <LockKeyhole size={19} /> 봉인하기 전에
           </h3>
           <p>
-            <strong>{name}</strong>에게 {delivery ? koreaTime(delivery) + ' (한국 시간)' : '지금 바로'}
+            <strong>{name}에게</strong>
+            <br />
+            {delivery ? koreaTime(delivery) + ' (한국 시간)' : '지금 바로'}
           </p>
           <p className={post.warning}>
-            {delivery
-              ? '예약하면 수정·취소·삭제할 수 없고 도착한 뒤에만 읽을 수 있어요'
-              : '보낸 편지는 취소하거나 수정할 수 없어요'}
+            {expired
+              ? '예약 시각이 지났어요. 도착 시간을 다시 골라 주세요'
+              : delivery
+                ? '예약하면 수정·취소·삭제할 수 없고 도착한 뒤에만 읽을 수 있어요'
+                : '보낸 편지는 취소하거나 수정할 수 없어요'}
           </p>
           <div className={post.buttons}>
             {!retrying && (
@@ -540,7 +592,7 @@ function Compose({
                 수정하기
               </Button>
             )}
-            <Button type="submit" busy={busy} variant="solid">
+            <Button type="submit" busy={busy} busyLabel="봉인 중" disabled={expired} variant="solid">
               <Send size={16} />
               {retrying ? '접수 다시 확인' : delivery ? '봉인하고 예약하기' : '봉인하고 보내기'}
             </Button>
@@ -583,7 +635,8 @@ function Compose({
                         id={dateId}
                         type="datetime-local"
                         required
-                        min={pickerTime(now)}
+                        min={earliest}
+                        aria-invalid={expired}
                         max="9999-12-31T23:59"
                         value={date}
                         onChange={(e) => {
@@ -593,7 +646,7 @@ function Compose({
                       />
                       <div className={post.buttons}>
                         {occasions
-                          .filter(([, time]) => time > pickerTime(now))
+                          .filter(([, time]) => time >= earliest)
                           .map(([title, time]) => (
                             <motion.button
                               key={time}
@@ -610,6 +663,7 @@ function Compose({
                             </motion.button>
                           ))}
                       </div>
+                      {expired && <small role="alert">지금보다 늦은 시간을 골라 주세요</small>}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -617,7 +671,7 @@ function Compose({
             </div>
           )}
           {preview && <small>실제로 보내지 않는 연습용 편지예요</small>}
-          <Button type="submit" disabled={restart || (!preview && !body.trim())} variant="solid">
+          <Button type="submit" disabled={restart || expired || (!preview && !body.trim())} variant="solid">
             <MailOpen /> {preview ? '봉투에 넣어 보기' : timed ? '예약 전 확인' : '보내기 전 확인'}
           </Button>
         </div>
@@ -878,6 +932,7 @@ async function indexLetter(item: InboxLetter) {
 
 type Mailbox = Omit<Awaited<ReturnType<typeof readMailbox>>, 'letters'> & {
   letters: Awaited<ReturnType<typeof indexLetter>>[]
+  observedAt: number
 }
 
 export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Promise<void> }) {
@@ -890,19 +945,24 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
   const [to, choose] = useState<Friend>()
   const [busy, lock] = useState(true)
   const [message, note] = useState('')
+  const [watching, watch] = useState<string[]>([])
   const request = useRef(0)
   const reduce = useReducedMotion()
   const items = mail?.letters ?? []
   const pending = mail?.scheduled ?? []
   const selected = items.find((item) => item.key === letter)
+  const now = useMinuteClock(scheduled && !!pending.length, mail ? mail.serverTime - mail.observedAt : 0)
+  const arrived = scheduled && items.some((item) => watching.includes(item.id))
+  const waiting = !scheduled && pending.some((item) => watching.includes(item.id))
   const refresh = useCallback(async () => {
     const run = ++request.current
     lock(true)
     note('')
     try {
       const inbox = await readMailbox()
+      const observedAt = Date.now()
       const indexed = await Promise.all(inbox.letters.map(indexLetter))
-      if (run === request.current) set({ ...inbox, letters: indexed })
+      if (run === request.current) set({ ...inbox, letters: indexed, observedAt })
     } catch (e) {
       if (run === request.current) note((e as Error).message)
     } finally {
@@ -915,9 +975,16 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
       request.current++
     }
   }, [composing, refresh])
+  // Keep the path to the delivered letter visible if the scheduled row
+  // disappears while someone is watching it, even with other letters pending.
+  useEffect(() => {
+    if (!scheduled || !mail?.scheduled.length) return
+    watch((ids) => Array.from(new Set([...ids, ...mail.scheduled.map((item) => item.id)])))
+  }, [scheduled, mail])
   useEffect(() => {
     if (!mail?.scheduled.length || composing) return
-    const delay = Math.max(500, mail.scheduled[0].deliverAt - mail.serverTime + 300)
+    const elapsed = Math.max(0, Date.now() - mail.observedAt)
+    const delay = Math.max(500, mail.scheduled[0].deliverAt - mail.serverTime - elapsed + 300)
     const timer = window.setTimeout(() => void refresh(), Math.min(delay, 2147483647))
     function visible() {
       if (document.visibilityState === 'visible') void refresh()
@@ -929,6 +996,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
     }
   }, [mail, composing, refresh])
   function show(view: 'self' | 'write' | 'scheduled' | null) {
+    watch([])
     setQuery({ view, letter: null })
   }
   function back() {
@@ -969,8 +1037,15 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
         active={view === 'self'}
         recipient="self"
         name="미래의 나"
-        returnLabel="도착 예정 보기"
-        onDone={() => show('scheduled')}
+        onDone={(id, delivery) => {
+          // The clock may cross the deadline between rendering and clicking.
+          watch([id])
+          lock(true)
+          setQuery(
+            { view: delivery ? receiptView(delivery, Date.now()) : null, letter: null },
+            { replace: true },
+          )
+        }}
       />
       {to ? (
         <Compose
@@ -1026,13 +1101,30 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
               animate={{ opacity: 1, x: 0 }}
               transition={spring}
             >
+              {(arrived || waiting) && (
+                <motion.div
+                  role="status"
+                  className={post.arrival}
+                  initial={reduce ? false : { opacity: 0, y: -5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={spring}
+                >
+                  <span>{arrived ? '예약 편지가 도착했어요' : '편지를 아직 간직하고 있어요'}</span>
+                  <Button variant="pill" onClick={() => show(arrived ? null : 'scheduled')}>
+                    {arrived ? '받은 편지 보기' : '도착 예정 보기'} <ArrowRight />
+                  </Button>
+                </motion.div>
+              )}
               {scheduled
                 ? pending.map((item) => (
                     <div key={item.id} className={post.locked}>
                       <Envelope small />
-                      <time dateTime={new Date(item.deliverAt).toISOString()}>
-                        {koreaTime(item.deliverAt)}
-                      </time>
+                      <div>
+                        <time dateTime={new Date(item.deliverAt).toISOString()}>
+                          {koreaTime(item.deliverAt)}
+                        </time>
+                        <small>{timeRemaining(item.deliverAt, Math.max(now, mail?.serverTime ?? 0))}</small>
+                      </div>
                       <LockKeyhole size={16} aria-label="봉인됨" />
                     </div>
                   ))
@@ -1067,7 +1159,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
                       <ChevronRight size={16} aria-hidden />
                     </motion.a>
                   ))}
-              {!(scheduled ? pending : items).length && !busy && !message && (
+              {!(scheduled ? pending : items).length && !busy && !message && !arrived && !waiting && (
                 <div className={styles.join}>
                   <Envelope />
                   <h3>{scheduled ? '도착 예정인 편지가 없어요' : '첫 편지를 기다리고 있어요'}</h3>
