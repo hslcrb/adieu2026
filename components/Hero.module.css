@@ -1,8 +1,159 @@
+.journey {
+  --scene: max(600px, 100svh);
+  isolation: isolate;
+  overflow-anchor: none;
+  position: relative;
+}
+.stage {
+  position: relative;
+}
+.journey[data-enhanced] {
+  height: calc(var(--scene) * 2);
+}
+.journey[data-enhanced] .stage {
+  position: sticky;
+  top: 0;
+  height: var(--scene);
+  overflow: clip;
+}
+.journey[data-enhanced] .hero {
+  position: absolute;
+  inset: 0;
+}
+.journey[data-enhanced] :is(.past, .hero)[inert] {
+  pointer-events: none;
+}
+.anchor {
+  pointer-events: none;
+  position: absolute;
+  bottom: 0;
+  height: var(--scene);
+  width: 1px;
+}
+.toolbar {
+  position: sticky;
+  top: 0;
+  height: 76px;
+  margin-bottom: -76px;
+  z-index: 3;
+  color: var(--ink);
+}
+.journey[data-station='true'] .toolbar {
+  color: #fff0ce;
+}
+.past {
+  position: relative;
+  height: var(--scene);
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: clip;
+  color: var(--ink);
+}
+.invitation {
+  position: relative;
+  text-align: center;
+  padding-top: 1.8svh;
+}
+.invitation h1 {
+  margin: 0;
+  font: var(--type-display);
+  letter-spacing: -0.065em;
+}
+.invitation h1,
+.title h2 {
+  outline: none;
+}
+.invitation h1 svg {
+  height: 0.93em;
+  vertical-align: -0.05em;
+  margin-right: 0.17em;
+  color: #ffda8b;
+  filter: drop-shadow(0 0 13px #ffdc8461);
+  animation: glint 3.3s ease-in-out alternate infinite;
+}
+:global([data-theme='light']) .invitation h1 svg {
+  color: #b36121;
+}
+.invitation p {
+  font: var(--type-story);
+  margin: clamp(17px, 3.6svh, 44px) 0 clamp(15px, 3.3svh, 40px);
+  letter-spacing: -0.035em;
+}
+.invitation p span {
+  display: inline-block;
+  animation: appear 1.25s 0.85s both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+}
+.start,
+.down {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: var(--type-action);
+  min-height: 46px;
+  letter-spacing: -0.025em;
+}
+.start {
+  color: var(--accent);
+}
+.start svg,
+.down svg {
+  transition: transform 0.35s var(--ease-spring);
+}
+.start:hover svg {
+  transform: translateX(5px);
+}
+.down:hover svg {
+  transform: translateY(4px);
+}
+.down {
+  position: absolute;
+  bottom: 3svh;
+  font: var(--type-caption);
+  color: inherit;
+}
+.journey[data-paused='true'] .invitation *,
+.journey[data-paused='true'] .invitation svg {
+  animation: none;
+}
+.village {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.journey[data-enhanced] .hero {
+  --focus: #fff0ce;
+}
+@media (max-width: 720px), (max-aspect-ratio: 11/10) {
+  .invitation h1 {
+    font-size: clamp(34px, min(10.9vw, 7.8svh), 72px);
+  }
+  .invitation p {
+    margin-block: 2.6svh 1.4svh;
+    font-size: clamp(16px, 4.3vw, 20px);
+  }
+  .down {
+    bottom: max(1.2svh, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 .hero {
   isolation: isolate;
   overflow: hidden;
   position: relative;
-  min-height: 580px;
+  min-height: var(--scene);
   height: 100svh;
   display: flex;
   align-items: center;
@@ -153,7 +304,8 @@
   align-items: center;
   gap: 9px;
   font-size: 19px;
-  font-weight: 790;
+  font-weight: 700;
+  font-family: var(--font-display);
   letter-spacing: -0.065em;
   white-space: nowrap;
   color: inherit;
@@ -166,45 +318,39 @@
 .logo:hover svg {
   rotate: -10deg;
 }
-.header nav,
-.member {
+.header nav {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
 }
-.header nav > button:not(:global(.googleLogin)) {
-  color: inherit;
-  display: grid;
+.header nav > button {
+  display: inline-grid;
   place-items: center;
-  border: 1px solid #f5e6c443;
-  border-radius: 50%;
-  width: 39px;
-  height: 39px;
-  background: #07172b22;
-  transition: background 0.18s;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: none;
+  border: none;
+  box-shadow: none;
 }
-.header nav > button:not(:global(.googleLogin)):hover {
-  background: #eff5ff22;
-}
-.header nav > button svg,
-.member svg {
+.header nav > button svg {
   width: 18px;
   height: 18px;
+  transition: transform 0.26s var(--ease-spring);
 }
-.header nav > button:global(.googleLogin),
-.member {
-  color: #3b3121;
-  background: var(--grain), #fff2d5;
-  font-weight: 720;
-  min-height: 39px;
-  font-size: 14px;
-  padding: 7px 17px;
-  margin-left: 7px;
-  border-radius: 50px;
-  border: 1px solid #f9e5b2;
-  box-shadow:
-    inset 0 0 0 2px #fff8e2,
-    0 3px 7px #19100a1a;
+.header nav > button:hover svg {
+  transform: scale(1.15);
+}
+.header nav > button:global(.googleLogin) {
+  display: flex;
+  margin-left: 10px;
+  padding: 0 16px;
+  gap: 9px;
+  width: auto;
+  background: #fffaf0;
+  color: #332d25;
+  border-radius: 6px;
+  font: var(--type-action);
 }
 .title {
   position: absolute;
@@ -217,29 +363,29 @@
     0 2px 2px #00172638,
     0 6px 33px #0717254f;
 }
-.title h1 {
+.title h2 {
   margin: 0;
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 0.25em;
-  font: italic 500 clamp(75px, min(10.6vw, 15svh), 188px)/1 var(--serif);
+  font: italic 400 clamp(75px, min(10vw, 14svh), 188px) / 1 var(--serif);
   color: #fff0ce;
   letter-spacing: -0.071em;
   white-space: nowrap;
 }
-.title h1 em {
+.title h2 em {
   font-style: normal;
   letter-spacing: -0.068em;
   font-variant-numeric: lining-nums;
 }
-.title h1 svg {
+.title h2 svg {
   width: 0.215em;
   transform: translateY(0.1em);
   color: #ffd899;
   animation: glint 3s infinite alternate ease-in-out;
 }
-.title h1 svg:last-child {
+.title h2 svg:last-child {
   animation-delay: -2.3s;
 }
 @keyframes glint {
@@ -253,7 +399,7 @@
   }
 }
 .title p {
-  font-weight: 520;
+  font-weight: 400;
   font-size: clamp(16px, 2.28svh, 27px);
   letter-spacing: 0.04em;
   margin: clamp(12px, 2vh, 24px) 0 0;
@@ -269,25 +415,9 @@
   filter: drop-shadow(0 10px 13px #000d1a42);
   isolation: isolate;
 }
-.ticket:before,
-.ticket:after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: 0;
-  z-index: -2;
-  border-radius: 7px;
+.ticket {
   background: var(--grain), linear-gradient(110deg, #f5e0b9, #fff2d8 35%, #fae9ca 65%, #f2d9b4);
-  mask:
-    radial-gradient(circle at left center, transparent 8px, #000 9px) left/52% 100% no-repeat,
-    radial-gradient(circle at right center, transparent 8px, #000 9px) right/52% 100% no-repeat;
-}
-.ticket:after {
-  inset: 6px 9px;
-  background: none;
-  z-index: 2;
-  border: 1px solid #86542f70;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 .stop {
   display: flex;
@@ -299,7 +429,7 @@
   color: #422c1c;
   font-size: clamp(16px, 1.28vw, 22px);
   letter-spacing: -0.045em;
-  font-weight: 750;
+  font-weight: 700;
   text-shadow: 0 1px #fff8;
   transition: color 0.28s;
 }
@@ -337,6 +467,7 @@
   justify-content: space-between;
   gap: 20px;
   padding: 23px 4vw;
+  font-family: var(--font-ui);
   background: var(--grain), var(--paper);
   color: var(--muted);
   font-size: 13px;
@@ -379,26 +510,20 @@
   .logo svg {
     width: 34px;
   }
-  .header nav > button:global(.googleLogin),
-  .header nav > button:not(:global(.googleLogin)),
-  .member {
-    min-height: 34px;
-    height: 34px;
-    font-size: 13px;
+  .header nav > button {
+    height: 42px;
+    width: 39px;
+  }
+  .header nav > button:global(.googleLogin) {
     margin-left: 0;
-  }
-  .header nav > button:not(:global(.googleLogin)) {
-    width: 34px;
-  }
-  .header nav > button:global(.googleLogin),
-  .member {
-    padding: 6px 11px;
+    padding: 6px 10px;
     gap: 6px;
+    font-size: 14px;
   }
   .title {
     top: max(92px, 16svh);
   }
-  .title h1 {
+  .title h2 {
     font-size: min(15.2vw, 11svh);
   }
   .title p {
@@ -439,11 +564,13 @@
   .logo {
     font-size: 14px;
   }
-  .header nav {
-    gap: 3px;
+  .header nav > button {
+    width: 33px;
   }
-  .header nav > button:global(.googleLogin),
-  .member {
+  .header nav {
+    gap: 0;
+  }
+  .header nav > button:global(.googleLogin) {
     padding: 5px 8px;
   }
 }
@@ -451,7 +578,7 @@
   .title {
     top: max(69px, 10svh);
   }
-  .title h1 {
+  .title h2 {
     font-size: clamp(72px, 13.2svh, 188px);
   }
   .title p {
@@ -469,7 +596,7 @@
   .title {
     top: 65px;
   }
-  .title h1 {
+  .title h2 {
     font-size: 74px;
   }
   .ticket {

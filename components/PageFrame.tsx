@@ -1,40 +1,63 @@
 'use client'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
-import { House, CloudCheck, Mail, PenLine, CircleUserRound, LoaderCircle, CloudAlert } from 'lucide-react'
+import {
+  House,
+  CloudCheck,
+  Mail,
+  PenLine,
+  CircleUserRound,
+  LoaderCircle,
+  CloudAlert,
+  Newspaper,
+} from 'lucide-react'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
 import { pages, type Panel } from '../lib/routes'
 import { AppLink } from './ui/AppLink'
 import { SiteLink } from './ui/SiteLinks'
+const feed = { path: '/', title: '피드', short: '피드' }
 const links = [
   ['inbox', Mail],
   ['home', House],
   ['review', PenLine],
 ] as const
-type Props = {
-  panel: Panel
+const memberLinks = [[null, Newspaper], ...links] as const
+
+type HeaderProps = {
+  panel: Panel | null
+  signedIn?: boolean
   open: (p: Panel | null) => void
   gated?: boolean
+}
+type Props = HeaderProps & {
   status?: string
   waiting?: boolean
   alert?: boolean
   children: ReactNode
 }
-export function PageFrame({ panel, open, status, waiting, alert, children, gated }: Props) {
+export function Opening({ label }: { label: string }) {
+  return (
+    <main className="entryLoading">
+      <div className="entryWait" role="status" aria-label={label} />
+    </main>
+  )
+}
+export function PageHeader({ panel, open, gated = false, signedIn = !gated }: HeaderProps) {
   const reduce = useReducedMotion()
   const active = panel === 'diary' ? 'review' : panel
-  const Status = alert ? CloudAlert : waiting ? LoaderCircle : CloudCheck
+  const navigation = signedIn ? memberLinks : links
   return (
-    <div className="notebook" data-page={panel} data-gated={gated}>
-      <header className="pageHead">
-        <Logo onHome={() => open(null)} />
-        <nav aria-label="나의 2026">
-          {links.map(([p, Icon]) => (
+    <header className="pageHead" data-member={signedIn}>
+      <Logo onHome={() => open(null)} />
+      <nav aria-label="나의 2026">
+        {navigation.map(([p, Icon]) => {
+          const page = p ? pages[p] : feed
+          return (
             <AppLink
-              key={p}
-              href={pages[p].path}
-              aria-label={pages[p].short}
+              key={page.path}
+              href={page.path}
+              aria-label={page.short}
               aria-current={active === p ? 'page' : undefined}
               go={() => open(p)}
             >
@@ -47,26 +70,45 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
                 />
               )}
               <Icon strokeWidth={1.8} size={19} />
-              <span>{pages[p].short}</span>
+              <span>{page.short}</span>
             </AppLink>
-          ))}
-        </nav>
-        <div className="pageExtras">
-          <ThemeButton />
-          <AppLink
-            className="memberLink"
-            href="/account"
-            aria-label="내 계정"
-            aria-current={active === 'key' || active === 'export' ? 'page' : undefined}
-            go={() => open('key')}
-          >
-            <CircleUserRound size={21} />
-          </AppLink>
-        </div>
-      </header>
+          )
+        })}
+      </nav>
+      <div className="pageExtras">
+        <ThemeButton />
+        <AppLink
+          className="memberLink"
+          href={pages.key.path}
+          aria-label={pages.key.short}
+          aria-current={active === 'key' || active === 'export' ? 'page' : undefined}
+          go={() => open('key')}
+        >
+          <CircleUserRound size={21} />
+        </AppLink>
+      </div>
+    </header>
+  )
+}
+export function PageFooter() {
+  return (
+    <footer className="pageFoot">
+      <span />
+      <SiteLink page="help" newTab />
+      <SiteLink page="privacy" newTab />
+      <SiteLink page="terms" newTab />
+    </footer>
+  )
+}
+export function PageFrame({ panel, signedIn, open, status, waiting, alert, children, gated }: Props) {
+  const reduce = useReducedMotion()
+  const Status = alert ? CloudAlert : waiting ? LoaderCircle : CloudCheck
+  return (
+    <div className="notebook" data-page={panel ?? 'feed'} data-gated={gated}>
+      <PageHeader panel={panel} open={open} signedIn={signedIn} gated={gated} />
       <main className="pageBody">
         <div className="pageTitle">
-          <h1 tabIndex={-1}>{pages[panel].title}</h1>
+          <h1 tabIndex={-1}>{panel ? pages[panel].title : feed.title}</h1>
           {status && (
             <div role="status" className="cloudState" aria-busy={waiting} data-alert={alert}>
               <Status size={17} strokeWidth={1.9} />
@@ -76,7 +118,7 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
         </div>
         <motion.div
           className="pageContent"
-          key={panel}
+          key={panel ?? 'feed'}
           initial={reduce ? false : { y: 8, scale: 0.995 }}
           animate={{ y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 330, damping: 25 }}
@@ -84,14 +126,7 @@ export function PageFrame({ panel, open, status, waiting, alert, children, gated
           {children}
         </motion.div>
       </main>
-      {!gated && (
-        <footer className="pageFoot">
-          <span />
-          <SiteLink page="help" newTab />
-          <SiteLink page="privacy" newTab />
-          <SiteLink page="terms" newTab />
-        </footer>
-      )}
+      {!gated && <PageFooter />}
     </div>
   )
 }

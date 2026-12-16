@@ -4,11 +4,12 @@ import { keySession, memoryCall, forgetMemory } from '../lib/memory-session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Notice } from './ui/Notice'
-import { PageFrame } from './PageFrame'
+import { Opening, PageFrame } from './PageFrame'
 import { navigate, usePageQuery } from '../lib/use-page-query'
-import { pageOf, pages } from '../lib/routes'
+import { pageOf, pages, returnPath, type Panel } from '../lib/routes'
 import { Button } from './ui/Button'
-import Hero, { type Panel } from './Hero'
+import Hero from './Hero'
+import Feed from './Feed'
 import Review from './Review'
 import Diary from './Diary'
 import { Visitor, Inbox } from './Letters'
@@ -66,7 +67,6 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [params, queryPage] = usePageQuery()
   const protectedAccount = signedIn && account?.mode !== 'legacy'
   const needsKey = protectedAccount && !unlocked
-  const offerUnlock = needsKey && account?.mode === 'sealed'
   const [visiting, visit] = useState(false)
   const [panel, set] = useState<Panel | null>(initial)
   const [data, render] = useState(fresh)
@@ -184,7 +184,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       continueLogin.current = false
       const dest = pageOf(location.pathname)
       set(dest)
-      fail('')
+      if (account) fail('')
       visit(/^\/(home|result)\//.test(location.pathname))
       if (dirty.current && !blocked.current) void save().catch(() => {})
     }
@@ -209,14 +209,20 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       window.removeEventListener('pageshow', recheck)
       window.removeEventListener('pagehide', hideSnapshot)
     }
-  }, [save])
+  }, [account, save])
   useEffect(() => {
-    if (panel || visiting) delete document.documentElement.dataset.entry
+    // A Google return to the feed stays on the root path throughout the exchange.
+    if (panel || visiting || account || failure) delete document.documentElement.dataset.entry
+  }, [account, failure, panel, visiting])
+  const ready = !blocked.current && status !== 'loading'
+  const showFeed = !panel && !visiting && signedIn && !needsKey && ready && status !== 'conflict'
+  useEffect(() => {
     if (panel) document.title = pages[panel].title + ' · 아듀 2026'
-    else document.title = visiting ? '친구의 2026 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
+    else if (visiting) document.title = '친구의 2026 · 아듀 2026'
+    else document.title = signedIn ? '피드 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
     window.scrollTo({ top: 0, behavior: 'instant' })
-    document.querySelector<HTMLElement>('.pageTitle h1')?.focus({ preventScroll: true })
-  }, [panel, visiting])
+    document.querySelector<HTMLElement>('.pageTitle h1, main h1[tabindex="-1"]')?.focus({ preventScroll: true })
+  }, [panel, visiting, signedIn, showFeed])
   const resetEditor = useCallback(() => {
     sessionEpoch.current++
     continueLogin.current = false
@@ -402,6 +408,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     waitingForFriend.current = visiting
     begin(true)
     fail('')
+    if (account?.error) setAccount({ ...account, error: undefined })
     try {
       await startGoogle(target)
       if (waitingForFriend.current) {
@@ -419,24 +426,11 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     if (startingNow.current) return
     continueLogin.current = false
     if (dirty.current && !blocked.current) void save().catch(() => {})
-    const path = p ? pages[p].path + query : '/'
+    const path = p ? pages[p].path + query : returnPath('/' + query)
     navigate(path)
-    fail('')
+    if (account) fail('')
     if (account?.error) setAccount({ ...account, error: undefined })
     set(p)
-  }
-  const enter = async (p: Panel) => {
-    if (startingNow.current) return
-    // A slow session check must not send a returning member to Google again.
-    const here = location.href
-    const state = account || (await getAccount().catch(() => null))
-    if (here !== location.href) return
-    if (state?.signedIn) {
-      open(p)
-      // Only the explicitly labelled passkey action opts into the next
-      // prompt. A plain page visit, history change or relock never does.
-      if (offerUnlock && state.mode === 'sealed') continueLogin.current = true
-    } else await login(pages[p].path)
   }
   const editor = { diary: data, change }
   const warning = logoutIssue ? (
@@ -456,11 +450,12 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   ) : lockIssue ? (
     <Notice>잠그기 전에 마지막 변경 내용을 보관하지 못했어요. 다시 열어 저장 상태를 확인해 주세요</Notice>
   ) : null
+  const loginError = failure || account?.error || ''
   const banner =
     warning ||
-    (failure ? (
+    (loginError ? (
       <div className="routeBanner" role="alert">
-        {failure}
+        {loginError}
       </div>
     ) : null)
   if (visiting)
@@ -485,43 +480,32 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         )}
       </>
     )
-  if (!panel)
+  // Never mount the public animation while resolving a session, or expose a
+  // previously opened feed while a different account is being verified.
+  if (!panel && !account && !failure && !starting) return <Opening label="로그인 확인 중" />
+  if (!panel && !signedIn)
     return (
-      <main id="top">
+      <div id="top">
         {banner}
-        <Hero
-          signedIn={signedIn}
-          unlock={offerUnlock}
-          open={open}
-          enter={(target) => void enter(target)}
-          hasDraft={data.answers.some((v) => v.trim())}
-          overlay={starting}
-        />
-      </main>
+        <Hero open={open} onLogin={() => void login('/' + location.search)} overlay={starting} />
+      </div>
     )
-  const ready = !blocked.current && status !== 'loading'
   // A letter isn't a vault draft. Only advertise automatic saves where edits
   // actually update the notebook. Keep sync problems visible on every page.
   const syncAlert = ['offline', 'conflict', 'error'].includes(status)
-  const showSync = signedIn && !needsKey && (syncAlert || ['diary', 'review', 'home'].includes(panel))
-  return (
-    <PageFrame
-      panel={panel}
-      gated={!signedIn || needsKey}
-      open={open}
-      status={showSync ? statusText[status] : undefined}
-      waiting={status === 'loading' || status === 'busy'}
-      alert={syncAlert}
-    >
+  const showSync =
+    signedIn && !needsKey && (syncAlert || (!!panel && ['diary', 'review', 'home'].includes(panel)))
+  const notices = (
+    <>
       {warning}
       {signedIn && account?.friendReturn && (
         <Notice>
           로그인했어요. 친구의 페이지가 열린 탭으로 돌아가거나 친구가 보낸 링크를 다시 열어 주세요
         </Notice>
       )}
-      {signedIn && !needsKey && message && (
+      {signedIn && !needsKey && (message || (!panel && status === 'offline')) && (
         <Notice>
-          {message}{' '}
+          {message || statusText[status]}{' '}
           <Button
             onClick={() => {
               if (blocked.current) void initialize()
@@ -532,17 +516,38 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
           </Button>
         </Notice>
       )}
+    </>
+  )
+  if (!panel && !needsKey && status === 'loading') return <Opening label="기록 여는 중" />
+  if (showFeed)
+    return (
+      <>
+        {notices}
+        <Feed diary={data} open={open} />
+      </>
+    )
+  return (
+    <PageFrame
+      panel={panel}
+      signedIn={signedIn}
+      gated={!signedIn || needsKey}
+      open={open}
+      status={showSync ? statusText[status] : undefined}
+      waiting={status === 'loading' || status === 'busy'}
+      alert={syncAlert}
+    >
+      {notices}
       {!account && !failure ? (
         <div className="entryWait" role="status" aria-label="로그인 확인 중" />
-      ) : !signedIn ? (
+      ) : !signedIn && panel ? (
         <Welcome
           panel={panel}
-          message={failure || account?.error || ''}
+          message={loginError}
           busy={starting}
           onLogin={() => void login(location.pathname + location.search)}
         />
       ) : needsKey ? (
-        <MemoryKey onOpen={opened} continueLogin={continueLogin} />
+        <MemoryKey onOpen={opened} continueLogin={continueLogin} allowSwitch={!panel} />
       ) : status === 'loading' ? (
         <div className="entryWait" role="status" aria-label="기록 여는 중" />
       ) : status === 'conflict' ? (
@@ -556,7 +561,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
             서버 기록 가져오기
           </Button>
         </section>
-      ) : !ready ? (
+      ) : !ready || !panel ? (
         <p className="empty">서버 연결을 확인해 주세요</p>
       ) : panel === 'key' ? (
         <Settings

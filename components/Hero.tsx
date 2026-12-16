@@ -1,6 +1,6 @@
 'use client'
-import { useRef, useState, useEffect, type CSSProperties } from 'react'
-import { CircleUserRound, Pause, Play, AudioLines, VolumeX } from 'lucide-react'
+import { useRef, useState, useEffect } from 'react'
+import { ArrowDown, ArrowRight, Pause, Play, AudioLines, VolumeX } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AppLink } from './ui/AppLink'
 import { GoogleLogin } from './member/AccountElements'
@@ -9,14 +9,12 @@ import { Keepsake } from './Keepsake'
 import { SiteLinks } from './ui/SiteLinks'
 import { pages, type Panel } from '../lib/routes'
 import { Snowfall } from './Snowfall'
+import MemoryField from './MemoryField'
+import { navigate } from '../lib/use-page-query'
 import s from './Hero.module.css'
 
 export type { Panel } from '../lib/routes'
-export const photoStyle = (i: number) =>
-  ({
-    '--x': ((i % 4) * 100) / 3 + '%',
-    '--y': (Math.floor(i / 4) * 100) / 3 + '%',
-  }) as CSSProperties
+export { photoStyle } from './MemoryField'
 
 function Postmark() {
   return (
@@ -123,128 +121,208 @@ function Star() {
 
 type EntryProps = {
   open: (p: Panel) => void
-  enter: (p: Panel) => void
-  unlock?: boolean
+  onLogin: () => void
   overlay: boolean
-  hasDraft: boolean
-  signedIn: boolean
 }
 
-export default function Hero({ open, enter, unlock, overlay, hasDraft, signedIn }: EntryProps) {
+export default function Hero({ open, onLogin, overlay }: EntryProps) {
   const reduce = useReducedMotion()
   const [choice, pick] = useState<Panel | null>(null)
   const [motionOn, toggle] = useState<boolean | null>(null)
+  const [atOffice, select] = useState(false)
   const paused = !(motionOn ?? !reduce) || overlay
+  const journey = useRef<HTMLDivElement>(null)
   const base = useRef<HTMLElement>(null)
+  const greeting = useRef<HTMLHeadingElement>(null)
+  const anchor = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
+  const focusing = useRef(false)
+  useEffect(() => {
+    const root = journey.current!
+    const marker = anchor.current!
+    const restore = () => {
+      if (location.hash === '#post-office') marker.scrollIntoView({ behavior: 'instant' })
+    }
+    const frame = requestAnimationFrame(restore)
+    window.addEventListener('hashchange', restore)
+    // Also covers reduced motion, small landscape windows and slow networks.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!root.hasAttribute('data-enhanced')) select(entry.intersectionRatio >= 0.5)
+      },
+      { threshold: 0.5 },
+    )
+    observer.observe(marker)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('hashchange', restore)
+      observer.disconnect()
       if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
+    }
+  }, [])
+  useEffect(() => {
+    if (paused || reduce) return
+    let unmount: (() => void) | undefined
+    let active = true
+    import('./scroll-story')
+      .then(({ startStory }) => {
+        if (active) unmount = startStory(journey.current!, select)
+      })
+      .catch(() => {
+        /* The two sections remain available without the animation chunk. */
+      })
+    return () => {
+      active = false
+      unmount?.()
+    }
+  }, [paused, reduce])
+  useEffect(() => {
+    if (atOffice && focusing.current) {
+      greeting.current?.focus({ preventScroll: true })
+      focusing.current = false
+    }
+  }, [atOffice])
+  function jump(office: boolean) {
+    focusing.current = office
+    navigate(office ? '/#post-office' : '/')
+    const target = office ? anchor : journey
+    target.current?.scrollIntoView({ behavior: paused ? 'instant' : 'smooth' })
+  }
+  function toggleScene() {
+    const target = atOffice ? anchor : journey
+    toggle(paused)
+    // A sticky toolbar can receive focus halfway through the transition.
+    // Keep the selected scene fully in view when swapping layouts.
+    requestAnimationFrame(() => target.current?.scrollIntoView({ behavior: 'instant' }))
+  }
   function visit(panel: Panel) {
     if (timer.current || overlay) return
     pick(panel)
     timer.current = setTimeout(
       () => {
         timer.current = null
-        if (signedIn) enter(panel)
-        else open(panel)
+        open(panel)
       },
-      reduce || paused ? 0 : 300,
+      paused ? 0 : 230,
     )
   }
   return (
     <>
-      <section
-        className={s.hero}
-        ref={base}
-        aria-label="아듀 2026"
-        data-paused={paused}
-        data-visit={choice ?? ''}
-      >
-        <div className={s.sky} aria-hidden="true">
-          <div className={s.moon} />
-          <div className={s.far} />
-        </div>
-        <div className={s.terrain} aria-hidden="true">
-          <img
-            src="/atelier/station.webp"
-            width="2160"
-            height="972"
-            alt=""
-            fetchPriority="high"
-            draggable={false}
-          />
-          <i className={s.lamp} />
-          <div className={s.smoke}>
-            {[0, 1, 2, 3, 4].map((i) => (
-              <i key={i} style={{ animationDelay: -1.9 * i + 's' }} />
-            ))}
-          </div>
-        </div>
-        <div className={s.veil} />
-        <Snowfall paused={paused} parent={base} />
-        <div className={s.grain} aria-hidden="true" />
-        <header className={s.header}>
-          <Logo onHome={() => window.scrollTo({ top: 0 })} />
-          <nav aria-label="화면과 계정">
-            <MusicBox />
-            <button
-              aria-label={paused ? '움직임 재생' : '움직임 멈추기'}
-              title={paused ? '움직임 재생' : '움직임 멈추기'}
-              onClick={() => toggle(paused)}
-            >
-              {paused ? <Play /> : <Pause />}
-            </button>
-            <ThemeButton />
-            {signedIn ? (
-              <AppLink className={s.member} href="/account" go={() => open('key')}>
-                <CircleUserRound />내 계정
-              </AppLink>
-            ) : (
-              <GoogleLogin onClick={() => enter('review')} busy={overlay} />
-            )}
-          </nav>
-        </header>
-        <motion.div
-          className={s.title}
-          initial={false}
-          animate={choice && !paused ? { opacity: 0, y: -12 } : { opacity: 1, y: 0 }}
-        >
-          <h1>
-            <Star />
-            <span>
-              Adieu <em>2026</em>
-            </span>
-            <Star />
-          </h1>
-          <p>한 해의 끝에서, 마음을 부칩니다</p>
-        </motion.div>
-        <nav aria-label="나의 2026" className={s.ticket}>
-          {stops.map(({ panel, object, name }) => (
-            <AppLink
-              href={pages[panel].path}
-              key={panel}
-              go={() => visit(panel)}
-              aria-label={name}
-              title={unlock ? '패스키로 ' + name + ' 열기' : name}
-              data-chosen={choice === panel}
-              className={s.stop}
-            >
-              <motion.span
-                className={s.icon}
-                whileTap={paused ? undefined : { scale: 0.86 }}
-                transition={{ type: 'spring', stiffness: 280, damping: 14 }}
+      <main className={s.journey} ref={journey} data-station={atOffice} data-paused={paused}>
+        <div className={s.toolbar}>
+          <header className={s.header}>
+            <Logo onHome={() => jump(false)} />
+            <nav aria-label="화면과 계정">
+              <MusicBox />
+              <button
+                aria-label={paused ? '움직임 재생' : '움직임 멈추기'}
+                title={paused ? '움직임 재생' : '움직임 멈추기'}
+                onClick={toggleScene}
               >
-                <Keepsake kind={object} />
-              </motion.span>
-              <span>{panel === 'review' && hasDraft ? '회고 이어쓰기' : name}</span>
+                {paused ? <Play /> : <Pause />}
+              </button>
+              <ThemeButton />
+              <GoogleLogin onClick={onLogin} busy={overlay} />
+            </nav>
+          </header>
+        </div>
+        <div className={s.stage} data-stage="">
+          <section className={s.past} data-memories="" aria-label="올해의 추억">
+            <MemoryField paused={paused || atOffice} />
+            <div className={s.invitation} data-invitation="">
+              <h1 tabIndex={-1}>
+                2026년, 나에겐
+                <br />
+                <span aria-label="별">
+                  <Star />
+                </span>
+                이었다
+              </h1>
+              <p>
+                당신에게 올해는 <span>어떤 의미였나요?</span>
+              </p>
+              <AppLink className={s.start} href="/review" go={() => open('review')}>
+                나의 2026 돌아보기 <ArrowRight size={18} />
+              </AppLink>
+            </div>
+            <AppLink className={s.down} data-down="" href="/#post-office" go={() => jump(true)}>
+              우체국으로 <ArrowDown size={17} />
             </AppLink>
-          ))}
-        </nav>
-      </section>
+          </section>
+          <section
+            className={s.hero}
+            ref={base}
+            data-office=""
+            aria-label="겨울 우체국"
+            data-paused={paused || !atOffice}
+            data-visit={choice ?? ''}
+          >
+            <div className={s.sky} aria-hidden="true">
+              <div className={s.moon} />
+              <div data-fells="" className={s.far} />
+            </div>
+            <div data-village="" className={s.village}>
+              <div className={s.terrain} aria-hidden="true">
+                <img
+                  src="/atelier/station.webp"
+                  width="2160"
+                  height="972"
+                  alt=""
+                  fetchPriority="high"
+                  draggable={false}
+                />
+                <i className={s.lamp} />
+                <div className={s.smoke}>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <i key={i} style={{ animationDelay: -1.9 * i + 's' }} />
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className={s.veil} />
+            <Snowfall paused={paused || !atOffice} parent={base} />
+            <div className={s.grain} aria-hidden="true" />
+            <motion.div
+              data-greeting=""
+              className={s.title}
+              initial={false}
+              animate={choice && !paused ? { opacity: 0, y: -12 } : { opacity: 1, y: 0 }}
+            >
+              <h2 ref={greeting} tabIndex={-1}>
+                <Star />
+                <span>
+                  Adieu <em>2026</em>
+                </span>
+                <Star />
+              </h2>
+              <p>한 해의 끝에서, 마음을 부칩니다</p>
+            </motion.div>
+            <nav data-stops="" aria-label="나의 2026" className={s.ticket}>
+              {stops.map(({ panel, object, name }) => (
+                <AppLink
+                  href={pages[panel].path}
+                  key={panel}
+                  go={() => visit(panel)}
+                  aria-label={name}
+                  title={name}
+                  data-chosen={choice === panel}
+                  className={s.stop}
+                >
+                  <motion.span
+                    className={s.icon}
+                    whileTap={paused ? undefined : { scale: 0.86 }}
+                    transition={{ type: 'spring', stiffness: 280, damping: 14 }}
+                  >
+                    <Keepsake kind={object} />
+                  </motion.span>
+                  <span>{name}</span>
+                </AppLink>
+              ))}
+            </nav>
+          </section>
+        </div>
+        <div ref={anchor} id="post-office" className={s.anchor} aria-hidden="true" />
+      </main>
       <footer className={s.foot}>
         <small>© 2026 Adieu</small>
         <SiteLinks variant="footer" />

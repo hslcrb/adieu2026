@@ -49,10 +49,11 @@ export type MemoryProps = {
   onOpen: () => Promise<void>
   onLock?: () => Promise<void>
   manage?: boolean
+  allowSwitch?: boolean
   continueLogin?: { current: boolean }
   flush?: () => Promise<void>
 }
-export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin }: MemoryProps) {
+export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin, allowSwitch }: MemoryProps) {
   const [state, set] = useState<MemoryState>()
   const [params, query] = usePageQuery()
   const reduce = useReducedMotion()
@@ -329,7 +330,7 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin
                         <Button
                           variant="pill"
                           disabled={busy}
-                          onClick={() => run(() => startGoogle('/review'))}
+                          onClick={() => run(() => startGoogle(allowSwitch ? '/' : '/review'))}
                         >
                           다른 Google 계정으로 새로 시작
                         </Button>
@@ -564,6 +565,11 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin
       {error && !busy && !needsGoogle && (
         <Button variant="textBtn" onClick={refresh}>
           다시 확인
+        </Button>
+      )}
+      {allowSwitch && !busy && !needsGoogle && !lost && !recovery && !abandon && (
+        <Button variant="textBtn" onClick={signIn}>
+          다른 Google 계정으로 로그인
         </Button>
       )}
       {!manage && !busy && (

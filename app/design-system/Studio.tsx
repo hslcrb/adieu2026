@@ -7,6 +7,7 @@ import {
   Copy,
   CaseSensitive,
   Mail,
+  Newspaper,
   Monitor,
   MousePointer2,
   Orbit,
@@ -39,6 +40,7 @@ import { Logo } from '../../components/Hero'
 import { ThemeButton } from '../../components/Atmosphere'
 import Art from '../../components/Art'
 import { LetterPaper } from '../../components/Letters'
+import { FeedPreview } from '../../components/Feed'
 import { PageCard } from '../../components/Diary'
 import Review from '../../components/Review'
 import { Button, IconButton, type ButtonVariant } from '../../components/ui/Button'
@@ -80,7 +82,7 @@ const stories = [
   {
     id: 'type',
     group: '기본 요소',
-    name: '글자와 선택',
+    name: '서체와 크기',
     label: 'Typography',
     icon: CaseSensitive,
   },
@@ -119,6 +121,7 @@ const stories = [
     label: 'CheckField',
     icon: SquareCheck,
   },
+  { id: 'feed', group: '장면', name: '피드', label: 'FeedPreview', icon: Newspaper },
   {
     id: 'room',
     group: '장면',
@@ -153,7 +156,7 @@ const palette = [
   ['paper', '종이'],
   ['surface', '패널'],
   ['wash', '바탕'],
-  ['mist', '선택 배경'],
+  ['mist', '보조 배경'],
   ['ink', '본문'],
   ['muted', '보조 글자'],
   ['line', '경계선'],
@@ -169,10 +172,39 @@ const palette = [
 ] as const
 const spaces = [1, 2, 3, 4, 6, 8, 12]
 const radii = [
-  ['control', '입력창'],
+  ['control', '기본 버튼과 입력창'],
   ['panel', '패널'],
-  ['pill', '버튼'],
 ] as const
+
+const specimens = [
+  ['--type-display', '표제', '고운바탕', 400, '36–94px', '남은 빛'],
+  ['--type-title', '제목', '고운바탕', 700, '25–38px', '올해의 마지막 편지'],
+  ['--type-story', '이야기', '고운바탕', 400, '18–22px', '눈이 오면 네가 제일 먼저 생각나'],
+  ['--type-copy', '본문', '고운바탕', 400, '16–18px', '사진 속 우리는 한참을 웃고 있었어'],
+  ['--type-action', '버튼', 'Pretendard GOV', 570, '15px', '편지 보내기'],
+  ['--type-caption', '보조 글', 'Pretendard GOV', 480, '13px', '2026년 12월 31일 밤 11시 59분'],
+] as const
+
+function TypeSamples({ role, text, scale }: { role: string; text: string; scale: number }) {
+  return (
+    <dl className={s.specimen}>
+      {specimens.map(([token, name, family, weight, size, sample]) =>
+        !role || token === role ? (
+          <div key={token}>
+            <dt>
+              <strong>{name}</strong>
+              <span>{family} {weight} · {size}</span>
+              <code>{token}</code>
+            </dt>
+            <dd style={{ font: 'var(' + token + ')' }}>
+              <span style={{ fontSize: scale + '%' }}>{text || sample}</span>
+            </dd>
+          </div>
+        ) : null,
+      )}
+    </dl>
+  )
+}
 
 function useTokens() {
   const [tokens, set] = useState<Record<string, string>>({})
@@ -250,7 +282,9 @@ function Playground({
   const [size, scale] = useState(184)
   const [angle, rotate] = useState(-12)
   const [image, pick] = useState('star')
-  const [value, type] = useState('눈이 오면 네가 제일 먼저 생각나')
+  const [sampleText, setSampleText] = useState('')
+  const [typeRole, setTypeRole] = useState('')
+  const [typeScale, setTypeScale] = useState(100)
   const [space, setSpace] = useState(6)
   const [radius, setRadius] = useState('panel')
   const [diary, write] = useState<Diary>(initial)
@@ -284,6 +318,7 @@ function Playground({
   }
   const examples = {
     atelier: '<Keepsake kind="' + kind + '" />',
+    feed: '<FeedPreview />',
     room:
       '<MiniRoom room={' +
       JSON.stringify(room) +
@@ -302,12 +337,19 @@ function Playground({
     choice: `<ChoiceGroup label="한 단어" options={options} value={answer} onChange={update} className="pills" variant="pill"${disabled ? ' disabled' : ''} />`,
     color: 'color: var(--ink);\nbackground: var(--paper);',
     space: `padding: var(--space-${space});\nborder-radius: var(--radius-${radius});`,
-    type: 'font-family: var(--font-body);',
+    type: specimens
+      .filter(([token]) => !typeRole || token === typeRole)
+      .map(([token]) => {
+        const selector = '.' + token.slice('--type-'.length)
+        const font = selector + ' { font: var(' + token + '); }'
+        return typeScale === 100 ? font : font + '\n' + selector + ' > span { font-size: ' + typeScale + '%; }'
+      })
+      .join('\n'),
   }
   const sample = examples[id]
   const source = id === 'color' || id === 'type' || id === 'space' ? 'CSS' : 'TSX'
   return (
-    <div className={s.demo}>
+    <div className={s.demo} data-story={id}>
       <section className={s.preview} aria-label="미리 보기">
         <div className={s.tools}>
           <strong>미리 보기</strong>
@@ -350,6 +392,8 @@ function Playground({
               >
                 <Keepsake kind={kind} />
               </motion.div>
+            ) : id === 'feed' ? (
+              <FeedPreview />
             ) : id === 'room' ? (
               <RoomPreview room={room} write={() => go('letter')} />
             ) : id === 'motion' ? (
@@ -389,18 +433,7 @@ function Playground({
                 ))}
               </div>
             ) : id === 'type' ? (
-              <div className={s.specimen}>
-                {[840, 660, 460].map((w, i) => (
-                  <div key={w}>
-                    <small>
-                      {['큰 제목', '제목', '본문'][i]} · Pretendard GOV {w}
-                    </small>
-                    <p style={{ fontWeight: w, fontSize: ['clamp(28px,7cqi,46px)', '24px', '16px'][i] }}>
-                      {value || 'Adieu 2026'}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <TypeSamples role={typeRole} text={sampleText} scale={typeScale} />
             ) : id === 'space' ? (
               <div className={s.spacing}>
                 <div
@@ -462,7 +495,7 @@ function Playground({
         </div>
       </section>
 
-      <section className={s.settings} aria-label="속성">
+      <section className={s.settings} aria-label="속성" hidden={id === 'feed'}>
         <h2>
           <SlidersHorizontal size={16} />
           속성
@@ -532,7 +565,6 @@ function Playground({
             </>
           ) : id === 'color' ? (
             <>
-              <p>상단의 해와 달로 모드를 바꾸면 같은 변수에 적용되는 색상 값을 비교할 수 있어요</p>
               <div className={s.contrast}>
                 <strong>겨울에 쓰는 편지</strong>
                 <small>본문에는 잉크색, 날짜에는 보조 글자색을 써요</small>
@@ -546,9 +578,33 @@ function Playground({
             <>
               <label>
                 문장
-                <input type="text" maxLength={80} value={value} onChange={(e) => type(e.target.value)} />
+                <input
+                  type="text"
+                  maxLength={80}
+                  placeholder="직접 입력해 보기"
+                  value={sampleText}
+                  onChange={(e) => setSampleText(e.target.value)}
+                />
               </label>
-              <p>짧은 제목은 촘촘하게, 긴 문장은 줄 간격을 넉넉하게 두어요</p>
+              <label>
+                용도
+                <select value={typeRole} onChange={(e) => setTypeRole(e.target.value)}>
+                  <option value="">전체</option>
+                  {specimens.map(([token, name]) => (
+                    <option key={token} value={token}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <RangeControl
+                label="글자 크기"
+                min={75}
+                max={150}
+                value={typeScale}
+                onChange={setTypeScale}
+                suffix="%"
+              />
             </>
           ) : id === 'space' ? (
             <>
@@ -580,8 +636,8 @@ function Playground({
                   <label>
                     모양
                     <select value={variant} onChange={(e) => set(e.target.value as ButtonVariant)}>
-                      <option value="solid">채운 버튼</option>
-                      <option value="pill">테두리 버튼</option>
+                      <option value="solid">기본 버튼</option>
+                      <option value="pill">보조 버튼</option>
                       <option value="textBtn">글자 버튼</option>
                     </select>
                   </label>
@@ -610,7 +666,6 @@ function Playground({
                   </Button>
                 </>
               )}
-              {id === 'button' && <p>처리 중에는 다시 누를 수 없어요</p>}
             </>
           ) : id === 'card' ? (
             <>
@@ -636,13 +691,9 @@ function Playground({
                 <ChevronRight />
               </Button>
             </>
-          ) : (
-            <p>
-              연습용 편지예요
-              <br />
-              서버로 전송되지 않아요
-            </p>
-          )}
+          ) : id === 'letter' ? (
+            <p>연습용 편지는 전송되지 않아요</p>
+          ) : null}
         </div>
       </section>
       <section className={s.source}>
@@ -702,9 +753,10 @@ export default function Studio() {
     }
   }, [])
   const story = stories.find((item) => item.id === current) || stories[0]
-  const found = stories.filter((item) =>
-    (item.name + item.label + item.group).toLowerCase().includes(q.trim().toLowerCase()),
-  )
+  const found = stories.filter((item) => {
+    const keywords = item.id === 'type' ? '글자 폰트 명조 ' + specimens.flat().join(' ') : ''
+    return (item.name + item.label + item.group + keywords).toLowerCase().includes(q.trim().toLowerCase())
+  })
   const groups = [...new Set(stories.map((item) => item.group))]
   useEffect(() => {
     const nav = navigation.current

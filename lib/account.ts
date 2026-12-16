@@ -89,7 +89,7 @@ export function pendingDestination() {
   // Earlier versions stored the whole link. Discard the fragment on sight.
   if (dest === friendWindow) return { destination: '/account', friendReturn: true, friendWindow: true }
   if (dest === friendReturn || sharedPath.test(dest)) return { destination: '/account', friendReturn: true }
-  return { destination: returnPath(dest) }
+  return { destination: returnPath(dest || '/') }
 }
 
 let revision = 0
@@ -177,7 +177,7 @@ export async function sessionChanged(current: AccountState) {
   )
 }
 
-export async function startGoogle(destination = '/review'): Promise<void> {
+export async function startGoogle(destination = '/'): Promise<void> {
   const friend = sharedPath.test(destination)
   // Open synchronously from the gesture. The child starts blank and loses its
   // opener before navigation. Neither window ever sends the link to the other.

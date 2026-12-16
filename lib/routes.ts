@@ -33,13 +33,14 @@ const views: Record<Panel, Record<string, RegExp>> = {
 export function returnPath(value: string) {
   const [path, search] = value.split('#', 1)[0].split('?', 2)
   const panel = pageOf(path)
-  if (!panel) return pages.review.path
+  if (path !== '/' && !panel) return pages.review.path
   const input = new URLSearchParams(search)
   const params = new URLSearchParams()
-  const allowed = { ...views[panel], access: /^(recover|lost|cancel)$/ }
+  const selectors = panel ? views[panel] : { feed: /^(all|photos|letters|answers)$/ }
+  const allowed = { ...selectors, access: /^(recover|lost|cancel)$/ }
   for (const [name, pattern] of Object.entries(allowed)) {
     const items = input.getAll(name)
     if (items.length === 1 && pattern.test(items[0])) params.set(name, items[0])
   }
-  return pages[panel].path + (params.size ? '?' + params : '')
+  return (panel ? pages[panel].path : '/') + (params.size ? '?' + params : '')
 }

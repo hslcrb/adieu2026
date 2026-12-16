@@ -428,3 +428,10 @@
     font-size: 13px;
   }
 }
+.enlarged {
+  display: block;
+  width: 100%;
+  max-height: 65svh;
+  object-fit: contain;
+  margin: 0 auto 18px;
+}

@@ -4,6 +4,12 @@ import { returnPath } from '../lib/routes'
 
 test('personal views have specific OAuth return addresses', () => {
   for (const path of [
+    '/',
+    '/?feed=all',
+    '/?feed=photos',
+    '/?feed=letters',
+    '/?feed=answers',
+    '/?feed=letters&access=recover',
     '/review?step=7',
     '/review?view=recap',
     '/my-home?room=decorate',
@@ -36,4 +42,14 @@ test('only selectors belonging to the destination survive, without free text, fr
   assert.equal(returnPath('/review?step=1&step=4&view=delete'), '/review')
   assert.equal(returnPath('/diary?tab=edit&adieu_google=ready&title=hello'), '/diary?tab=edit')
   assert.equal(returnPath('/account?view=add%26name%3Dfriend'), '/account')
+})
+
+test('the home return address carries only one fixed feed selector', () => {
+  assert.equal(returnPath('/?feed=photos&adieu_google=ready&from=name#private'), '/?feed=photos')
+  assert.equal(returnPath('/?feed=letters&feed=answers'), '/')
+  assert.equal(returnPath('/?access=recover&feed=inbox'), '/?access=recover')
+  assert.equal(returnPath('/?access=other&feed=inbox'), '/')
+  assert.equal(returnPath('/?feed=all%26secret%3Dx'), '/')
+  assert.equal(returnPath('/#private'), '/')
+  assert.equal(returnPath('//example.org/?feed=all'), '/review')
 })

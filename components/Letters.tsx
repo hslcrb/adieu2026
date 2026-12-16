@@ -875,7 +875,7 @@ function Address({ onChoose }: { onChoose: (to: Friend) => void }) {
 }
 
 // Derive stable local links without exposing the server's letter IDs.
-async function indexLetter(item: InboxLetter) {
+export async function indexLetter(item: InboxLetter) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('adieu:letter/' + item.id))
   const key = Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
   return { ...item, key }

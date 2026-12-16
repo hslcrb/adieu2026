@@ -263,6 +263,34 @@ test('login sends no page details to Google and restores the exact view after ca
   assert.equal(storage.values.size, 0)
 })
 
+test('root login remembers only the feed filter and falls back to the feed without session storage', async (t) => {
+  const storage = fakeStorage()
+  const page = { search: '', assign: () => {} }
+  replace(t, 'window', {})
+  replace(t, 'sessionStorage', storage)
+  replace(t, 'location', page)
+  replace(t, 'BroadcastChannel', undefined)
+  replace(t, 'fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('start')) {
+      assert.equal(init.body, '{}')
+      return Response.json({ url: 'https://accounts.google.com/signin' })
+    }
+    if (path.endsWith('status'))
+      return Response.json({ pending: true, googleEnabled: true, target: 'same' })
+    return Response.json({ signedIn: true, mode: 'sealed', vault: 'same', googleLinked: true })
+  })
+  await startGoogle()
+  assert.deepEqual([...storage.values.values()], ['/'])
+  await startGoogle('/?feed=photos&title=private#private')
+  assert.deepEqual([...storage.values.values()], ['/?feed=photos'])
+  page.search = '?adieu_google=ready'
+  const state = await getAccount()
+  assert.equal(state.destination, '/?feed=photos')
+  assert.equal(state.continueWithPasskey, true)
+  assert.equal(storage.values.size, 0)
+  assert.equal((await getAccount()).destination, '/')
+})
+
 test('a successful return to a question can continue with a passkey only once', async (t) => {
   const storage = fakeStorage()
   const page = { search: '?adieu_google=ready' }

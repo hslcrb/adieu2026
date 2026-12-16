@@ -1,0 +1,169 @@
+.field {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  contain: layout paint;
+  overflow: hidden;
+  --sky: #0d1622;
+  --glow: #1d3648;
+  --star: #f9e7bd;
+  --edge: #f2e9d6;
+  --shadow: #02091188;
+  background: var(--grain), radial-gradient(ellipse at 48% 55%, var(--glow), var(--sky) 76%);
+}
+:global(html[data-theme='light']) .field {
+  --sky: #f4f0e7;
+  --glow: #fffcf5;
+  --star: #6a675c;
+  --edge: #fefcf6;
+  --shadow: #39271230;
+}
+.field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--sky) 82%, transparent),
+    transparent 17%,
+    transparent 82%,
+    color-mix(in srgb, var(--sky) 76%, transparent)
+  );
+}
+.speck {
+  display: grid;
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  place-content: center;
+  color: var(--star);
+  background: currentColor;
+  opacity: 0.38;
+}
+.speck:nth-child(3n),
+.speck:nth-child(10n + 1) {
+  animation: blink 3.7s alternate infinite ease-in-out;
+  box-shadow: 0 0 7px currentColor;
+  opacity: 0.68;
+}
+
+/* ScrollTrigger owns this element's transform. Center and size by layout alone. */
+.memory {
+  --left: var(--cx);
+  --top: var(--cy);
+  --size: min(var(--width), 20svh, 310px);
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  left: calc(var(--left) * 1% - var(--size) / 2);
+  top: calc(var(--top) * 1% - var(--size) / 2);
+}
+.arrival {
+  height: 100%;
+  translate: calc(var(--px, 0) * 16%) calc(var(--py, 0) * 16%);
+  transition: translate 0.85s ease-out;
+}
+.field[data-skip='false'] .arrival {
+  animation: arrive 1.45s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) backwards;
+}
+.print {
+  height: 100%;
+  padding: clamp(2px, 0.22vw, 4px);
+  padding-bottom: clamp(4px, 0.47vw, 7px);
+  background: var(--grain), var(--edge);
+  box-shadow: 0 13px 25px -8px var(--shadow), 0 2px 4px var(--shadow);
+  rotate: var(--tilt);
+  animation: drift 6s var(--shift) infinite ease-in-out alternate;
+}
+.print > div {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+}
+.print video {
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+}
+.fly {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11vmin;
+  margin: -5.5vmin;
+  aspect-ratio: 1;
+  opacity: 0;
+  animation: rush 1.15s var(--delay) cubic-bezier(0.19, 0.63, 0.22, 0.98) backwards;
+}
+.fly span {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.field[data-running='false'] :is(.arrival, .speck, .print, .fly) {
+  animation-play-state: paused;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.13;
+  }
+}
+@keyframes arrive {
+  from {
+    transform: translate(calc((var(--left) - 50) * 0.9vw), calc((var(--top) - 50) * 0.9svh)) scale(1.8);
+    opacity: 0;
+  }
+}
+@keyframes drift {
+  from {
+    transform: translateY(-4px) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(6px) rotate(1.5deg);
+  }
+}
+@keyframes rush {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateX(75vmax) scale(3);
+  }
+  65% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(10vmin) scale(0.03);
+  }
+}
+@media (max-aspect-ratio: 11/10), (max-width: 720px) {
+  .memory {
+    --left: var(--mx);
+    --top: var(--my);
+    --size: min(var(--mw), 14svh);
+    top: max(76px, calc(var(--top) * 1% - var(--size) / 2));
+  }
+  .memory:not([data-mobile-x]) {
+    display: none;
+  }
+  .arrival {
+    translate: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .arrival {
+    translate: none;
+  }
+  .fly {
+    display: none;
+  }
+}

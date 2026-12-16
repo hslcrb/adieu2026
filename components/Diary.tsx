@@ -195,15 +195,20 @@ function StickerCanvas({ page: d, edit, tools }: CardProps) {
 function Album({ page, edit, tools, children }: CardProps & { children?: React.ReactNode }) {
   const [params, query] = usePageQuery()
   const selected = page.photos.findIndex((_, i) => String(i + 1) === params.get('photo'))
+  const viewing = !!edit && selected >= 0
   const image = selected > 0 && !edit ? { ...page, photos: [page.photos[selected]] } : page
   return (
     <div className={styles.album}>
-      <div className={styles.sheet}>
-        <div className={'paper ' + styles.folio} style={{ '--tint': themes[page.theme] } as CSSProperties}>
-          <StickerCanvas page={image} edit={edit} tools={tools} />
+      {viewing ? (
+        <img className={styles.enlarged} src={page.photos[selected]} alt={'내 사진 ' + (selected + 1)} />
+      ) : (
+        <div className={styles.sheet}>
+          <div className={'paper ' + styles.folio} style={{ '--tint': themes[page.theme] } as CSSProperties}>
+            <StickerCanvas page={image} edit={edit} tools={tools} />
+          </div>
         </div>
-      </div>
-      {!edit && page.photos.length > 1 && (
+      )}
+      {(!edit || viewing) && page.photos.length > 1 && (
         <div className={styles.photos} role="group" aria-label="사진 고르기">
           {page.photos.map((photo, i) => (
             <Button
@@ -218,7 +223,11 @@ function Album({ page, edit, tools, children }: CardProps & { children?: React.R
           ))}
         </div>
       )}
-      {children}
+      {viewing ? (
+        <Button variant="pill" onClick={() => query({ photo: null })}>
+          <Pencil size={16} /> 사진첩 편집
+        </Button>
+      ) : children}
     </div>
   )
 }
