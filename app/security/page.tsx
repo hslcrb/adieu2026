@@ -1,8 +1,6 @@
 import type { Metadata } from 'next'
 import { ArrowUpRight, ChevronDown, KeyRound, Link2, Mail, FolderDown } from 'lucide-react'
-import { Logo } from '../../components/Hero'
-import { ThemeButton } from '../../components/Atmosphere'
-import { SiteLinks } from '../../components/ui/SiteLinks'
+import SecurityShell from './SecurityShell'
 import Postmark from './Postmark'
 import { topics } from './topics'
 import s from './security.module.css'
@@ -82,14 +80,7 @@ function RouteLine() {
 
 export default function SecurityPage() {
   return (
-    <main className={s.page}>
-      <header className={s.bar}>
-        <Logo />
-        <div>
-          <a href="/privacy">개인정보처리방침</a>
-          <ThemeButton />
-        </div>
-      </header>
+    <SecurityShell>
       <div className={s.wrap}>
         <h1>내 기록은 누가 볼 수 있나요?</h1>
         <div className={s.book}>
@@ -137,6 +128,14 @@ export default function SecurityPage() {
             </section>
           ))}
         </div>
+        <a className={s.math} href="/security/math">
+          <Postmark kind="key" />
+          <span>
+            <strong>기록을 잠그는 수학</strong>
+            암호문에서 한 비트만 바꾸면 어떻게 될까요? 예제로 직접 확인하고 수식을 따라가 보세요.
+          </span>
+          <ArrowUpRight size={21} aria-hidden="true" />
+        </a>
         <section className={s.faq} aria-label="자주 묻는 질문">
           {answers.map(([question, answer]) => (
             <details key={question}>
@@ -159,7 +158,6 @@ export default function SecurityPage() {
           </a>
         </aside>
       </div>
-      <SiteLinks variant="guide" />
-    </main>
+    </SecurityShell>
   )
 }

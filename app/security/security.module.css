@@ -203,6 +203,32 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.math {
+  display: grid;
+  grid-template-columns: clamp(40px, 9vw, 76px) 1fr auto;
+  align-items: center;
+  gap: clamp(8px, 2vw, 20px);
+  max-width: 740px;
+  margin: 30px auto 0;
+  padding-block: 14px;
+  border-block: 1px dashed var(--line);
+  color: var(--ink);
+  line-height: 1.55;
+  font-size: 15px;
+}
+.math svg:first-child {
+  width: 100%;
+}
+.math strong {
+  display: block;
+  color: var(--accent);
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.math:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .faq,
 .contact {
   max-width: 740px;
