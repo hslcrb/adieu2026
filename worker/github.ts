@@ -72,11 +72,21 @@ export async function exchangeGithubCode({
   try {
     const body = (await tokenRes.json()) as { error?: string; access_token?: string }
     if (!tokenRes.ok || body.error) {
-      if (body.error === 'incorrect_client_credentials' || body.error === 'redirect_uri_mismatch') {
+      if (
+        body.error === 'incorrect_client_credentials' ||
+        body.error === 'redirect_uri_mismatch' ||
+        body.error === 'application_suspended'
+      ) {
         return { error: 'client' }
       }
       if (body.error === 'bad_verification_code' || body.error === 'expired_token') return { error: 'grant' }
-      if (body.error === 'access_denied') return { error: 'request' }
+      if (
+        body.error === 'access_denied' ||
+        body.error === 'incorrect_code_verifier' ||
+        body.error === 'invalid_request'
+      ) {
+        return { error: 'request' }
+      }
       return { error: 'provider' }
     }
     if (typeof body.access_token !== 'string' || !body.access_token || body.access_token.length > 4096) {
@@ -95,6 +105,7 @@ export async function exchangeGithubCode({
       headers: {
         Authorization: 'Bearer ' + accessToken,
         Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'Adieu-2026',
       },
     })

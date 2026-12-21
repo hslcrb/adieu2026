@@ -72,11 +72,42 @@ export async function exchangeKakaoCode({
 
   let accessToken: string
   try {
-    const body = (await tokenRes.json()) as { error?: string; access_token?: string }
+    const body = (await tokenRes.json()) as {
+      error?: string
+      error_code?: string
+      access_token?: string
+    }
     if (!tokenRes.ok) {
-      if (body.error === 'invalid_client' || body.error === 'unauthorized_client') return { error: 'client' }
-      if (body.error === 'invalid_grant') return { error: 'grant' }
-      if (body.error === 'invalid_request' || body.error === 'invalid_scope') return { error: 'request' }
+      if (
+        body.error === 'invalid_client' ||
+        body.error === 'unauthorized_client' ||
+        body.error_code === 'KOE009' ||
+        body.error_code === 'KOE010' ||
+        body.error_code === 'KOE101' ||
+        body.error_code === 'KOE114' ||
+        body.error_code === 'KOE126' ||
+        body.error_code === 'KOE127'
+      ) {
+        return { error: 'client' }
+      }
+      if (
+        body.error === 'invalid_grant' ||
+        body.error_code === 'KOE303' ||
+        body.error_code === 'KOE320' ||
+        body.error_code === 'KOE322'
+      ) {
+        return { error: 'grant' }
+      }
+      if (
+        body.error === 'invalid_request' ||
+        body.error === 'invalid_scope' ||
+        body.error_code === 'KOE201' ||
+        body.error_code === 'KOE205' ||
+        body.error_code === 'KOE237' ||
+        body.error_code === 'KOE310'
+      ) {
+        return { error: 'request' }
+      }
       return { error: 'provider' }
     }
     if (typeof body.access_token !== 'string' || !body.access_token || body.access_token.length > 4096) {
@@ -94,6 +125,7 @@ export async function exchangeKakaoCode({
       signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: 'Bearer ' + accessToken,
+        'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
         Accept: 'application/json',
       },
     })

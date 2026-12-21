@@ -30,7 +30,7 @@ export async function sendLoginCode({
   from?: string
   to: string
   code: string
-}): Promise<{ ok: true } | { ok: false; error: 'network' | 'provider' }> {
+}): Promise<{ ok: true } | { ok: false; error: 'network' | 'provider' | 'rate_limit' }> {
   const sender = from?.trim() || 'Adieu 2026 <noreply@adieu2026.rhee.life>'
   let response: Response
   try {
@@ -60,6 +60,7 @@ export async function sendLoginCode({
     return { ok: false, error: 'network' }
   }
   if (response.status >= 300 && response.status < 400) return { ok: false, error: 'network' }
+  if (response.status === 429) return { ok: false, error: 'rate_limit' }
   if (!response.ok) return { ok: false, error: 'provider' }
   return { ok: true }
 }
