@@ -69,10 +69,22 @@ node scripts/security-preflight.mjs --preview && npm test && npm run typecheck &
 
 ## Worker 런타임과 로그인
 
-1. [Google Cloud의 웹 클라이언트](https://console.cloud.google.com/auth/clients)에 승인된 리디렉션 URI `https://adieu2026.rhee.life/api/auth/google/callback`을 등록한다. 동의 화면의 홈페이지, `/privacy`와 `/terms`, 사용자 범위와 게시 상태를 점검한다. 요청 범위는 `openid email`이다.
-2. 운영 Worker의 **Settings → Variables and Secrets**에서 [설정 예시](../.env.example)의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`을 같은 클라이언트의 값으로 설정한다. Google 클라이언트 Secret과 서버 열쇠는 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)로 보관한다. 런타임 설정을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다.
-3. 이전 방식의 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`를 그대로 보존한다. Google 설정과 독립적인 난수 32바이트를 나타내는 64자리 16진수다. 이 값을 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 교체 전에는 버전별 재포장과 복구 검증이 필요하다. 새 패스키 금고의 복호화에는 이 값을 쓰지 않는다.
-4. `GET /api/auth/status`의 `googleEnabled`는 Google 설정 두 값이 주어졌는지만 나타낸다. 실제 로그인, 등록, 저장, 다시 열기를 별도로 확인한다. G04가 나타나면 클라이언트 ID와 Secret의 조합과 콜백 URI를 확인한다. G07은 ID 토큰 검증 실패다. 인증 주소, 응답 원문, 쿠키나 개인 데이터를 로그로 수집하지 않는다.
+아듀 2026은 **Google · 카카오 · GitHub · 이메일(Resend OTP)** 네 가지 로그인 수단을 지원한다. 필요한 공급자만 선택해 등록할 수 있으며, 상세한 화면별 캡처 절차와 장애 진단은 [멀티 인증 개발기 및 플랫폼별 운영자 설정 안내](multi-auth-devlog.md)를 참고한다.
+
+| 플랫폼 | 리디렉션 URI / 사전 설정 | 일반 변수 (Text) | 암호화 Secret |
+| --- | --- | --- | --- |
+| **Google** | `https://adieu2026.rhee.life/api/auth/google/callback` | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_SECRET` |
+| **카카오** | `https://adieu2026.rhee.life/api/auth/kakao/callback` (로그인 ON · Web 도메인 등록) | `KAKAO_CLIENT_ID` *(REST API 키)* | `KAKAO_CLIENT_SECRET` *(보안 코드 활성화 시)* |
+| **GitHub** | `https://adieu2026.rhee.life/api/auth/github/callback` (OAuth App · `read:user`) | `GITHUB_CLIENT_ID` | `GITHUB_CLIENT_SECRET` |
+| **이메일 (Resend)** | Resend 발신 도메인 SPF/DKIM DNS 인증 완료 | `EMAIL_FROM` *(선택, 기본 `Adieu 2026 <noreply@adieu2026.rhee.life>`)* | `RESEND_API_KEY` |
+
+1. **Google Cloud Console**: [웹 클라이언트](https://console.cloud.google.com/auth/clients)에 콜백 URI를 등록하고 동의 화면의 홈페이지, `/privacy`, `/terms` 및 게시 상태를 점검한다(범위: `openid email`).
+2. **Kakao Developers**: [내 애플리케이션](https://developers.kakao.com/console/app)에서 **REST API 키**를 `KAKAO_CLIENT_ID`에 넣고, **플랫폼 → Web**에 `https://adieu2026.rhee.life`, **카카오 로그인** 활성화 및 콜백 URI를 등록한다. **보안 → Client Secret**을 생성·활성화해 `KAKAO_CLIENT_SECRET`에 등록하는 것을 권장한다.
+3. **GitHub Developer Settings**: [OAuth Apps](https://github.com/settings/developers)에서 새 앱을 만들고 Homepage URL(`https://adieu2026.rhee.life`)과 Callback URL을 입력한 뒤 `GITHUB_CLIENT_ID`와 `GITHUB_CLIENT_SECRET`을 발급받는다.
+4. **Resend (이메일 로그인)**: [Resend](https://resend.com/)에서 발신 도메인의 SPF·DKIM 레코드를 검증한 뒤 발송 권한 API 키를 `RESEND_API_KEY`로, 발신 주소를 `EMAIL_FROM`으로 등록한다.
+5. **Cloudflare Workers 등록**: 운영 Worker의 **Settings → Variables and Secrets**에서 [설정 예시](../.env.example)에 맞춰 일반 변수와 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)를 구분해 등록한다. 런타임 비밀값을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다(`scripts/security-preflight.mjs`가 차단한다).
+6. **기존 `VAULT_WRAPPING_KEY` 보존**: 이전 방식 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`(64자리 16진수)를 그대로 유지한다. 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 새 패스키 금고는 이 값을 쓰지 않는다.
+7. **배포 후 점검**: `GET /api/auth/status`의 `providers` 객체(`google`, `kakao`, `github`, `email`)가 설정한 공급자마다 `true`인지 확인하고, 각 공급자로 실제 로그인·패스키 등록·재열기를 시험한다. G04는 클라이언트 ID/Secret 또는 콜백 URI 불일치, G07은 ID 토큰 검증 실패다. 인증 주소·응답 원문·쿠키·이메일 원문은 로그로 수집하지 않는다.
 
 운영 Worker는 정적 파일에 `ASSETS`, SQLite에 `VAULT`, 요청 제한에 `API_LIMIT`을 쓴다. 배포 도구가 생성하는 `SHELL_CSP`와 문서별 헤더가 있어야 Next.js 스크립트를 올바르게 허용한다. `out/_headers`만 다른 호스트로 복사하면 인라인 스크립트가 차단될 수 있다. 기존 운영 배포에서는 `keep_bindings`로 런타임 Secret과 일반 설정을 유지한다.
 
