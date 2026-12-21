@@ -3,9 +3,14 @@ import type { Mode } from './memory-types'
 import { accountProof, clearLocalVault, legacyFor, useSessionKey, revokeLegacyShares } from './vault'
 import { returnPath } from './routes'
 
+export type OAuthProvider = 'google' | 'kakao' | 'github'
+export type AuthProvider = OAuthProvider | 'email'
+export type ProviderAvailability = Record<AuthProvider, boolean>
+
 export type AccountState = {
   signedIn: boolean
   googleEnabled: boolean
+  providers?: ProviderAvailability
   error?: string
   destination?: string
   friendReturn?: boolean
@@ -24,6 +29,19 @@ type Status = AccountState & {
   unlocked?: boolean
 }
 const returnKey = 'adieu:google-return'
+
+const providerOrigins: Record<OAuthProvider, string> = {
+  google: 'https://accounts.google.com',
+  kakao: 'https://kauth.kakao.com',
+  github: 'https://github.com',
+}
+
+const providerNames: Record<AuthProvider, string> = {
+  google: 'Google',
+  kakao: '카카오',
+  github: 'GitHub',
+  email: '이메일',
+}
 
 async function auth<T>(path: string, body?: object): Promise<T> {
   const response = await fetch('/api/auth/' + path, {
@@ -52,9 +70,16 @@ async function auth<T>(path: string, body?: object): Promise<T> {
     throw new Error(
       '이전 기록을 처음 한 번만 옮겨 주세요. 마지막으로 기록을 열었던 브라우저에서 같은 Google 계정으로 로그인하면 자동으로 옮겨져요',
     )
-  if (data.error === 'account') throw new Error('이 보관함과 연결한 Google 계정으로 다시 시도해 주세요')
+  if (data.error === 'account') throw new Error('이 보관함과 연결한 계정으로 다시 시도해 주세요')
   if (data.error === 'google') throw new Error('Google 인증이 만료됐어요. 다시 로그인해 주세요')
-  if (data.error === 'unavailable') throw new Error('아직 Google 로그인을 사용할 수 없어요')
+  if (data.error === 'email') throw new Error('올바른 이메일 주소를 입력해 주세요')
+  if (data.error === 'code') throw new Error('인증 번호가 맞지 않거나 만료됐어요. 다시 확인해 주세요')
+  if (data.error === 'locked') throw new Error('인증 번호를 여러 번 틀렸어요. 새 인증 번호를 받아 주세요')
+  if (data.error === 'unavailable') {
+    const provider = path.split('/')[0] as AuthProvider
+    const name = providerNames[provider] ?? '로그인'
+    throw new Error(`아직 ${name} 로그인을 사용할 수 없어요`)
+  }
   if (response.status === 401) throw new Error('다시 로그인해 주세요')
   throw new Error('요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요')
 }
@@ -76,6 +101,15 @@ const issues: Record<string, string> = {
 }
 export function googleProblem(result: string | null) {
   return result && Object.hasOwn(issues, result) ? issues[result] : undefined
+}
+
+export function authProblem(result: string | null, provider?: string | null) {
+  const base = googleProblem(result)
+  if (!base) return undefined
+  if (provider === 'kakao' || provider === 'github') {
+    return base.replaceAll('Google', providerNames[provider])
+  }
+  return base
 }
 
 const friendReturn = 'friend'
@@ -105,16 +139,27 @@ async function inspectAccount(epoch: number): Promise<AccountState> {
   }
   const status = await auth<Status>('status')
   assertCurrent()
-  const outcome =
-    typeof window !== 'undefined' ? new URLSearchParams(location.search).get('adieu_google') : null
+  const search = typeof window !== 'undefined' ? new URLSearchParams(location.search) : null
+  const googleOutcome = search?.get('adieu_google') ?? null
+  const genericOutcome = search?.get('adieu_auth') ?? null
+  const outcome = googleOutcome ?? genericOutcome
+  const providerParam = googleOutcome ? 'google' : search?.get('provider') ?? null
   const route = outcome ? pendingDestination() : {}
   if (typeof window !== 'undefined') {
     try {
       if (outcome || sessionStorage.getItem(returnKey)?.includes('#')) sessionStorage.removeItem(returnKey)
     } catch {}
   }
-  const state: AccountState = { signedIn: false, googleEnabled: status.googleEnabled, ...route }
-  const error = googleProblem(outcome === 'ready' && !status.pending && !status.signedIn ? 'cookie' : outcome)
+  const state: AccountState = {
+    signedIn: false,
+    googleEnabled: status.googleEnabled,
+    providers: status.providers,
+    ...route,
+  }
+  const error = authProblem(
+    outcome === 'ready' && !status.pending && !status.signedIn ? 'cookie' : outcome,
+    providerParam,
+  )
   if (error) return { ...state, error }
   const redeem = status.pending === true && (outcome === 'ready' || typeof window === 'undefined')
   if (!redeem && (!status.signedIn || !status.googleLinked)) return state
@@ -134,7 +179,7 @@ async function inspectAccount(epoch: number): Promise<AccountState> {
   }>(redeem ? 'session' : 'access', legacy ? { legacy } : {})
   assertCurrent()
   if (!result.signedIn || !result.googleLinked || (expected && result.vault !== expected))
-    throw new Error('Google 계정을 다시 확인해 주세요')
+    throw new Error('계정 정보를 다시 확인해 주세요')
   const mode = result.mode ?? 'legacy'
   if (mode === 'legacy' && result.key) await useSessionKey(result.key, result.vault)
   else if (mode === 'legacy') throw new Error('이전 기록을 확인할 수 없어요')
@@ -177,7 +222,7 @@ export async function sessionChanged(current: AccountState) {
   )
 }
 
-export async function startGoogle(destination = '/'): Promise<void> {
+export async function startOAuth(provider: OAuthProvider, destination = '/'): Promise<void> {
   const friend = sharedPath.test(destination)
   // Open synchronously from the gesture. The child starts blank and loses its
   // opener before navigation. Neither window ever sends the link to the other.
@@ -195,9 +240,9 @@ export async function startGoogle(destination = '/'): Promise<void> {
     }
   }
   try {
-    const { url } = await auth<{ url: string }>('google/start', {})
-    if (new URL(url).origin !== 'https://accounts.google.com')
-      throw new Error('Google 주소를 확인하지 못했어요')
+    const { url } = await auth<{ url: string }>(`${provider}/start`, {})
+    if (new URL(url).origin !== providerOrigins[provider])
+      throw new Error(`${providerNames[provider]} 주소를 확인하지 못했어요`)
     const next = popup ? friendWindow : friend ? friendReturn : returnPath(destination)
     if (popup?.closed) throw new Error('로그인 창을 닫았어요. 다시 시도해 주세요')
     try {
@@ -212,6 +257,38 @@ export async function startGoogle(destination = '/'): Promise<void> {
   } catch (error) {
     popup?.close()
     throw error
+  }
+}
+
+export async function startGoogle(destination = '/'): Promise<void> {
+  return startOAuth('google', destination)
+}
+
+export async function startEmailLogin(email: string): Promise<{ expiresIn: number }> {
+  return auth<{ ok: true; expiresIn: number }>('email/start', { email })
+}
+
+export async function verifyEmailLogin(email: string, code: string): Promise<AccountState> {
+  await auth<{ ok: true; pending: true }>('email/verify', { email, code })
+  const result = await auth<{
+    mode?: Mode
+    key?: string
+    vault: string
+    googleLinked: boolean
+    signedIn: boolean
+  }>('session', {})
+  if (!result.signedIn || !result.googleLinked) throw new Error('이메일 로그인을 완료하지 못했어요')
+  const mode = result.mode ?? 'setup'
+  if (mode === 'legacy' && result.key) await useSessionKey(result.key, result.vault)
+  else if (keySession()?.vault !== result.vault) await clearLocalVault()
+  invalidateAccountInspection()
+  notifyTabs()
+  return {
+    signedIn: true,
+    googleEnabled: true,
+    mode,
+    vault: result.vault,
+    continueWithPasskey: mode === 'sealed',
   }
 }
 

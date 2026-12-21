@@ -10,6 +10,12 @@ type Env = {
   VAULT_WRAPPING_KEY?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  KAKAO_CLIENT_ID?: string
+  KAKAO_CLIENT_SECRET?: string
+  GITHUB_CLIENT_ID?: string
+  GITHUB_CLIENT_SECRET?: string
+  RESEND_API_KEY?: string
+  EMAIL_FROM?: string
   VAULT: DurableObjectNamespace<VaultStorage>
   ASSETS: { fetch(input: string): Promise<Response> }
   API_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> }
