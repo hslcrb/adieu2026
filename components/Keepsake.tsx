@@ -1,13 +1,26 @@
+'use client'
+import { Keepsake3D } from './Keepsake3D'
+
 export type KeepsakeKind = 'mail' | 'house' | 'book'
-export function Keepsake({ kind }: { kind: KeepsakeKind }) {
+
+export function Keepsake({ kind, interactive = false }: { kind: KeepsakeKind; interactive?: boolean }) {
+  if (interactive) return <Keepsake3D kind={kind} />
   return (
-    <img
-      width="160"
-      height="160"
-      src={'/atelier/' + kind + '.webp'}
-      alt=""
+    <span
       aria-hidden="true"
-      draggable={false}
+      data-keepsake={kind}
+      style={{
+        display: 'block',
+        width: '100%',
+        aspectRatio: '1',
+        backgroundImage: `url('/atelier/${kind}.webp')`,
+        backgroundPosition: 'center',
+        backgroundSize: 'contain',
+        backgroundRepeat: 'no-repeat',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        pointerEvents: 'none',
+      }}
     />
   )
 }

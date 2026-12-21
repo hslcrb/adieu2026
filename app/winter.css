@@ -107,6 +107,7 @@
 }
 body {
   font-synthesis-weight: none;
+  transition: background-color 0.38s ease, color 0.32s ease;
 }
 :where(time, code, small, select, input[type='number'], input[type='datetime-local']) {
   font-family: var(--font-ui);

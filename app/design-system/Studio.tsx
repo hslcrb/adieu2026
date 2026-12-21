@@ -390,7 +390,7 @@ function Playground({
                 animate={{ opacity: 1, rotate: 0, y: 0 }}
                 whileHover={reduce ? undefined : { rotate: 5, scale: 1.045 }}
               >
-                <Keepsake kind={kind} />
+                <Keepsake kind={kind} interactive />
               </motion.div>
             ) : id === 'feed' ? (
               <FeedPreview />

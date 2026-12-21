@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import { ArrowDown, ArrowRight, Pause, Play, AudioLines, VolumeX } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AppLink } from './ui/AppLink'
@@ -11,7 +12,10 @@ import { pages, type Panel } from '../lib/routes'
 import { Snowfall } from './Snowfall'
 import MemoryField from './MemoryField'
 import { navigate } from '../lib/use-page-query'
+import type { StationTarget } from './PostOfficeScene'
 import s from './Hero.module.css'
+
+const PostOfficeScene = dynamic(() => import('./PostOfficeScene'), { ssr: false })
 
 export type { Panel } from '../lib/routes'
 export { photoStyle } from './MemoryField'
@@ -128,6 +132,7 @@ type EntryProps = {
 export default function Hero({ open, onLogin, overlay }: EntryProps) {
   const reduce = useReducedMotion()
   const [choice, pick] = useState<Panel | null>(null)
+  const [hoveredStop, setHoveredStop] = useState<StationTarget | null>(null)
   const [motionOn, toggle] = useState<boolean | null>(null)
   const [atOffice, select] = useState(false)
   const paused = !(motionOn ?? !reduce) || overlay
@@ -203,7 +208,7 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
         timer.current = null
         open(panel)
       },
-      paused ? 0 : 230,
+      paused ? 0 : 620,
     )
   }
   return (
@@ -262,24 +267,15 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
               <div data-fells="" className={s.far} />
             </div>
             <div data-village="" className={s.village}>
-              <div className={s.terrain} aria-hidden="true">
-                <img
-                  src="/atelier/station.webp"
-                  width="2160"
-                  height="972"
-                  alt=""
-                  fetchPriority="high"
-                  draggable={false}
-                />
-                <i className={s.lamp} />
-                <div className={s.smoke}>
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <i key={i} style={{ animationDelay: -1.9 * i + 's' }} />
-                  ))}
-                </div>
-              </div>
+              <PostOfficeScene
+                paused={paused}
+                active={atOffice}
+                choice={choice}
+                highlighted={hoveredStop}
+                onSelect={(panel) => visit(panel)}
+              />
             </div>
-            <div className={s.veil} />
+            <div className={s.veil} aria-hidden="true" />
             <Snowfall paused={paused || !atOffice} parent={base} />
             <div className={s.grain} aria-hidden="true" />
             <motion.div
@@ -307,6 +303,10 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
                   title={name}
                   data-chosen={choice === panel}
                   className={s.stop}
+                  onMouseEnter={() => setHoveredStop(panel)}
+                  onMouseLeave={() => setHoveredStop((cur) => (cur === panel ? null : cur))}
+                  onFocus={() => setHoveredStop(panel)}
+                  onBlur={() => setHoveredStop((cur) => (cur === panel ? null : cur))}
                 >
                   <motion.span
                     className={s.icon}
