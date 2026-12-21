@@ -110,6 +110,10 @@ export function generateHeaders(template, files, preview) {
       !/^ +! Cache-Control\r?\n +Cache-Control: public, max-age=31536000, immutable$/m.test(immutable) ||
       !/^ +Cache-Control: no-store$/m.test(defaults) || !/^ +Referrer-Policy: no-referrer$/m.test(defaults) ||
       !/^ +X-Content-Type-Options: nosniff$/m.test(defaults) ||
+      !/^ +Cross-Origin-Opener-Policy: same-origin$/m.test(defaults) ||
+      !/^ +Cross-Origin-Resource-Policy: same-origin$/m.test(defaults) ||
+      !/^ +X-Permitted-Cross-Domain-Policies: none$/m.test(defaults) ||
+      !/^ +Origin-Agent-Cluster: \?1$/m.test(defaults) ||
       required.some(value => !directives.includes(value)) ||
       new Set(directives.map(d => d.split(' ')[0])).size !== directives.length ||
       /'unsafe-eval'|script-src[^;]*'unsafe-inline'|script-src-elem/i.test(template)) {

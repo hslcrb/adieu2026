@@ -1,4 +1,11 @@
 import { memoryApi } from "./memory-api";
+import {
+  handleAvatarApi,
+  hasForbiddenJsonKeys,
+  initializeAvatarStorage,
+  runAvatarStorage,
+  type AvatarCommand,
+} from "./avatar-api";
 import { activeSession, hasAccess, handleAuth, type AuthEnv } from "./auth";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
@@ -8,6 +15,20 @@ type Limiter = { limit(input: { key: string }): Promise<{ success: boolean }> };
 const maxDocument = 1_870_000;
 const maxLetter = 36_000;
 const idPattern = /^[A-Za-z0-9_-]{43}$/;
+const blockedApiDests = new Set([
+  "document",
+  "iframe",
+  "frame",
+  "embed",
+  "object",
+  "script",
+  "style",
+  "image",
+  "audio",
+  "video",
+  "track",
+  "font",
+]);
 
 function json(data: unknown, status = 200) {
   return Response.json(data, {
@@ -17,6 +38,7 @@ function json(data: unknown, status = 200) {
       "Cross-Origin-Resource-Policy": "same-origin",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
+      "X-Permitted-Cross-Domain-Policies": "none",
     },
   });
 }
@@ -42,28 +64,42 @@ async function ownedId(request: Request, kind: Kind) {
 // Limit the stream itself, including requests without a Content-Length header.
 async function payload(request: Request, max: number) {
   const reader = request.body?.getReader();
-  if (!reader || request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
+  const contentType = request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+  if (!reader || contentType !== "application/json") {
     throw new InvalidRequest(415);
   }
   let left = max + 128;
-  if (Number(request.headers.get("Content-Length")) > left) throw new InvalidRequest(413);
-  const decoder = new TextDecoder();
+  const rawLength = request.headers.get("Content-Length");
+  if (rawLength !== null) {
+    if (!/^\d+$/.test(rawLength.trim())) throw new InvalidRequest(400);
+    if (Number(rawLength) > left) throw new InvalidRequest(413);
+  }
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let text = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    left -= value.byteLength;
-    if (left < 0) {
-      // A tee'd body can keep cancellation pending until the other branch drains.
-      void reader.cancel().catch(() => undefined);
-      throw new InvalidRequest(413);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      left -= value.byteLength;
+      if (left < 0) {
+        // A tee'd body can keep cancellation pending until the other branch drains.
+        void reader.cancel().catch(() => undefined);
+        throw new InvalidRequest(413);
+      }
+      text += decoder.decode(value, { stream: true });
     }
-    text += decoder.decode(value, { stream: true });
+    text += decoder.decode();
+  } catch (e) {
+    if (e instanceof InvalidRequest) throw e;
+    throw new InvalidRequest(400);
   }
   let body;
   try {
-    body = JSON.parse(text + decoder.decode());
+    body = JSON.parse(text);
   } catch {
+    throw new InvalidRequest(400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body) || hasForbiddenJsonKeys(body)) {
     throw new InvalidRequest(400);
   }
   const box = body?.box;
@@ -85,7 +121,8 @@ export type StorageCommand =
   | { op: "revoke" }
   | { op: "post"; id: string; box: string; deliverAt?: number }
   | { op: "list" | "inbox" }
-  | { op: "delete"; id: string };
+  | { op: "delete"; id: string }
+  | AvatarCommand;
 
 // Each object owns one encrypted document. The mailbox document contains the
 // sealed private key. No raw credentials or user identifiers reach SQLite.
@@ -104,11 +141,15 @@ export function initializeStorage(sql: SqlStorage) {
   sql.exec(
     "CREATE TABLE IF NOT EXISTS scheduled (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, deliverAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
   );
+  initializeAvatarStorage(sql);
 }
 
 // All related reads and writes are synchronous in one object, with no await
 // between them. Conditional statements protect against stale browser versions.
 export function runStorage(sql: SqlStorage, command: StorageCommand) {
+  if (command.op === "avatar-read" || command.op === "avatar-write" || command.op === "avatar-delete") {
+    return runAvatarStorage(sql, command);
+  }
   switch (command.op) {
     case "exists":
       return sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length > 0;
@@ -134,6 +175,7 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       sql.exec("DELETE FROM letters");
       sql.exec("DELETE FROM scheduled");
       sql.exec("DELETE FROM document");
+      sql.exec("DELETE FROM avatar");
       return true;
     case "read":
       return sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
@@ -310,22 +352,29 @@ export async function handleApi(
   try {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
+    const secFetchSite = request.headers.get("Sec-Fetch-Site")?.toLowerCase();
+    const secFetchDest = request.headers.get("Sec-Fetch-Dest")?.toLowerCase();
     const callback = request.method === "GET" && url.pathname === "/api/auth/google/callback";
+    // Block cross-site AND same-site (other *.rhee.life subdomains) API calls,
+    // as well as navigation/subresource element requests targeting JSON endpoints.
     if (
       !callback &&
       (((request.method !== "GET" || origin) && origin !== url.origin) ||
-        request.headers.get("Sec-Fetch-Site") === "cross-site")
+        (secFetchSite !== undefined && secFetchSite !== "same-origin") ||
+        (secFetchDest !== undefined && blockedApiDests.has(secFetchDest)))
     ) {
       throw new InvalidRequest(403);
     }
     const parts = /^\/api\/(vault|keyring|share|mail)(?:\/([\w-]+))?$/.exec(url.pathname);
 
-    if (limiter && request.method !== "GET") {
-      const key = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (limiter && (request.method !== "GET" || callback)) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const key = callback ? "cb:" + ip : ip;
       if (!(await limiter.limit({ key })).success) throw new InvalidRequest(429);
     }
     if (url.pathname.startsWith("/api/auth/")) return await handleAuth(request, namespace, env);
     if (url.pathname.startsWith("/api/memory/")) return await memoryApi(request, namespace);
+    if (url.pathname === "/api/avatar") return await handleAvatarApi(request, namespace);
     if (!parts) throw new InvalidRequest(404);
     if (parts[1] === "mail") return await mailApi(request, namespace, parts[2]);
     return await documentApi(request, namespace, parts[1] as Kind, parts[2]);

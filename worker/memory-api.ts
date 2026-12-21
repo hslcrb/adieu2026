@@ -22,6 +22,7 @@ const box = (v: unknown, max = 126, min = 126): v is string =>
   typeof v === 'string' && v.length <= max && v.length >= min && !/[^\w-]/.test(v)
 const nextHash = (value: string) => digest('adieu/v2/unlock/' + value)
 const reasons = ['initialize', 'migrate', 'add', 'rotate']
+import { hasForbiddenJsonKeys } from './avatar-api'
 const send = (status: number, data: unknown) =>
   Response.json(data, {
     status,
@@ -30,6 +31,7 @@ const send = (status: number, data: unknown) =>
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
+      'X-Permitted-Cross-Domain-Policies': 'none',
     },
   })
 const error = (status = 400, issue = 'invalid') => send(status, { error: issue })
@@ -38,28 +40,33 @@ const plain = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
 
 async function parse(request: Request, max: number) {
-  if (
-    !request.body ||
-    request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' ||
-    Number(request.headers.get('Content-Length')) > max
-  )
-    return null
+  const contentType = request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()
+  if (!request.body || contentType !== 'application/json') return null
+  const rawLength = request.headers.get('Content-Length')
+  if (rawLength !== null) {
+    if (!/^\d+$/.test(rawLength.trim()) || Number(rawLength) > max) return null
+  }
   const reader = request.body.getReader()
-  const decoder = new TextDecoder()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
   let body = ''
-  for (;;) {
-    const r = await reader.read()
-    if (r.done) break
-    max -= r.value.byteLength
-    if (max < 0) {
-      void reader.cancel().catch(() => {})
-      return null
+  try {
+    for (;;) {
+      const r = await reader.read()
+      if (r.done) break
+      max -= r.value.byteLength
+      if (max < 0) {
+        void reader.cancel().catch(() => {})
+        return null
+      }
+      body += decoder.decode(r.value, { stream: true })
     }
-    body += decoder.decode(r.value, { stream: true })
+    body += decoder.decode()
+  } catch {
+    return null
   }
   try {
-    const value: unknown = JSON.parse(body + decoder.decode())
-    return plain(value) ? value : null
+    const value: unknown = JSON.parse(body)
+    return plain(value) && !hasForbiddenJsonKeys(value) ? value : null
   } catch {
     return null
   }
