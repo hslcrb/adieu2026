@@ -5,6 +5,7 @@ import { defaultRoom, roomLabels } from '../lib/miniroom'
 import { ending, questions, type Editor, type PageData } from '../lib/diary'
 import { usePageQuery } from '../lib/use-page-query'
 import { photoStyle } from './Hero'
+import { AvatarUploader, type AvatarControls } from './AvatarUploader'
 import { RoomChoices, MiniRoom } from './MiniRoom'
 import { RoomMusic, useRoomMusic } from './RoomMusic'
 import { Button, IconButton } from './ui/Button'
@@ -25,6 +26,7 @@ type Owner = {
   invite: ReactNode
   sending: boolean
   preview: PageData
+  avatar?: AvatarControls
 }
 type Props = {
   owner?: Owner
@@ -81,7 +83,10 @@ export function MiniHome({ page, owner, photos, onWrite }: Props) {
   const busy = owner?.sending
   const inRoom = tab === 'room' || tab === 'decorate'
   const name = profile.name.trim() || (owner ? '나' : '친구')
-  const portrait = profile.photos[0]
+  const portrait =
+    tab === 'share' && owner
+      ? profile.avatar || profile.photos[0]
+      : owner?.avatar?.url || profile.avatar || profile.photos[0]
   const labels = roomLabels(room)
   function go(view: Tab) {
     if (tab === view || busy) return
@@ -212,6 +217,14 @@ export function MiniHome({ page, owner, photos, onWrite }: Props) {
             {tab === 'year' && <Annual page={page} owner={owner} />}
             {tab === 'profile' && owner && (
               <div className={css.personal}>
+                {owner.avatar && (
+                  <AvatarUploader
+                    name={name}
+                    cover={page.cover}
+                    fallbackPhoto={page.photos[0]}
+                    controls={owner.avatar}
+                  />
+                )}
                 <label>
                   닉네임
                   <input

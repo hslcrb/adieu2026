@@ -44,11 +44,13 @@ export const questions = [
 export const themes = ['#fef5d5', '#ffdfd1', '#fffefa', '#d9f6e8', '#d9edff']
 import { stickers, knownSticker } from './stickers'
 export { stickers }
+import { sanitizeImageFile } from './image-security'
 export type Sticker = { icon: string; x: number; y: number; angle: number }
 export type PageData = {
   room?: Room
   name: string
   bio: string
+  avatar?: string
   theme: number
   cover: number
   photos: string[]
@@ -82,13 +84,13 @@ export const fresh: Diary = {
   step: 0,
 }
 
-type Visibility = { include: boolean[]; sharePhotos: boolean }
+type Visibility = { include: boolean[]; sharePhotos: boolean; shareAvatar?: boolean }
 
 // Older notebooks used one list for both links. Retain those selections for
 // an existing home, but never opt a new home in from a previously shared result.
 export function visibility(d: Diary, home: boolean): Visibility {
   if (home && d.homeSelection) return d.homeSelection
-  if (home && !d.home) return { include: d.answers.map(() => false), sharePhotos: false }
+  if (home && !d.home) return { include: d.answers.map(() => false), sharePhotos: false, shareAvatar: false }
   return { include: d.include, sharePhotos: d.sharePhotos }
 }
 
@@ -111,10 +113,12 @@ export function editAnswer(d: Diary, step: number, value: string): Partial<Diary
   }
 }
 
-export function snapshot(d: Diary, home = false): PageData {
-  const { include, sharePhotos } = visibility(d, home)
+export function snapshot(d: Diary, home = false, avatar?: string): PageData {
+  const { include, sharePhotos, shareAvatar } = visibility(d, home)
+  const sharedAvatar = home && shareAvatar && avatar ? avatar : undefined
   return {
     ...(home && d.room ? { room: d.room } : {}),
+    ...(sharedAvatar ? { avatar: sharedAvatar } : {}),
     name: d.name,
     bio: home ? d.bio : '',
     theme: d.theme,
@@ -128,9 +132,12 @@ export function snapshot(d: Diary, home = false): PageData {
 // Decrypted public data is untrusted. Accept plain text, local artwork and bounded photo data only.
 export function checkedPage(d: PageData): PageData {
   const str = (x: unknown, n: number) => typeof x === 'string' && x.length <= n
+  const safePhoto = (p: unknown, max: number) =>
+    str(p, max) && /^data:image\/(jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(p as string)
   if (
     !d ||
     (d.room !== undefined && !validRoom(d.room)) ||
+    (d.avatar !== undefined && !safePhoto(d.avatar, 150000)) ||
     !str(d.name, 32) ||
     !str(d.bio, 240) ||
     !Number.isInteger(d.theme) ||
@@ -143,7 +150,7 @@ export function checkedPage(d: PageData): PageData {
     !d.answers.every((a) => str(a, 1000)) ||
     !Array.isArray(d.photos) ||
     d.photos.length > 4 ||
-    !d.photos.every((p) => str(p, 220000) && /^data:image\/(jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/.test(p)) ||
+    !d.photos.every((p) => safePhoto(p, 220000)) ||
     !Array.isArray(d.marks) ||
     d.marks.length > 18 ||
     !d.marks.every(
@@ -167,23 +174,13 @@ export function ending(word: string) {
 }
 
 export async function shrink(file: File) {
-  if (!/^image\/(jpeg|png|webp|avif)$/i.test(file.type) || file.size > 18 * 1024 ** 2)
-    throw new Error('18MB 이하의 JPG, PNG, WebP 또는 AVIF 사진을 골라 주세요')
-  const bitmap = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')!
-  try {
-    for (const side of [1024, 840, 640, 450, 320]) {
-      const ratio = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
-      canvas.width = Math.max(1, Math.round(bitmap.width * ratio))
-      canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      let url = canvas.toDataURL('image/webp', 0.82)
-      if (!url.startsWith('data:image/webp;')) url = canvas.toDataURL('image/jpeg', 0.78)
-      if (url.length <= 215000) return url
-    }
-    throw new Error('더 작은 사진으로 바꿔 주세요')
-  } finally {
-    bitmap.close()
-  }
+  const { dataUrl } = await sanitizeImageFile(file, {
+    maxInputBytes: 18 * 1024 ** 2,
+    maxOutputChars: 215000,
+    sides: [1024, 840, 640, 450, 320],
+    square: false,
+    webpQuality: 0.82,
+    jpegQuality: 0.78,
+  })
+  return dataUrl
 }

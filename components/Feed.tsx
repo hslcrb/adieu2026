@@ -20,13 +20,14 @@ const filters = [
   ['letters', '편지'],
 ] as const
 type Filter = (typeof filters)[number][0]
-type Props = { diary: Diary; open: (p: Panel | null, query?: string) => void }
+type Props = { diary: Diary; avatar?: string; open: (p: Panel | null, query?: string) => void }
 type Address = { href: string; go: () => void }
 type Destination = (panel: Panel, query?: string) => Address
 
-function Portrait({ diary }: { diary: Diary }) {
-  return diary.photos[0] ? (
-    <img className={s.avatar} src={diary.photos[0]} alt="" />
+function Portrait({ diary, avatar }: { diary: Diary; avatar?: string }) {
+  const src = avatar || diary.photos[0]
+  return src ? (
+    <img className={s.avatar} src={src} alt="" />
   ) : (
     <span className={'film ' + s.avatar} style={photoStyle(diary.cover)} />
   )
@@ -105,12 +106,14 @@ function MailStream({ link, preview }: { link: Destination; preview: boolean }) 
 
 function Stream({
   diary,
+  avatar,
   link,
   filter,
   select,
   preview = false,
 }: {
   diary: Diary
+  avatar?: string
   link: Destination
   filter: Filter
   select: (value: Filter) => void
@@ -130,7 +133,7 @@ function Stream({
     <div className={s.grid}>
       <aside className={s.profile} aria-label="내 프로필">
         <AppLink className={s.person} {...link('home', '?room=profile')} aria-label="프로필 편집">
-          <Portrait diary={diary} />
+          <Portrait diary={diary} avatar={avatar} />
           <div>
             <strong>{profile}</strong>
             <p>{diary.bio.trim() || '한 줄 소개 쓰기'}</p>
@@ -243,7 +246,7 @@ function Stream({
                 <article className={s.post} key={i}>
                   <header>
                     <AppLink {...link('home')}>
-                      <Portrait diary={diary} /> <strong>{profile}</strong>
+                      <Portrait diary={diary} avatar={avatar} /> <strong>{profile}</strong>
                     </AppLink>
                     <small>{label}</small>
                   </header>
@@ -275,7 +278,7 @@ function Stream({
   )
 }
 
-export default function Feed({ diary, open }: Props) {
+export default function Feed({ diary, avatar, open }: Props) {
   const [params, setQuery] = usePageQuery()
   const filter = filters.find(([key]) => params.get('feed') === key)?.[0] ?? 'all'
   const link: Destination = (panel, query = '') => ({
@@ -288,6 +291,7 @@ export default function Feed({ diary, open }: Props) {
       <main className={s.feed}>
         <Stream
           diary={diary}
+          avatar={avatar}
           link={link}
           filter={filter}
           select={(key) => setQuery({ feed: key === 'all' ? null : key })}

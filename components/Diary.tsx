@@ -12,6 +12,7 @@ import { useEffect, useId, useState, useRef, type CSSProperties, type PointerEve
 import { motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
 import { MiniHome } from './MiniHome'
+import type { AvatarControls } from './AvatarUploader'
 import styles from './Diary.module.css'
 import {
   Camera,
@@ -414,7 +415,13 @@ function StickerEditor({ marks, tools }: { marks: PageData['marks']; tools: Stic
   )
 }
 
-function SharingFields({ diary, change, busy, home }: Editor & { busy: boolean; home: boolean }) {
+function SharingFields({
+  diary,
+  change,
+  busy,
+  home,
+  hasAvatar = false,
+}: Editor & { busy: boolean; home: boolean; hasAvatar?: boolean }) {
   const selected = visibility(diary, home)
   return (
     <>
@@ -438,6 +445,16 @@ function SharingFields({ diary, change, busy, home }: Editor & { busy: boolean; 
               <span>{answer}</span>
             </CheckField>
           ),
+      )}
+      {home && hasAvatar && (
+        <CheckField
+          className="check"
+          disabled={busy}
+          checked={!!selected.shareAvatar}
+          onChange={(shareAvatar) => change(chooseVisibility(diary, home, { shareAvatar }))}
+        >
+          프로필 사진 포함
+        </CheckField>
       )}
       {diary.photos.length > 0 && (
         <CheckField
@@ -517,15 +534,20 @@ function Preview({ page, edit, tools }: CardProps) {
   )
 }
 
-type Props = Editor & { home: boolean; open: (p: Panel, query?: string) => void; flush: () => Promise<void> }
+type Props = Editor & {
+  home: boolean
+  open: (p: Panel, query?: string) => void
+  flush: () => Promise<void>
+  avatar?: AvatarControls
+}
 
 type Publication = { link: Share; page: PageData } | { link: Share; error: string }
 type SharingProps = Props & { busy: boolean; loading: boolean; lock: (busy: boolean) => void }
 
-function Sharing({ diary, change, home, open, flush, busy, loading, lock }: SharingProps) {
+function Sharing({ diary, change, home, open, flush, busy, loading, lock, avatar }: SharingProps) {
   const link = home ? diary.home : diary.result
   const url = link && shareUrl(link, home ? '/home' : '/result')
-  const preview = snapshot(diary, home)
+  const preview = snapshot(diary, home, avatar?.url)
   const [published, setPublished] = useState<Publication>()
   const [closing, setClosing] = useState(false)
   const [message, note] = useState('')
@@ -536,6 +558,7 @@ function Sharing({ diary, change, home, open, flush, busy, loading, lock }: Shar
   const count = preview.answers.filter((answer) => answer.trim()).length
   const selection = [
     count && '답변 ' + count + '개',
+    preview.avatar && '프로필 사진',
     preview.photos.length && '사진 ' + preview.photos.length + '장',
   ]
     .filter(Boolean)
@@ -609,6 +632,7 @@ function Sharing({ diary, change, home, open, flush, busy, loading, lock }: Shar
         <SharingFields
           home={home}
           diary={diary}
+          hasAvatar={!!avatar?.url}
           change={(patch) => {
             note('')
             change(patch)
@@ -701,7 +725,7 @@ function Covers({ diary: d, change }: Editor) {
   )
 }
 
-export default function Diary({ diary: d, change, home, open, flush }: Props) {
+export default function Diary({ diary: d, change, home, open, flush, avatar }: Props) {
   const [params, setQuery] = usePageQuery()
   const tab: Tab = params.get('tab') === 'share' ? 'share' : 'edit'
   const reduced = useReducedMotion()
@@ -747,6 +771,7 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
       busy={busy}
       loading={loading}
       lock={lock}
+      avatar={avatar}
     />
   )
   const photoTools = (
@@ -770,7 +795,8 @@ export default function Diary({ diary: d, change, home, open, flush }: Props) {
           review: () => open('review'),
           invite: share,
           sending: busy || loading,
-          preview: snapshot(d, true),
+          preview: snapshot(d, true, avatar?.url),
+          avatar,
         }}
         photos={
           <Album page={d} edit={change} tools={tools}>
