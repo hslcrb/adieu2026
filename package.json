@@ -21,13 +21,15 @@
     "lucide-react": "1.92.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260923.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.187.0",
     "esbuild": "^0.27",
     "tsx": "^4",
     "typescript": "^5.9.3"
