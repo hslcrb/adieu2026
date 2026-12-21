@@ -7,7 +7,7 @@ export type WrapContext = VaultContext & Readonly<{
   salt: string;
 }>;
 export type RecordContext = VaultContext & Readonly<{
-  record: "diary" | "ring" | "owner";
+  record: "diary" | "ring" | "owner" | "avatar";
   version: number;
 }>;
 
@@ -27,6 +27,7 @@ const headerBytes = 2 + keyBytes; // format, type, fresh derivation salt
 const envelopeBytes = headerBytes + ivBytes + keyBytes + tagBytes;
 const recordOverhead = envelopeBytes + ivBytes + tagBytes;
 const maxPlaintext = 1_400_000;
+const maxAvatarPlaintext = 180_000;
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const codePrefix = "AD26R-";
 const invalid = "열쇠가 맞지 않거나 보관함 자료가 손상되었어요";
@@ -101,9 +102,10 @@ function wrapBinding(ctx: WrapContext) {
 
 function recordBinding(ctx: RecordContext) {
   const { record, version } = ctx;
-  check(record === "diary" || record === "ring" || record === "owner");
-  const type = record === "diary" ? 3 : record === "ring" ? 4 : 5;
-  return { type, binding: [...vaultBinding(ctx), type, record, positive(version)] };
+  check(record === "diary" || record === "ring" || record === "owner" || record === "avatar");
+  const type = record === "diary" ? 3 : record === "ring" ? 4 : record === "owner" ? 5 : 6;
+  const limit = record === "avatar" ? maxAvatarPlaintext : maxPlaintext;
+  return { type, limit, binding: [...vaultBinding(ctx), type, record, positive(version)] };
 }
 
 function gcm(iv: Bytes, purpose: string, binding: Binding) {
@@ -232,7 +234,7 @@ function recordKey(root: CryptoKey, salt: Bytes, binding: Binding, usage: "wrapK
 
 export async function sealRecord(master: Master, data: unknown, ctx: RecordContext): Promise<string> {
   const { root } = access(master);
-  const { type, binding } = recordBinding(ctx);
+  const { type, limit, binding } = recordBinding(ctx);
   let json: string | undefined;
   try {
     json = JSON.stringify(data);
@@ -242,7 +244,7 @@ export async function sealRecord(master: Master, data: unknown, ctx: RecordConte
   if (json === undefined) throw new Error("저장할 기록이 없어요");
   const plain = utf8.encode(json);
   try {
-    if (plain.length > maxPlaintext) throw new Error("기록이 너무 커요. 사진이나 일정 수를 줄여 주세요");
+    if (plain.length > limit) throw new Error("기록이 너무 커요. 사진이나 일정 수를 줄여 주세요");
     const salt = random(keyBytes);
     const keyIV = random(ivBytes);
     const dataIV = random(ivBytes);
@@ -262,8 +264,8 @@ export async function sealRecord(master: Master, data: unknown, ctx: RecordConte
 export async function openRecord<T>(master: Master, box: string, ctx: RecordContext): Promise<T> {
   const { root } = access(master);
   try {
-    const { type, binding } = recordBinding(ctx);
-    const raw = decode(box, recordOverhead + 1, recordOverhead + maxPlaintext);
+    const { type, limit, binding } = recordBinding(ctx);
+    const raw = decode(box, recordOverhead + 1, recordOverhead + limit);
     check(raw[0] === format && raw[1] === type);
     const salt = raw.subarray(2, headerBytes);
     const fields = [...binding, encode(salt)];

@@ -30,11 +30,13 @@
 | **3D 기계식 타자기** | [components/Typewriter3D.tsx](../components/Typewriter3D.tsx), [components/Typewriter.tsx](../components/Typewriter.tsx) | 키 입력 시 대응 황동 테두리 키캡 눌림, 활자 해머 타격, 리본 스풀 회전, 캐리지 이동, 줄바꿈 리턴 레버 연동. |
 | **라이트/다크 테마 동기화** | [components/Atmosphere.tsx](../components/Atmosphere.tsx), [components/Snowfall.tsx](../components/Snowfall.tsx), [app/winter.css](../app/winter.css) | `겨울 밤(dark)` ↔ `겨울 낮(light)` 전환이 2D 토큰, 눈송이 셰이더(`daylight` uniform), 3D 스카이·태양광/달빛·가로등·창문에 동시 반영. |
 
-### 2.2 Google OAuth 2.0 + 패스키 E2EE 인증 구조
+### 2.2 Google OAuth 2.0 + 패스키 E2EE 인증 · 암호화 프로필 사진 · 보안 강화
 | 영역 | 핵심 파일 | 구현 내용 |
 | --- | --- | --- |
-| **Google OAuth 2.0 (PKCE)** | [worker/google.ts](../worker/google.ts), [worker/auth.ts](../worker/auth.ts), [worker/api.ts](../worker/api.ts) | PKCE(`S256`) + `nonce` + OIDC `id_token` 서명·발급자·만료 검증, 1회용 로그인 티켓(`__Host-adieu-google`) → 30일 세션(`__Host-adieu`). |
-| **패스키 금고 & E2EE** | [worker/webauthn.ts](../worker/webauthn.ts), [worker/memory-api.ts](../worker/memory-api.ts), [lib/account.ts](../lib/account.ts) | WebAuthn PRF 기반 클라이언트 금고 암호화 및 기존 Google 레거시 보관함 선택적 이관 지원. |
+| **Google OAuth 2.0 (PKCE)** | [worker/google.ts](../worker/google.ts), [worker/auth.ts](../worker/auth.ts), [worker/api.ts](../worker/api.ts) | PKCE(`S256`) + `nonce` + OIDC `id_token` 검증, 1회용 로그인 티켓(`__Host-adieu-google`) → 30일 세션(`__Host-adieu`), 콜백 Rate Limit(`cb:<ip>`). |
+| **패스키 금고 & E2EE** | [worker/webauthn.ts](../worker/webauthn.ts), [worker/memory-api.ts](../worker/memory-api.ts), [lib/envelopes.ts](../lib/envelopes.ts) | WebAuthn PRF 기반 클라이언트 금고 암호화, 레코드 도메인 분리(`diary`/`ring`/`owner`/`avatar` 타입 3~6), 레거시 보관함 선택적 이관 지원. |
+| **암호화 프로필 사진 백엔드·UI** | [worker/avatar-api.ts](../worker/avatar-api.ts), [lib/avatar.ts](../lib/avatar.ts), [lib/image-security.ts](../lib/image-security.ts), [components/AvatarUploader.tsx](../components/AvatarUploader.tsx) | 전용 `GET`/`PUT`/`DELETE /api/avatar` + 독립 DO(`avatar:<id>`), 매직바이트·픽셀폭탄·EXIF 제거 파이프라인, CAS 동시성, 키 회전 자동 재봉인, 계정 삭제 시 완전 파기, 공유 시 `shareAvatar` 명시적 opt-in. |
+| **전 계층 보안 강화** | [worker/web-security.ts](../worker/web-security.ts), [public/_headers](../public/_headers), [scripts/security.mjs](../scripts/security.mjs), [scripts/security-preflight.mjs](../scripts/security-preflight.mjs) | `Sec-Fetch-Site !== 'same-origin'`(타 `*.rhee.life` 서브도메인 차단)·`Sec-Fetch-Dest` 차단, JSON 프로토타입 오염 거부, `COOP`/`CORP`/`OAC`/`X-Permitted-Cross-Domain-Policies` 강제, 정적 DOM XSS 싱크 차단, Cloudflare 엣지 Min TLS 1.2 · Always HTTPS · HSTS 활성화. |
 | **원클릭 로그인 UI** | [components/Adieu.tsx](../components/Adieu.tsx), [components/Member.tsx](../components/Member.tsx), [components/member/AccountElements.tsx](../components/member/AccountElements.tsx) | 별도 로그인 모달 없이 첫 화면과 보호 페이지에서 Google 버튼 한 번으로 즉시 로그인. |
 
 ---
@@ -48,9 +50,10 @@
    - 인프라: `ASSETS`(`assets`), `VAULT`(`durable_object_namespace`, `VaultStorage`), `API_LIMIT`(`ratelimit`, 60 req/60s).
    - 변수/시크릿: `SHELL_CSP`(`plain_text`), **`VAULT_WRAPPING_KEY`(`secret_text`, 보존 확인)**, `GOOGLE_CLIENT_ID`(`secret_text`), `GOOGLE_CLIENT_SECRET`(`secret_text`).
    - [scripts/security.mjs](../scripts/security.mjs)의 `keep_bindings: ['secret_text', 'plain_text']`로 재배포 시 모든 런타임 변수·시크릿 유지.
-3. **`rhee.life` DNS 및 정적 자산**:
+3. **`rhee.life` DNS · 엣지 TLS · 정적 자산**:
    - `adieu2026.rhee.life` `AAAA 100::`(`proxied: true`) 정상.
-   - 루트 `rhee.life` Cloudflare Email Routing(`MX`/`SPF`/`DKIM`) + `_dmarc.rhee.life`(`v=DMARC1; p=none;`, `DNS only`) 완료. (Resend 전용으로 임시 추가했던 `_dmarc.adieu2026.rhee.life`는 멀티 인증 철회와 함께 삭제 완료.)
+   - 엣지 보안: `min_tls_version: 1.2`, `always_use_https: on`, `strict_transport_security: enabled (max_age=31536000, nosniff=true)`.
+   - 루트 `rhee.life` Cloudflare Email Routing(`MX`/`SPF`/`DKIM`) + `_dmarc.rhee.life`(`v=DMARC1; p=none;`, `DNS only`) 완료.
    - [public/favicon.ico](../public/favicon.ico) 추가 완료 (실운영 HTTP 200).
 
 ---
@@ -67,7 +70,8 @@
 
 ## 5. 관련 문서 인덱스
 
-- [docs/devlog.md](devlog.md) — 전체 연대기 개발기 (**43장** 3D 아틀리에, **44~45장** 멀티 인증 실험·감사 기록, **46장** Cloudflare MCP 점검·favicon.ico, **47장** Google 단일 인증 복귀)
+- [docs/devlog.md](devlog.md) — 전체 연대기 개발기 (**43장** 3D 아틀리에, **44~45장** 멀티 인증 실험·감사 기록, **46장** Cloudflare MCP 점검·favicon.ico, **47장** Google 단일 인증 복귀, **48장** 암호화 프로필 사진 및 전 계층 보안 강화)
+- [docs/profile-photo-security-devlog.md](profile-photo-security-devlog.md) — 암호화 프로필 사진 백엔드 대안 비교, 위협 모델링, 전 계층 보안 강화 추론·판단 개발기
 - [docs/atelier-3d-devlog.md](atelier-3d-devlog.md) — Blender 모델링, 바운딩 박스 버그 수정, Three.js 상호작용 및 라이트/다크 테마 동기화 상세 개발기
 - [docs/deploy.md](deploy.md) — Cloudflare Workers Builds CI/CD 및 Google OAuth 배포 절차
 - [art/blender/README.md](../art/blender/README.md) — Blender `.blend` ↔ `.glb` 재생성 명령 안내

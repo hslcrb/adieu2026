@@ -13,7 +13,9 @@ import Feed from './Feed'
 import Review from './Review'
 import Diary from './Diary'
 import { Visitor, Inbox } from './Letters'
-import { type Diary as Data, fresh } from '../lib/diary'
+import { type Diary as Data, chooseVisibility, fresh, visibility } from '../lib/diary'
+import { readAvatar, removeAvatar, uploadAvatar, type AvatarState } from '../lib/avatar'
+import type { AvatarControls } from './AvatarUploader'
 import {
   readVault,
   writeVault,
@@ -70,6 +72,10 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [visiting, visit] = useState(false)
   const [panel, set] = useState<Panel | null>(initial)
   const [data, render] = useState(fresh)
+  const [avatar, setAvatar] = useState<AvatarState | null>(null)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarError, setAvatarError] = useState('')
+  const avatarRef = useRef<AvatarState | null>(null)
   const [status, update] = useState<Status>('loading')
   const [message, note] = useState('')
   const draft = useRef(fresh),
@@ -127,13 +133,19 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     blocked.current = true
     update('loading')
     note('')
+    setAvatarError('')
     try {
       await pending.current
       if (epoch !== sessionEpoch.current) return
-      const state = choice ? await resolveConflict<Data>(choice) : await readVault<Data>()
+      const [state, nextAvatar] = await Promise.all([
+        choice ? resolveConflict<Data>(choice) : readVault<Data>(),
+        readAvatar().catch(() => null),
+      ])
       if (epoch !== sessionEpoch.current) return
       draft.current = state.data ?? fresh
       render(draft.current)
+      avatarRef.current = nextAvatar
+      setAvatar(nextAvatar)
       version.current = state.version
       dirty.current = state.pending
       synced.current = !!state.data && !state.offline
@@ -232,6 +244,10 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     version.current = 0
     dirty.current = false
     synced.current = false
+    avatarRef.current = null
+    setAvatar(null)
+    setAvatarBusy(false)
+    setAvatarError('')
     render(fresh)
     grant(false)
     update('loading')
@@ -518,12 +534,61 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       )}
     </>
   )
+  const avatarControls: AvatarControls = {
+    url: avatar?.dataUrl,
+    bytes: avatar?.bytes,
+    busy: avatarBusy,
+    error: avatarError,
+    onUpload: (file: File) => {
+      const epoch = sessionEpoch.current
+      setAvatarBusy(true)
+      setAvatarError('')
+      void uploadAvatar(file, avatarRef.current?.version)
+        .then((saved) => {
+          if (epoch !== sessionEpoch.current) return
+          avatarRef.current = saved
+          setAvatar(saved)
+          // Never auto-share a newly uploaded profile photo under an older opt-in.
+          if (visibility(draft.current, true).shareAvatar) {
+            change(chooseVisibility(draft.current, true, { shareAvatar: false }))
+          }
+        })
+        .catch((err) => {
+          if (epoch !== sessionEpoch.current) return
+          setAvatarError((err as Error).message)
+        })
+        .finally(() => {
+          if (epoch === sessionEpoch.current) setAvatarBusy(false)
+        })
+    },
+    onRemove: () => {
+      const epoch = sessionEpoch.current
+      setAvatarBusy(true)
+      setAvatarError('')
+      void removeAvatar()
+        .then(() => {
+          if (epoch !== sessionEpoch.current) return
+          avatarRef.current = null
+          setAvatar(null)
+          if (visibility(draft.current, true).shareAvatar) {
+            change(chooseVisibility(draft.current, true, { shareAvatar: false }))
+          }
+        })
+        .catch((err) => {
+          if (epoch !== sessionEpoch.current) return
+          setAvatarError((err as Error).message)
+        })
+        .finally(() => {
+          if (epoch === sessionEpoch.current) setAvatarBusy(false)
+        })
+    },
+  }
   if (!panel && !needsKey && status === 'loading') return <Opening label="기록 여는 중" />
   if (showFeed)
     return (
       <>
         {notices}
-        <Feed diary={data} open={open} />
+        <Feed diary={data} avatar={avatar?.dataUrl} open={open} />
       </>
     )
   return (
@@ -577,7 +642,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       ) : panel === 'inbox' ? (
         <Inbox onHome={() => open('home')} flush={flush} />
       ) : (
-        <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} />
+        <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} avatar={avatarControls} />
       )}
     </PageFrame>
   )

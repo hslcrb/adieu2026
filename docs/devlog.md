@@ -390,5 +390,14 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 - **프런트엔드 단순화 (3D 아틀리에 보존)**: 별도의 통합 로그인 모달(`AuthDialog.tsx`)과 이메일 입력 폼·CSS를 제거하고, 첫 화면과 보호 페이지에서 **Google 버튼 한 번 클릭으로 즉시 로그인**하는 기존 흐름으로 되돌렸다. 43장에서 구축한 3D 겨울 우체국·미니룸·Win95 CRT·기계식 타자기·다크/라이트 테마 동기화와 보호 페이지의 인터랙티브 3D `<Keepsake>`는 그대로 유지했다.
 - **보안 스크립트·DNS·문서 일괄 정리**: [scripts/security.mjs](../scripts/security.mjs)와 [.env.example](../.env.example)에서 제거된 공급자 키 항목을 정리하고, Resend 전용으로 선등록했던 `_dmarc.adieu2026.rhee.life` DNS 레코드를 `@cloudflare` MCP로 삭제했다(루트 `rhee.life`의 Cloudflare Email Routing용 `_dmarc.rhee.life`는 유지). `docs/multi-auth-devlog.md`를 제거하고 [README.md](../README.md), [배포 안내](deploy.md), [인수인계 개발기](handover-2026-12.md)를 Google 단일 인증 기준으로 최신화해 외부 미설정 시크릿이 0건인 운영 완료 상태로 마무리했다.
 
+## 48 · 암호화 프로필 사진 업로드 백엔드와 전 계층 보안 강화
+
+사진첩 첫 장(`photos[0]`)에 기대던 프로필 사진을 분리해 **Zero-Knowledge E2EE 원칙을 지키는 전용 프로필 사진 업로드 시스템**을 설계·구현하고, Cloudflare Edge부터 Worker API·HTTP 헤더·클라이언트 이미지 파이프라인·빌드 프리플라이트까지 전 계층 보안을 끌어올렸다.
+
+- **전용 암호화 프로필 사진 백엔드 ([worker/avatar-api.ts](../worker/avatar-api.ts), [lib/avatar.ts](../lib/avatar.ts))**: 서버에 평문 이미지를 저장하거나 1.4MB 다이어리 JSON에 끼워 넣는 대신, 기존 `VAULT` Durable Object 네임스페이스의 독립 오브젝트(`avatar:<vaultId>`)와 전용 `GET`/`PUT`/`DELETE /api/avatar` 엔드포인트를 구축했다. [lib/envelopes.ts](../lib/envelopes.ts)에 도메인 분리된 레코드 타입 `6` (`"avatar"`, 180KB 상한)을 신설하고, 낙관적 동시성 제어(CAS)와 멱등 재시도, VMK 이관·회전 시 자동 재봉인([lib/memory.ts](../lib/memory.ts)), 계정 삭제 시 `avatar:<id>` 완전 파기([worker/auth.ts](../worker/auth.ts))까지 연결했다.
+- **이미지 무결성 파이프라인 & 프로필 UI ([lib/image-security.ts](../lib/image-security.ts), [components/AvatarUploader.tsx](../components/AvatarUploader.tsx))**: `file.type` 대신 실제 바이너리 매직바이트(JPEG/PNG/WebP/AVIF)를 스니핑해 SVG·HTML·폴리글랏을 차단하고, 픽셀 폭탄(2,500만 화소 상한) 검사와 캔버스 재인코딩으로 EXIF·GPS 메타데이터를 완전히 지운 뒤 출력 바이트 서명까지 재검증한다. 미니홈피 프로필 편집 탭에 드래그·드롭 업로더를 추가했고, 공유 미니홈피에는 명시적 opt-in(`shareAvatar`)을 두어 새 사진 업로드 시 자동 해제되도록 했다.
+- **전 계층 보안 강화**: `@cloudflare` MCP로 점검한 `rhee.life` 존에 120여 개 타 서브도메인이 공존한다는 사실을 바탕으로 [worker/api.ts](../worker/api.ts)가 `Sec-Fetch-Site: same-site` 타 서브도메인 호출과 `Sec-Fetch-Dest` 비정상 요청을 `403`으로 차단하도록 강화했고, JSON 프로토타입 오염 키 거부, 엄격한 `Content-Length` 검증, OAuth 콜백 Rate Limit(`cb:<ip>`)을 적용했다. `COOP`/`CORP`/`X-Permitted-Cross-Domain-Policies`/`Origin-Agent-Cluster` 헤더와 [scripts/security-preflight.mjs](../scripts/security-preflight.mjs)의 DOM XSS 싱크 정적 차단을 추가했고, Cloudflare `rhee.life` 엣지의 Min TLS 1.2 상향·Always Use HTTPS·HSTS 활성화까지 완료했다. 모든 대안 비교와 위협 모델링·판단 과정은 [프로필 사진 암호화 및 보안 강화 개발기](profile-photo-security-devlog.md)에 상세히 기록했다.
+
+
 
 

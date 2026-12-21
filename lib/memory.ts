@@ -24,6 +24,7 @@ import {
 } from './envelopes'
 import { registerPasskey, assertPasskey, encodePasskeyValue } from './webauthn'
 import { finishUpgrade, migrationSnapshot, verifyRing } from './vault'
+import { readAvatar, saveAvatarDataUrl } from './avatar'
 import { fresh } from './diary'
 
 type PublicSlot = Pick<Slot, 'box' | 'salt' | 'id'> & { generation: number }
@@ -158,6 +159,8 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
     created?.fill(0)
     const nextProof = await authorizationProof(key, ctx)
     const source = add ? undefined : await migrationSnapshot(action === 'initialize', fresh)
+    const priorAvatar =
+      action === 'migrate' || action === 'rotate' ? await readAvatar().catch(() => null) : null
     const docs = source ? await encrypt(key, ctx, source.value) : undefined
     const stage: MemoryStage = {
       id,
@@ -203,6 +206,10 @@ export async function enroll(state: MemoryState, action: Operation, report: Repo
     if (updated.generation !== ctx.generation || updated.mode !== 'sealed') throw damaged()
     await activate(trial, ctx, epoch, signal)
     trial = undefined
+    if (priorAvatar?.dataUrl) {
+      // Best-effort re-sealing of the profile photo onto the new VMK generation.
+      await saveAvatarDataUrl(priorAvatar.dataUrl, priorAvatar.version).catch(() => {})
+    }
     return updated
   } finally {
     created?.fill(0)

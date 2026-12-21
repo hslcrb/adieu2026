@@ -546,6 +546,7 @@ async function remove(request: Request, ns: Namespace, body: Record<string, unkn
 async function purgeRelated(ns: Namespace, id: string, account: AuthReply) {
   await Promise.all([
     ns.getByName("vault:" + id).execute({ op: "purge" }),
+    ns.getByName("avatar:" + id).execute({ op: "purge" }),
     ns.getByName("keyring:" + account.mailbox).execute({ op: "purge" }),
     ...(account.shares ?? []).map((id) => ns.getByName("share:" + id).execute({ op: "purge" })),
   ]);

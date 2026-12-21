@@ -8,6 +8,7 @@ export function sharedPageMatches(published: PageData, preview: PageData) {
     sameRoom(published.room, preview.room) &&
     published.name === preview.name &&
     published.bio === preview.bio &&
+    (published.avatar ?? '') === (preview.avatar ?? '') &&
     published.theme === preview.theme &&
     published.cover === preview.cover &&
     published.photos.length === preview.photos.length &&

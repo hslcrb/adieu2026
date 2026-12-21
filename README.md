@@ -8,7 +8,7 @@
 - [미니홈피](https://adieu2026.rhee.life/my-home)에서 작은 방과 내 모습을 꾸미고, 친구에게 보일 사진과 회고를 골라요.
 - [회고](https://adieu2026.rhee.life/review)에서 한 해를 일곱 질문으로 떠올리고 [연말결산](https://adieu2026.rhee.life/diary)으로 남겨요.
 
-[내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [개발기](docs/devlog.md) · [3D 아틀리에 개발기](docs/atelier-3d-devlog.md) · [인수인계 개발기](docs/handover-2026-12.md)
+[내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [개발기](docs/devlog.md) · [3D 아틀리에 개발기](docs/atelier-3d-devlog.md) · [프로필·보안 강화 개발기](docs/profile-photo-security-devlog.md) · [인수인계 개발기](docs/handover-2026-12.md)
 
 ## 로그인과 기억의 열쇠
 

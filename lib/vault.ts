@@ -107,6 +107,25 @@ async function root() {
   return sessionRoot;
 }
 
+export async function avatarCredentials() {
+  const active = keySession();
+  if (active) {
+    return {
+      mode: "sealed" as const,
+      session: active,
+    };
+  }
+  if (!sessionRoot) throw new Error("Google 계정으로 로그인해 주세요");
+  const access = await owner("vault", sessionRoot);
+  const key = await derive(decode(sessionRoot), "key/avatar");
+  return {
+    mode: "legacy" as const,
+    id: access.id,
+    token: access.token,
+    key,
+  };
+}
+
 export async function useSessionKey(secret: string, expected: string) {
   forgetMemory();
   validateSecret(secret);

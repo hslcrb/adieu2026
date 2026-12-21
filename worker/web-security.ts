@@ -13,6 +13,10 @@ export function protectResponse(response: Response, request: Request, shellCsp?:
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('X-Frame-Options', 'DENY')
   headers.set('Strict-Transport-Security', 'max-age=31536000')
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin')
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+  headers.set('X-Permitted-Cross-Domain-Policies', 'none')
+  headers.set('Origin-Agent-Cluster', '?1')
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self)')
   if (api || share) headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
   if (api) {
