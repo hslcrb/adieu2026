@@ -5,6 +5,8 @@ import type { SqlStorage } from '@cloudflare/workers-types'
 import { handleApi, initializeStorage, runStorage, type StorageCommand } from '../worker/api'
 import { runAuth, type AuthCommand, type AuthEnv } from '../worker/auth'
 import { runSecurity, type SecurityCommand } from '../worker/security-store'
+import { exchangeKakaoCode } from '../worker/kakao'
+import { exchangeGithubCode } from '../worker/github'
 import { authProblem, startOAuth } from '../lib/account'
 
 function makeDb() {
@@ -65,17 +67,24 @@ test('Kakao and GitHub OAuth PKCE flows create isolated sealed accounts', async 
 
   globalThis.fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
+    const headers = new Headers(init?.headers)
     assert.equal(init?.redirect, 'manual')
     if (url === 'https://kauth.kakao.com/oauth/token') {
+      assert.equal(headers.get('Content-Type'), 'application/x-www-form-urlencoded;charset=utf-8')
       return Response.json({ access_token: 'kakao-tok-1' })
     }
     if (url === 'https://kapi.kakao.com/v2/user/me') {
+      assert.equal(headers.get('Content-Type'), 'application/x-www-form-urlencoded;charset=utf-8')
+      assert.equal(headers.get('Authorization'), 'Bearer kakao-tok-1')
       return Response.json({ id: 99887766 })
     }
     if (url === 'https://github.com/login/oauth/access_token') {
+      assert.equal(headers.get('Accept'), 'application/json')
       return Response.json({ access_token: 'gh-tok-1' })
     }
     if (url === 'https://api.github.com/user') {
+      assert.equal(headers.get('X-GitHub-Api-Version'), '2022-11-28')
+      assert.equal(headers.get('Accept'), 'application/vnd.github+json')
       return Response.json({ id: 99887766 })
     }
     throw new Error('Unexpected fetch: ' + url)
@@ -260,3 +269,65 @@ test('client OAuth origin validation and localized provider error messages work 
   assert.equal(redirected, 'https://kauth.kakao.com/oauth/authorize?x=1')
   await assert.rejects(startOAuth('github'), /GitHub 주소를 확인하지 못했어요/)
 })
+
+test('official Kakao KOE, GitHub OAuth, and Resend 429 errors map cleanly', async (t) => {
+  const origin = 'https://adieu2026.rhee.life'
+  const db = makeDb()
+  t.after(() => db.close())
+  const oldFetch = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = oldFetch
+  })
+
+  // Kakao KOE010 (missing/invalid Client Secret) -> client
+  globalThis.fetch = async () =>
+    Response.json({ error: 'invalid_client', error_code: 'KOE010' }, { status: 401 })
+  assert.deepEqual(
+    await exchangeKakaoCode({ origin, client: 'k', code: 'c', verifier: 'v' }),
+    { error: 'client' },
+  )
+
+  // Kakao KOE320 (reused/expired authorization code) -> grant
+  globalThis.fetch = async () => Response.json({ error_code: 'KOE320' }, { status: 400 })
+  assert.deepEqual(
+    await exchangeKakaoCode({ origin, client: 'k', code: 'c', verifier: 'v' }),
+    { error: 'grant' },
+  )
+
+  // Kakao KOE237 (token request rate limit) -> request
+  globalThis.fetch = async () => Response.json({ error_code: 'KOE237' }, { status: 400 })
+  assert.deepEqual(
+    await exchangeKakaoCode({ origin, client: 'k', code: 'c', verifier: 'v' }),
+    { error: 'request' },
+  )
+
+  // GitHub HTTP 200 error payloads
+  globalThis.fetch = async () => Response.json({ error: 'application_suspended' })
+  assert.deepEqual(
+    await exchangeGithubCode({ origin, client: 'g', secret: 's', code: 'c', verifier: 'v' }),
+    { error: 'client' },
+  )
+
+  globalThis.fetch = async () => Response.json({ error: 'incorrect_code_verifier' })
+  assert.deepEqual(
+    await exchangeGithubCode({ origin, client: 'g', secret: 's', code: 'c', verifier: 'v' }),
+    { error: 'request' },
+  )
+
+  // Resend 429 rate limit -> HTTP 429 from /api/auth/email/start
+  globalThis.fetch = async () =>
+    Response.json({ statusCode: 429, name: 'daily_quota_exceeded' }, { status: 429 })
+  const res = await handleApi(
+    new Request(`${origin}/api/auth/email/start`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'winter@example.com' }),
+    }),
+    db.ns,
+    undefined,
+    { RESEND_API_KEY: 're_test_key' },
+  )
+  assert.equal(res.status, 429)
+  assert.deepEqual(await res.json(), { error: 'rate_limit' })
+})
+

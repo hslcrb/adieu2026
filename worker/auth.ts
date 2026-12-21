@@ -736,7 +736,7 @@ async function emailStart(ns: Namespace, env: AuthEnv, body: Record<string, unkn
     to: email,
     code,
   });
-  if (!sent.ok) return result({ error: sent.error }, 502);
+  if (!sent.ok) return result({ error: sent.error }, sent.error === "rate_limit" ? 429 : 502);
   return result({ ok: true, expiresIn: oauthSeconds });
 }
 
