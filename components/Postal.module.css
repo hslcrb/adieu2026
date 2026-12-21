@@ -12,6 +12,17 @@
 .studio[data-complete='true'] {
   padding-inline: 0;
 }
+.machine3d {
+  --brass: linear-gradient(110deg, #9c8058, #fce4b3 15%, #e0bb85 36%, #b49262 68%, #efd4a2 87%, #82664b);
+  position: relative;
+  width: 112%;
+  margin: -22px -6% 0;
+  aspect-ratio: 16 / 7.4;
+  min-height: 190px;
+  max-height: 290px;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .machine {
   --brass: linear-gradient(110deg, #9c8058, #fce4b3 15%, #e0bb85 36%, #b49262 68%, #efd4a2 87%, #82664b);
   position: relative;

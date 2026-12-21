@@ -310,7 +310,9 @@ export async function handleApi(
   try {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    const callback = request.method === "GET" && url.pathname === "/api/auth/google/callback";
+    const callback =
+      request.method === "GET" &&
+      /^\/api\/auth\/(?:google|kakao|github)\/callback$/.test(url.pathname);
     if (
       !callback &&
       (((request.method !== "GET" || origin) && origin !== url.origin) ||

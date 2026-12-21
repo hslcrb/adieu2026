@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, type RefObject } from 'react'
+import { useTheme } from './Atmosphere'
 
 // The two passes share depth coordinates. Distant pinpoints twinkle above
 // the treeline while the brighter flakes in front catch the pointer's wake.
@@ -9,6 +10,7 @@ uniform vec2 size;
 uniform vec2 breeze;
 uniform float t;
 uniform float dpr;
+uniform float daylight;
 varying float alpha;
 varying float star;
 varying float depth;
@@ -23,7 +25,8 @@ void main(){
   vec2 fixedAt=vec2(seed.x,.48+.52*seed.y);
   uv=mix(uv,fixedAt,star);
   float twinkle=.5+.5*sin(t*1.3+seed.x*213.+seed.y*95.);
-  alpha=mix((.22+.64*seed.w)*(.71+.29*twinkle),.15+twinkle*.78,star);
+  float starAlpha=(.15+twinkle*.78)*(1.-daylight);
+  alpha=mix((.24+.64*seed.w)*(.71+.29*twinkle),starAlpha,star);
   gl_Position=vec4(uv*2.-1.,0.,1.);
   gl_PointSize=dpr*mix(1.35+5.*depth*depth,1.7+depth*3.+step(.965,depth)*10.,star);
 }`
@@ -38,12 +41,15 @@ void main(){
   float flake=1.-smoothstep(.42-depth*.31,1.,r);
   float rays=1.-smoothstep(.35,1.,sqrt(xy.x)+sqrt(xy.y));
   float spark=mix(flake,rays,step(.965,depth));
-  gl_FragColor=vec4(mix(vec3(.93,.97,1.),vec3(1.,.901,.666),star),alpha*mix(flake,spark,star));
+  gl_FragColor=vec4(mix(vec3(.96,.99,1.),vec3(1.,.901,.666),star),alpha*mix(flake,spark,star));
 }`
 
 export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObject<HTMLElement | null> }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const phase = useRef(0)
+  const theme = useTheme()
+  const dayRef = useRef(theme === 'light' ? 1 : 0)
+  dayRef.current = theme === 'light' ? 1 : 0
   useEffect(() => {
     const el = ref.current!,
       root = parent.current!
@@ -86,7 +92,8 @@ export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObjec
     const time = u('t'),
       air = u('breeze'),
       size = u('size'),
-      dpr = u('dpr')
+      dpr = u('dpr'),
+      daylight = u('daylight')
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     let frame = 0,
@@ -95,8 +102,11 @@ export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObjec
       dx = 0,
       dy = 0,
       ax = 0,
-      ay = 0
+      ay = 0,
+      daySmooth = dayRef.current
     function draw() {
+      daySmooth += (dayRef.current - daySmooth) * 0.14
+      gl!.uniform1f(daylight, daySmooth)
       gl!.clear(gl!.COLOR_BUFFER_BIT)
       gl!.uniform1f(time, phase.current)
       gl!.uniform2f(air, ax, ay)

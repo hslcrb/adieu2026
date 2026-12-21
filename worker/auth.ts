@@ -3,10 +3,23 @@ import { purgeSecurity, pruneSecurity } from "./security-store";
 import type { Mode } from "../lib/memory-types";
 import { unsealKey, sealKey, identityFromKey, validWrappingKey } from "./keys";
 import { exchangeCode, authorizationURL, callbackPath } from "./google";
+import { exchangeKakaoCode, kakaoAuthorizationURL, kakaoCallbackPath } from "./kakao";
+import { exchangeGithubCode, githubAuthorizationURL, githubCallbackPath } from "./github";
+import { generateOtpCode, normalizeEmail, sendLoginCode } from "./email";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
-export type AuthEnv = { VAULT_WRAPPING_KEY?: string; GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
+export type AuthEnv = {
+  VAULT_WRAPPING_KEY?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  KAKAO_CLIENT_ID?: string;
+  KAKAO_CLIENT_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+};
 type Namespace = DurableObjectNamespace<VaultStorage>;
 export type Session = {
   generation?: number;
@@ -38,6 +51,12 @@ type Google = {
   ticket?: string;
   expires?: number;
 };
+type OtpRecord = {
+  hash: string;
+  salt: string;
+  expires: number;
+  attempts: number;
+};
 type AuthReply = {
   generation?: number;
   provisioning?: boolean;
@@ -52,6 +71,8 @@ type AuthReply = {
   member?: string;
   shares?: string[];
   missing?: boolean;
+  salt?: string;
+  locked?: boolean;
 };
 export type AuthCommand =
   | { op: "prepare" | "login"; login: string; mailbox: string; google: string; hash: string; create: boolean }
@@ -66,7 +87,10 @@ export type AuthCommand =
   | { op: "abandon"; hash: string; member: string }
   | { op: "admit"; google: string; hash: string; create: boolean; placeholder: string }
   | { op: "access"; member: string; envelope?: string }
-  | { op: "unlink"; member: string };
+  | { op: "unlink"; member: string }
+  | { op: "otp-issue"; hash: string; salt: string; expires: number }
+  | { op: "otp-salt" }
+  | { op: "otp-verify"; hash: string };
 
 const sessionSeconds = 30 * 86400;
 const oauthSeconds = 600;
@@ -81,7 +105,7 @@ const denied = { ok: false };
 export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
   sql.exec("CREATE TABLE IF NOT EXISTS identity_record (slot INTEGER PRIMARY KEY, payload TEXT NOT NULL) STRICT");
   const row = sql.exec<{ payload: string }>("SELECT payload FROM identity_record WHERE slot = 1").toArray()[0];
-  const store = (value: Member | Google) => {
+  const store = (value: Member | Google | OtpRecord) => {
     sql.exec(
       "INSERT INTO identity_record (slot, payload) VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET payload = excluded.payload",
       JSON.stringify(value),
@@ -93,6 +117,28 @@ export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
     return { ok: true };
   };
   const now = Date.now();
+  if (command.op === "otp-issue" || command.op === "otp-salt" || command.op === "otp-verify") {
+    if (command.op === "otp-issue") {
+      return store({ hash: command.hash, salt: command.salt, expires: command.expires, attempts: 0 });
+    }
+    const otp: OtpRecord | undefined = row && JSON.parse(row.payload);
+    if (!otp || !otp.expires || otp.expires <= now || otp.attempts >= 5) {
+      if (otp && otp.expires <= now) drop();
+      return { ok: false, locked: !!otp && otp.attempts >= 5 };
+    }
+    if (command.op === "otp-salt") return { ok: true, salt: otp.salt };
+    if (otp.hash === command.hash) {
+      drop();
+      return { ok: true };
+    }
+    otp.attempts += 1;
+    if (otp.attempts >= 5) {
+      drop();
+      return { ok: false, locked: true };
+    }
+    store(otp);
+    return denied;
+  }
   if (
     command.op === "retire" ||
     command.op === "access" ||
@@ -585,18 +631,164 @@ function clearCookies() {
   return response;
 }
 
+async function startProvider(url: URL, provider: "kakao" | "github", client: string) {
+  const verifier = random();
+  const state = random();
+  const nonce = random();
+  const challenge = await digest(verifier);
+  const authUrl =
+    provider === "kakao"
+      ? kakaoAuthorizationURL(url.origin, client, state, challenge)
+      : githubAuthorizationURL(url.origin, client, state, challenge);
+  const response = result({ url: authUrl });
+  setCookie(response, ticketCookie);
+  return setCookie(response, flowCookie, [state, verifier, Date.now(), nonce, provider].join("."), oauthSeconds);
+}
+
+async function callbackProvider(
+  request: Request,
+  ns: Namespace,
+  env: AuthEnv,
+  provider: "kakao" | "github",
+) {
+  const url = new URL(request.url);
+  const redirect = (status: string) => {
+    const response = new Response(null, {
+      status: 303,
+      headers: {
+        Location: url.origin + "/?adieu_auth=" + status + "&provider=" + provider,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+    return setCookie(response, flowCookie);
+  };
+  const parts = cookie(request, flowCookie)?.split(".");
+  const params = url.searchParams;
+  if (provider === "kakao" && !env.KAKAO_CLIENT_ID) return redirect("client");
+  if (provider === "github" && (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET)) return redirect("client");
+  if (
+    !parts ||
+    parts.length !== 5 ||
+    parts[4] !== provider ||
+    !credential.test(parts[0]) ||
+    !credential.test(parts[1]) ||
+    !credential.test(parts[3]) ||
+    !/^\d{13}$/.test(parts[2]) ||
+    params.getAll("state").length !== 1 ||
+    parts[0] !== params.get("state")
+  )
+    return redirect("state");
+  const age = Date.now() - Number(parts[2]);
+  if (age < -30000 || age > oauthSeconds * 1000) return redirect("expired");
+  if (params.has("error")) return redirect(params.get("error") === "access_denied" ? "cancelled" : "provider");
+  const code = params.get("code");
+  if (!code || code.length > 4096 || params.getAll("code").length !== 1) return redirect("state");
+
+  const identity =
+    provider === "kakao"
+      ? await exchangeKakaoCode({
+          origin: url.origin,
+          client: env.KAKAO_CLIENT_ID!,
+          secret: env.KAKAO_CLIENT_SECRET,
+          code,
+          verifier: parts[1],
+        })
+      : await exchangeGithubCode({
+          origin: url.origin,
+          client: env.GITHUB_CLIENT_ID!,
+          secret: env.GITHUB_CLIENT_SECRET!,
+          code,
+          verifier: parts[1],
+        });
+  if ("error" in identity) return redirect(identity.error);
+  try {
+    const identityHash = await digest(`adieu/${provider}/${identity.sub}`);
+    const token = random();
+    const issued = await ns
+      .getByName("google:" + identityHash)
+      .auth({ op: "issue", ticket: await digest(ticketCookie + "/" + token) });
+    if (!issued.ok) return redirect("storage");
+    return setCookie(redirect("ready"), ticketCookie, identityHash + "." + token, oauthSeconds);
+  } catch {
+    return redirect("storage");
+  }
+}
+
+async function emailStart(ns: Namespace, env: AuthEnv, body: Record<string, unknown>) {
+  if (!env.RESEND_API_KEY) return result({ error: "unavailable" }, 503);
+  const email = normalizeEmail(body.email);
+  if (!email) return result({ error: "email" }, 400);
+  const emailHash = await digest("adieu/email/" + email);
+  const code = generateOtpCode();
+  const salt = random();
+  const codeHash = await digest("adieu/email-otp/" + salt + "/" + code);
+  const issued = await ns.getByName("email-otp:" + emailHash).auth({
+    op: "otp-issue",
+    hash: codeHash,
+    salt,
+    expires: Date.now() + oauthSeconds * 1000,
+  });
+  if (!issued.ok) return result({ error: "storage" }, 503);
+  const sent = await sendLoginCode({
+    apiKey: env.RESEND_API_KEY,
+    from: env.EMAIL_FROM,
+    to: email,
+    code,
+  });
+  if (!sent.ok) return result({ error: sent.error }, 502);
+  return result({ ok: true, expiresIn: oauthSeconds });
+}
+
+async function emailVerify(ns: Namespace, env: AuthEnv, body: Record<string, unknown>) {
+  if (!env.RESEND_API_KEY) return result({ error: "unavailable" }, 503);
+  const email = normalizeEmail(body.email);
+  const rawCode = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
+  if (!email || !/^\d{6}$/.test(rawCode)) return result({ error: "code" }, 400);
+  const emailHash = await digest("adieu/email/" + email);
+  const otpStub = ns.getByName("email-otp:" + emailHash);
+  const meta = await otpStub.auth({ op: "otp-salt" });
+  if (!meta.ok || !meta.salt) return result({ error: meta.locked ? "locked" : "code" }, 403);
+  const check = await otpStub.auth({
+    op: "otp-verify",
+    hash: await digest("adieu/email-otp/" + meta.salt + "/" + rawCode),
+  });
+  if (!check.ok) return result({ error: check.locked ? "locked" : "code" }, 403);
+  const token = random();
+  const issued = await ns
+    .getByName("google:" + emailHash)
+    .auth({ op: "issue", ticket: await digest(ticketCookie + "/" + token) });
+  if (!issued.ok) return result({ error: "storage" }, 503);
+  const response = result({ ok: true, pending: true });
+  return setCookie(response, ticketCookie, emailHash + "." + token, oauthSeconds);
+}
+
 export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) {
   const url = new URL(request.url);
   env = {
     VAULT_WRAPPING_KEY: env.VAULT_WRAPPING_KEY?.trim(),
     GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID?.trim(),
     GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET?.trim(),
+    KAKAO_CLIENT_ID: env.KAKAO_CLIENT_ID?.trim(),
+    KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET?.trim(),
+    GITHUB_CLIENT_ID: env.GITHUB_CLIENT_ID?.trim(),
+    GITHUB_CLIENT_SECRET: env.GITHUB_CLIENT_SECRET?.trim(),
+    RESEND_API_KEY: env.RESEND_API_KEY?.trim(),
+    EMAIL_FROM: env.EMAIL_FROM?.trim(),
   };
-  const enabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const googleEnabled = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const kakaoEnabled = !!env.KAKAO_CLIENT_ID;
+  const githubEnabled = !!(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+  const emailEnabled = !!env.RESEND_API_KEY;
+  const anyEnabled = googleEnabled || kakaoEnabled || githubEnabled || emailEnabled;
   if (url.pathname === callbackPath && request.method === "GET") return callback(request, ns, env);
+  if (url.pathname === kakaoCallbackPath && request.method === "GET")
+    return callbackProvider(request, ns, env, "kakao");
+  if (url.pathname === githubCallbackPath && request.method === "GET")
+    return callbackProvider(request, ns, env, "github");
   if (url.pathname === "/api/auth/status" && request.method === "GET") {
     const session = await activeSession(request, ns);
-    const ticket = enabled ? await googleTicket(request, ns) : null;
+    const ticket = anyEnabled ? await googleTicket(request, ns) : null;
     let needsLegacyKey = false;
     if (ticket?.member && !ticket.modern && !ticket.envelope) {
       const target = await ns.getByName("member:" + ticket.member).auth({ op: "lookup", google: ticket.id });
@@ -610,7 +802,13 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
       generation: session?.generation,
       unlocked: !!session?.access,
       signedIn: !!session,
-      googleEnabled: enabled,
+      googleEnabled,
+      providers: {
+        google: googleEnabled,
+        kakao: kakaoEnabled,
+        github: githubEnabled,
+        email: emailEnabled,
+      },
       googleLinked: !!session?.google,
       mode: session?.mode,
       vault: session?.id,
@@ -652,7 +850,7 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   }
   if (!body || typeof body !== "object") return result({ error: "input" }, 400);
   if (url.pathname === "/api/auth/session" || url.pathname === "/api/auth/access") {
-    if (!enabled) return result({ error: "google" }, 403);
+    if (!anyEnabled) return result({ error: "google" }, 403);
     return url.pathname.endsWith("/access")
       ? access(request, ns, body, env.VAULT_WRAPPING_KEY!)
       : login(request, ns, body, env.VAULT_WRAPPING_KEY!);
@@ -670,9 +868,19 @@ export async function handleAuth(request: Request, ns: Namespace, env: AuthEnv) 
   }
   if (url.pathname === "/api/auth/delete") return remove(request, ns, body);
   if (url.pathname === "/api/auth/google/start") {
-    if (!enabled) return result({ error: "unavailable" }, 503);
+    if (!googleEnabled) return result({ error: "unavailable" }, 503);
     return start(url, env.GOOGLE_CLIENT_ID!);
   }
+  if (url.pathname === "/api/auth/kakao/start") {
+    if (!kakaoEnabled) return result({ error: "unavailable" }, 503);
+    return startProvider(url, "kakao", env.KAKAO_CLIENT_ID!);
+  }
+  if (url.pathname === "/api/auth/github/start") {
+    if (!githubEnabled) return result({ error: "unavailable" }, 503);
+    return startProvider(url, "github", env.GITHUB_CLIENT_ID!);
+  }
+  if (url.pathname === "/api/auth/email/start") return emailStart(ns, env, body);
+  if (url.pathname === "/api/auth/email/verify") return emailVerify(ns, env, body);
   return result({ error: "input" }, 400);
 }
 

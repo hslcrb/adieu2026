@@ -1,7 +1,12 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+'use client'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import dynamic from 'next/dynamic'
 import { ArrowBigLeft, CornerDownLeft, Volume2, VolumeX } from 'lucide-react'
 import { keyRows, typewriterKey } from '../lib/typewriter'
+import type { Typewriter3DHandle } from './Typewriter3D'
 import post from './Postal.module.css'
+
+const Typewriter3D = dynamic(() => import('./Typewriter3D').then((m) => m.Typewriter3D), { ssr: false })
 
 export type Mechanism = { strike: (key: string, fraction?: number) => void }
 
@@ -40,10 +45,14 @@ function machineSound() {
 
 export function Typewriter({ ref }: { ref: Ref<Mechanism> }) {
   const machine = useRef<HTMLDivElement>(null)
+  const machine3d = useRef<Typewriter3DHandle>(null)
   const sound = useRef<ReturnType<typeof machineSound> | null>(null)
   const [audible, toggle] = useState(false)
   const [available, allow] = useState(true)
+  const [fallback2D, setFallback2D] = useState(false)
   useEffect(() => () => sound.current?.close(), [])
+
+  const onFallback = useCallback(() => setFallback2D(true), [])
 
   function listen() {
     if (sound.current) {
@@ -66,8 +75,13 @@ export function Typewriter({ ref }: { ref: Ref<Mechanism> }) {
     strike(letter, fraction) {
       const key = typewriterKey(letter)
       sound.current?.play(key)
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (!fallback2D) {
+        machine3d.current?.press(key, fraction)
+        return
+      }
       const base = machine.current
-      if (!base || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (!base) return
       if (key) {
         const cap = base.querySelector<HTMLElement>('[data-key="' + key + '"]')
         cap?.animate(
@@ -83,6 +97,31 @@ export function Typewriter({ ref }: { ref: Ref<Mechanism> }) {
       if (cursor && fraction !== undefined) cursor.style.left = 4 + 91 * Math.min(1, fraction) + '%'
     },
   }))
+
+  if (!fallback2D) {
+    return (
+      <div className={post.machine3d}>
+        <Typewriter3D
+          ref={machine3d}
+          onFallback={onFallback}
+          onKeyTap={(k) => sound.current?.play(k)}
+        />
+        {available && (
+          <button
+            className={post.sound}
+            type="button"
+            onClick={listen}
+            aria-pressed={audible}
+            aria-label="타자기 소리"
+            title={audible ? '타자기 소리 끄기' : '타자기 소리 켜기'}
+          >
+            {audible ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div ref={machine} className={post.machine}>
       <i className={post.platen} aria-hidden="true" />

@@ -9,9 +9,15 @@ const type = {
   '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.ico': 'image/x-icon',
-  '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary',
 }
-const runtimeSecrets = ['GOOGLE_CLIENT_SECRET', 'VAULT_WRAPPING_KEY']
+const runtimeSecrets = [
+  'GOOGLE_CLIENT_SECRET',
+  'KAKAO_CLIENT_SECRET',
+  'GITHUB_CLIENT_SECRET',
+  'RESEND_API_KEY',
+  'VAULT_WRAPPING_KEY',
+]
 const uploadSecrets = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'ADIEU_PREVIEW_API_TOKEN', 'ADIEU_PREVIEW_ACCOUNT_ID']
 
 // No shell interpolation, free-form CI values, environment dumps or credentials in build-info.
@@ -55,7 +61,7 @@ export function scanBytes(bytes, env, isWorker = false) {
   const text = bytes.toString('utf8')
   if (/-----BEGIN (?:[A-Z\d]+ )*PRIVATE KEY-----|GOCSPX-[\w-]{20,}|gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{50,}|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{20,}|(?:api_token|client_secret|wrapping_key)["']?\s*[:=]\s*["'][\w.-]{16,}/i.test(text) ||
     /AD26R-[\w-]{30,}|\/(?:result|home)\/[\w-]{43}#[\w-]{43}/.test(text) ||
-    (!isWorker && /VAULT_WRAPPING_KEY|GOOGLE_CLIENT_SECRET|CLOUDFLARE_(?:ACCOUNT_ID|API_TOKEN)|ADIEU_PREVIEW_(?:ACCOUNT_ID|API_TOKEN)/.test(text))) {
+    (!isWorker && /VAULT_WRAPPING_KEY|GOOGLE_CLIENT_SECRET|KAKAO_CLIENT_SECRET|GITHUB_CLIENT_SECRET|RESEND_API_KEY|CLOUDFLARE_(?:ACCOUNT_ID|API_TOKEN)|ADIEU_PREVIEW_(?:ACCOUNT_ID|API_TOKEN)/.test(text))) {
     throw new Error('Potential secret or private link in build artifacts')
   }
 }

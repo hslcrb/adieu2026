@@ -2,29 +2,61 @@
 import { useEffect, useState } from 'react'
 import { MoonStar, Sun } from 'lucide-react'
 const themeKey = 'adieu-theme'
-export function ThemeButton() {
-  const [light, set] = useState(false)
+export type Theme = 'dark' | 'light'
+
+function currentTheme(): Theme {
+  if (typeof document === 'undefined') return 'dark'
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+}
+
+function syncThemeColor(theme: Theme) {
+  if (typeof document === 'undefined') return
+  const color = theme === 'light' ? '#ece2ca' : '#112b42'
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.appendChild(meta)
+  }
+  meta.content = color
+}
+
+export function useTheme(): Theme {
+  const [theme, setTheme] = useState<Theme>('dark')
   useEffect(() => {
-    const read = () => set(document.documentElement.dataset.theme === 'light')
+    const read = () => {
+      const next = currentTheme()
+      setTheme(next)
+      syncThemeColor(next)
+    }
     read()
     const observer = new MutationObserver(read)
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => observer.disconnect()
   }, [])
-  const label = light ? '다크 모드로 전환' : '라이트 모드로 전환'
+  return theme
+}
+
+export function setAppTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme
+  syncThemeColor(theme)
+  try {
+    localStorage.setItem(themeKey, theme)
+  } catch {}
+}
+
+export function ThemeButton() {
+  const theme = useTheme()
+  const light = theme === 'light'
+  const label = light ? '겨울 밤(다크 모드)으로 전환' : '겨울 낮(라이트 모드)으로 전환'
   return (
     <button
       type="button"
       className="themeSwitch"
-      onClick={() => {
-        const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
-        document.documentElement.dataset.theme = theme
-        try {
-          localStorage.setItem(themeKey, theme)
-        } catch {}
-      }}
+      onClick={() => setAppTheme(light ? 'dark' : 'light')}
       aria-label={label}
       title={label}
+      aria-pressed={light}
     >
       {light ? <MoonStar size={19} /> : <Sun size={19} />}
     </button>
