@@ -360,5 +360,17 @@ Blender MCP로 새 작업 공간을 연결해 [모델링 스크립트](../art/bl
 
 기존 Google 로그인과 패스키 기반 종단간 암호화(E2EE) 보관함을 그대로 유지하면서 카카오 OAuth 2.0(PKCE), GitHub OAuth 2.0(PKCE), 비밀번호 없는 이메일 6자리 OTP 로그인을 추가했다. 각 공급자의 사용자 식별자는 `adieu/google/…`, `adieu/kakao/…`, `adieu/github/…`, `adieu/email/…`처럼 도메인 분리된 SHA-256 해시로만 저장해, 서로 다른 플랫폼에서 우연히 같은 번호가 나와도 보관함이 섞이지 않는다. 이메일 OTP는 Durable Object SQLite에 솔트 해시만 저장하고 1회 검증 시 즉시 소모하며 5회 오입력 시 자동 잠금·폐기한다.
 
-상단 `로그인` 버튼을 누르면 3D 우체통이 놓인 통합 로그인 창이 열리고, 각 보호 페이지 진입 화면에서도 네 가지 로그인 수단을 모두 고를 수 있다. 새 공급자 비밀값(`KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`)과 `.glb` 자산 확장자를 [보안 검사 스크립트](../scripts/security.mjs)에 반영했고, 교차 공급자 격리·OTP 잠금·출처 검증을 다루는 테스트를 추가해 총 119개 테스트와 정적·Worker 빌드, 보안 사전 검사를 모두 통과했다. 플랫폼별 콘솔 설정과 Cloudflare 시크릿 등록 절차는 [멀티 인증 개발기 및 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 단계별로 정리했다.
+상단 `로그인` 버튼을 누르면 3D 우체통이 놓인 통합 로그인 창이 열리고, 각 보호 페이지 진입 화면에서도 네 가지 로그인 수단을 모두 고를 수 있다. 새 공급자 비밀값(`KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`)과 `.glb` 자산 확장자를 [보안 검사 스크립트](../scripts/security.mjs)에 반영했고, 교차 공급자 격리·OTP 잠금·출처 검증을 다루는 테스트를 추가해 총 119개 테스트와 정적·Worker 빌드, 보안 사전 검사를 모두 통과했다. 플랫폼별 콘솔 설정과 Cloudflare 시크릿 등록 절차는 [멀티 인증 개발기 및 공식 문서 기반 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 단계별로 정리했다.
+
+## 45 · 다섯 플랫폼 공식 문서 대조와 운영 배포 확인
+
+PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Builds (`Workers Builds: adieu2026`)** 가 자동으로 보안 사전 검사, 테스트, 정적 빌드, Worker 번들링을 통과해 `https://adieu2026.rhee.life` 운영 배포를 완료했다. 배포 직후 `/build-info.json`과 `/api/auth/status`를 확인해 3D 모델과 멀티 인증 API가 운영 서버에 정상 반영된 것을 대조했다.
+
+운영자가 각 공급자 시크릿을 등록했을 때 단 한 건의 호환성 오차도 나지 않도록 **카카오·GitHub·Resend·Google·Cloudflare 다섯 플랫폼의 2026년 최신 공식 문서**를 다시 전수 감사했고, 실제 스펙 차이를 코드와 문서에 모두 반영했다.
+
+- **카카오 로그인**: 공식 REST API 문서가 `GET https://kapi.kakao.com/v2/user/me`에 `Content-Type: application/x-www-form-urlencoded;charset=utf-8` 헤더를 필수(`O`)로 요구하고 있어 [worker/kakao.ts](../worker/kakao.ts)에 즉시 추가했다. 또한 카카오 데브톡 공식 답변으로 REST API PKCE(`S256`) 지원을 재확인하고, `KOE009`·`KOE010`·`KOE101`·`KOE237`·`KOE303`·`KOE320` 에러 코드를 세분화해 매핑했다. 콘솔 메뉴 개편(`[앱] > [플랫폼 키] > [REST API 키]`)과 신규 REST API 키의 **Client Secret 기본 활성화(ON)** 주의 사항도 운영자 가이드에 기록했다.
+- **GitHub OAuth Apps**: 공식 REST API 권장 헤더 `X-GitHub-Api-Version: 2022-11-28`과 `application_suspended`·`incorrect_code_verifier` 에러 처리를 [worker/github.ts](../worker/github.ts)에 추가했다. GitHub의 2027-01-05 만료형 토큰 의무화 및 2027-02-01 `#` 프래그먼트 콜백 금지 정책을 점검해, 액세스 토큰을 1회 조회 직후 폐기하고 프래그먼트 없는 콜백을 쓰는 아듀 2026이 100% 호환됨을 확인했다.
+- **Resend 이메일 OTP**: 공식 문서의 무료 한도(월 3,000통 · 일 100통 00:00 UTC 초기화 · 초당 10 req/s)와 HTTP `429`(`rate_limit_exceeded`, `daily_quota_exceeded`) 응답 규격을 확인해 [worker/email.ts](../worker/email.ts)와 [worker/auth.ts](../worker/auth.ts)가 한도 초과를 일반 502가 아닌 HTTP `429`로 반환하도록 고쳤다. Cloudflare DNS 자동 연결(`Sign in to Cloudflare`)과 수동 CNAME 등록 시 반드시 **DNS only(회색 구름)** 를 유지해야 하는 핵심 주의 사항도 정리했다.
+- **Google Auth Platform & Cloudflare Workers Builds**: Google의 신규 `Google Auth Platform`(`Branding` / `Audience` / `Clients`) 경로와 `In production` 게시 조건, Cloudflare의 **Build variables and secrets**(`Settings → Build`)와 **Worker 런타임 Variables and Secrets**(`Settings → Variables and Secrets`)의 완전 분리 원칙을 [멀티 인증 개발기 및 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 최종 정리했다.
+
 
