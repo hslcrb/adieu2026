@@ -1,20 +1,14 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { Archive, LogOut } from 'lucide-react'
-import {
-  deleteAccount,
-  signOut,
-  type AccountState,
-  type OAuthProvider,
-  type ProviderAvailability,
-} from '../lib/account'
+import { deleteAccount, signOut } from '../lib/account'
 import { Button } from './ui/Button'
 import { Notice } from './ui/Notice'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { Panel } from '../lib/routes'
 import { usePageQuery } from '../lib/use-page-query'
 import { Keepsake } from './Keepsake'
-import { LoginPanel } from './member/AccountElements'
+import { GoogleLogin } from './member/AccountElements'
 import { SiteLinks } from './ui/SiteLinks'
 function useAction() {
   const [busy, lock] = useState(false)
@@ -47,18 +41,12 @@ export function Welcome({
   panel,
   message,
   onLogin,
-  onEmailSignedIn,
   busy,
-  activeProvider,
-  providers,
 }: {
   panel: Panel
   message: string
-  onLogin: (provider: OAuthProvider) => void
-  onEmailSignedIn: (state: AccountState) => void
+  onLogin: () => void
   busy: boolean
-  activeProvider?: OAuthProvider | null
-  providers?: ProviderAvailability
 }) {
   const [params] = usePageQuery()
   const [label, keepsake] = invitations[panel]
@@ -83,14 +71,8 @@ export function Welcome({
         <Keepsake kind={keepsake} interactive />
       </motion.div>
       <h2>{title}</h2>
-      <LoginPanel
-        onOAuth={onLogin}
-        onEmailSignedIn={onEmailSignedIn}
-        busy={busy}
-        activeProvider={activeProvider}
-        message={message}
-        providers={providers}
-      />
+      <Notice>{message}</Notice>
+      <GoogleLogin onClick={onLogin} busy={busy} />
       <p>만 14세 이상이면 첫 로그인으로 가입돼요</p>
       <SiteLinks variant="account" />
     </section>

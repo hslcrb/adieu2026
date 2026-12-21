@@ -69,22 +69,12 @@ node scripts/security-preflight.mjs --preview && npm test && npm run typecheck &
 
 ## Worker 런타임과 로그인
 
-아듀 2026은 **Google · 카카오 · GitHub · 이메일(Resend OTP)** 네 가지 로그인 수단을 지원한다. 필요한 공급자만 선택해 등록할 수 있으며, 각 플랫폼 공식 문서 대조 결과와 에러 코드별 장애 진단은 [멀티 인증 개발기 및 공식 문서 기반 운영자 설정 안내](multi-auth-devlog.md)를 참고한다.
+아듀 2026은 **Google OAuth 2.0** 단일 로그인과 패스키 기반 종단간 암호화(E2EE) 보관함을 사용한다.
 
-| 플랫폼 | 리디렉션 URI / 사전 설정 | 일반 변수 (Text) | 암호화 Secret |
-| --- | --- | --- | --- |
-| **Google** | `https://adieu2026.rhee.life/api/auth/google/callback` (`Audience`: **In production**) | `GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_SECRET` |
-| **카카오** | `https://adieu2026.rhee.life/api/auth/kakao/callback` (로그인 ON · Web 도메인 등록) | `KAKAO_CLIENT_ID` *(REST API 키)* | `KAKAO_CLIENT_SECRET` *(신규 키 기본 ON — 필수)* |
-| **GitHub** | `https://adieu2026.rhee.life/api/auth/github/callback` (OAuth App · `read:user` · 와일드카드 OFF) | `GITHUB_CLIENT_ID` | `GITHUB_CLIENT_SECRET` |
-| **이메일 (Resend)** | Cloudflare DNS SPF/DKIM 검증 완료 (CNAME은 **DNS only 회색 구름**) | `EMAIL_FROM` *(선택, 기본 `Adieu 2026 <noreply@adieu2026.rhee.life>`)* | `RESEND_API_KEY` *(Sending access)* |
-
-1. **Google Auth Platform**: [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients)에 웹 클라이언트 콜백 URI를 등록하고 `Branding`(홈페이지, `/privacy`, `/terms`)과 `Audience`의 **In production** 게시 상태를 확인한다(범위: `openid email`).
-2. **Kakao Developers**: [내 애플리케이션](https://developers.kakao.com/console/app)의 **`[앱] > [플랫폼 키] > [REST API 키]`** 에서 REST API 키(`KAKAO_CLIENT_ID`)와 기본 활성화된 **Client Secret**(`KAKAO_CLIENT_SECRET`)을 복사하고, `[플랫폼 키] > [Web]`에 `https://adieu2026.rhee.life`, `[카카오 로그인] > [일반]` 활성화 ON 및 Redirect URI를 등록한다.
-3. **GitHub OAuth Apps**: [Developer settings → OAuth Apps](https://github.com/settings/developers)에서 새 앱을 만들고 Homepage URL(`https://adieu2026.rhee.life`)과 정확한 Callback URL(와일드카드 비활성화 권장)을 입력한 뒤 `GITHUB_CLIENT_ID`와 `GITHUB_CLIENT_SECRET`을 발급받는다.
-4. **Resend (이메일 로그인)**: [Resend Domains](https://resend.com/domains)에서 `Sign in to Cloudflare` 자동 설정 또는 수동 DNS(MX/TXT SPF/TXT DKIM, CNAME 사용 시 반드시 **DNS only 회색 구름**)로 도메인을 검증한 뒤 `Sending access` 전용 API 키를 `RESEND_API_KEY`로, 발신 주소를 `EMAIL_FROM`으로 등록한다(무료 플랜 월 3,000통 · 일 100통 00:00 UTC 초기화 · 초당 10 req/s).
-5. **Cloudflare Workers 등록 (빌드 변수와 런타임 변수 구분)**: 운영 Worker의 **`Settings → Variables and Secrets`** (런타임 전용, `Settings → Build → Build variables and secrets`가 아님!)에서 [설정 예시](../.env.example)에 맞춰 일반 변수(Text)와 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)를 구분해 등록한다. 런타임 비밀값을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다(`scripts/security-preflight.mjs`가 차단한다).
-6. **기존 `VAULT_WRAPPING_KEY` 보존**: 이전 방식 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`(64자리 16진수)를 그대로 유지한다. 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 새 패스키 금고는 이 값을 쓰지 않는다.
-7. **배포 후 점검**: `GET /api/auth/status`의 `providers` 객체(`google`, `kakao`, `github`, `email`)가 설정한 공급자마다 `true`인지 확인하고, 각 공급자로 실제 로그인·패스키 등록·재열기를 시험한다. G04는 클라이언트 ID/Secret(또는 카카오 `KOE010`)·콜백 URI 불일치, G07은 ID 토큰 검증 실패다. 인증 주소·응답 원문·쿠키·이메일 원문은 로그로 수집하지 않는다.
+1. **Google Auth Platform**: [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients)에 웹 클라이언트 콜백 URI(`https://adieu2026.rhee.life/api/auth/google/callback`)를 등록하고 `Branding`(홈페이지, `/privacy`, `/terms`)과 `Audience`의 **In production** 게시 상태를 확인한다(범위: `openid email`).
+2. **Cloudflare Workers 등록 (빌드 변수와 런타임 변수 구분)**: 운영 Worker의 **`Settings → Variables and Secrets`** (런타임 전용, `Settings → Build → Build variables and secrets`가 아님!)에 [설정 예시](../.env.example)에 맞춰 `GOOGLE_CLIENT_ID`와 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) `GOOGLE_CLIENT_SECRET`을 등록한다. 런타임 비밀값을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다(`scripts/security-preflight.mjs`가 차단한다).
+3. **기존 `VAULT_WRAPPING_KEY` 보존**: 이전 방식 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`(64자리 16진수)를 그대로 유지한다. 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 새 패스키 금고는 이 값을 쓰지 않는다.
+4. **배포 후 점검**: `GET /api/auth/status`의 `googleEnabled`가 `true`인지 확인하고, 실제 Google 로그인·패스키 등록·재열기를 시험한다. G04는 클라이언트 ID/Secret·콜백 URI 불일치, G07은 ID 토큰 검증 실패다. 인증 주소·응답 원문·쿠키·이메일 원문은 로그로 수집하지 않는다.
 
 운영 Worker는 정적 파일에 `ASSETS`, SQLite에 `VAULT`, 요청 제한에 `API_LIMIT`을 쓴다. 배포 도구가 생성하는 `SHELL_CSP`와 문서별 헤더가 있어야 Next.js 스크립트를 올바르게 허용한다. `out/_headers`만 다른 호스트로 복사하면 인라인 스크립트가 차단될 수 있다. 기존 운영 배포에서는 `keep_bindings`로 런타임 Secret과 일반 설정을 유지한다.
 

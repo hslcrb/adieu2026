@@ -24,7 +24,7 @@ import {
 } from '../lib/vault'
 
 import {
-  startOAuth,
+  startGoogle,
   pendingDestination,
   getAccount,
   invalidateAccountInspection,
@@ -33,10 +33,8 @@ import {
   sessionChannel,
   signOut,
   type AccountState,
-  type OAuthProvider,
 } from '../lib/account'
 import { Settings, Welcome } from './Member'
-import { AuthDialog } from './member/AuthDialog'
 
 const Export = dynamic(() => import('./Export'), {
   loading: () => <p className="empty">기록을 모으고 있어요</p>,
@@ -57,8 +55,6 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [account, setAccount] = useState<AccountState | null>(null)
   const [failure, fail] = useState('')
   const [starting, begin] = useState(false)
-  const [activeProvider, setActiveProvider] = useState<OAuthProvider | null>(null)
-  const [authModalTarget, setAuthModalTarget] = useState<string | null>(null)
   const startingNow = useRef(false)
   const continueLogin = useRef(false)
   const waitingForFriend = useRef(false)
@@ -153,12 +149,11 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const inspect = useCallback(async () => {
     const epoch = sessionEpoch.current
     fail('')
-    const qs = new URLSearchParams(location.search)
-    const oauthReturn = qs.has('adieu_google') || qs.has('adieu_auth')
-    const target = oauthReturn ? pendingDestination() : null
+    const google = new URLSearchParams(location.search).has('adieu_google')
+    const target = google ? pendingDestination() : null
     // Shared links and provider returns use the root HTML export. Keep the
     // landing animation out of both, even before the first status response.
-    if (!oauthReturn && /^\/(home|result)\//.test(location.pathname)) visit(true)
+    if (!google && /^\/(home|result)\//.test(location.pathname)) visit(true)
     try {
       const state = await getAccount()
       if (epoch !== sessionEpoch.current) return
@@ -406,39 +401,26 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     }
   }, [unlocked, protectedAccount, lockNow])
 
-  const login = async (provider: OAuthProvider, target: string) => {
+  const login = async (target: string) => {
     if (startingNow.current) return
     startingNow.current = true
-    setActiveProvider(provider)
     loggedOut.current = false
     waitingForFriend.current = visiting
     begin(true)
     fail('')
     if (account?.error) setAccount({ ...account, error: undefined })
     try {
-      await startOAuth(provider, target)
+      await startGoogle(target)
       if (waitingForFriend.current) {
         begin(false)
-        setActiveProvider(null)
         startingNow.current = false
       }
     } catch (e) {
       waitingForFriend.current = false
       begin(false)
-      setActiveProvider(null)
       startingNow.current = false
       fail((e as Error).message)
     }
-  }
-  const completeEmailSignIn = async (state: AccountState) => {
-    setAuthModalTarget(null)
-    loggedOut.current = false
-    waitingForFriend.current = false
-    continueLogin.current = !!state.continueWithPasskey
-    setAccount((prev) => ({ ...state, providers: state.providers ?? prev?.providers }))
-    const ready = state.mode === 'legacy' || (!!keySession() && keySession()?.vault === state.vault)
-    grant(ready)
-    if (state.signedIn && ready) await initialize()
   }
   const open = (p: Panel | null, query = '') => {
     if (startingNow.current) return
@@ -469,24 +451,9 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     <Notice>잠그기 전에 마지막 변경 내용을 보관하지 못했어요. 다시 열어 저장 상태를 확인해 주세요</Notice>
   ) : null
   const loginError = failure || account?.error || ''
-  const authDialog = (
-    <AuthDialog
-      open={authModalTarget !== null}
-      onClose={() => {
-        setAuthModalTarget(null)
-        fail('')
-      }}
-      onOAuth={(provider) => void login(provider, authModalTarget || '/')}
-      onEmailSignedIn={(state) => void completeEmailSignIn(state)}
-      busy={starting}
-      activeProvider={activeProvider}
-      message={loginError}
-      providers={account?.providers}
-    />
-  )
   const banner =
     warning ||
-    (loginError && authModalTarget === null ? (
+    (loginError ? (
       <div className="routeBanner" role="alert">
         {loginError}
       </div>
@@ -495,7 +462,6 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     return (
       <>
         {banner}
-        {authDialog}
         {needsKey && params.get('view') === 'write' ? (
           <main className="pageBody">
             <MemoryKey onOpen={opened} />
@@ -508,7 +474,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
             canSend={signedIn && !needsKey}
             signedIn={signedIn}
             onJoin={() => {
-              if (!signedIn) setAuthModalTarget(location.pathname)
+              if (!signedIn) void login(location.pathname)
             }}
           />
         )}
@@ -521,12 +487,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     return (
       <div id="top">
         {banner}
-        {authDialog}
-        <Hero
-          open={open}
-          onLogin={() => setAuthModalTarget('/' + location.search)}
-          overlay={starting || authModalTarget !== null}
-        />
+        <Hero open={open} onLogin={() => void login('/' + location.search)} overlay={starting} />
       </div>
     )
   // A letter isn't a vault draft. Only advertise automatic saves where edits
@@ -583,10 +544,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
           panel={panel}
           message={loginError}
           busy={starting}
-          activeProvider={activeProvider}
-          providers={account?.providers}
-          onLogin={(provider) => void login(provider, location.pathname + location.search)}
-          onEmailSignedIn={(state) => void completeEmailSignIn(state)}
+          onLogin={() => void login(location.pathname + location.search)}
         />
       ) : needsKey ? (
         <MemoryKey onOpen={opened} continueLogin={continueLogin} allowSwitch={!panel} />

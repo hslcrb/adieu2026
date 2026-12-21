@@ -360,7 +360,7 @@ Blender MCP로 새 작업 공간을 연결해 [모델링 스크립트](../art/bl
 
 기존 Google 로그인과 패스키 기반 종단간 암호화(E2EE) 보관함을 그대로 유지하면서 카카오 OAuth 2.0(PKCE), GitHub OAuth 2.0(PKCE), 비밀번호 없는 이메일 6자리 OTP 로그인을 추가했다. 각 공급자의 사용자 식별자는 `adieu/google/…`, `adieu/kakao/…`, `adieu/github/…`, `adieu/email/…`처럼 도메인 분리된 SHA-256 해시로만 저장해, 서로 다른 플랫폼에서 우연히 같은 번호가 나와도 보관함이 섞이지 않는다. 이메일 OTP는 Durable Object SQLite에 솔트 해시만 저장하고 1회 검증 시 즉시 소모하며 5회 오입력 시 자동 잠금·폐기한다.
 
-상단 `로그인` 버튼을 누르면 3D 우체통이 놓인 통합 로그인 창이 열리고, 각 보호 페이지 진입 화면에서도 네 가지 로그인 수단을 모두 고를 수 있다. 새 공급자 비밀값(`KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`)과 `.glb` 자산 확장자를 [보안 검사 스크립트](../scripts/security.mjs)에 반영했고, 교차 공급자 격리·OTP 잠금·출처 검증을 다루는 테스트를 추가해 총 119개 테스트와 정적·Worker 빌드, 보안 사전 검사를 모두 통과했다. 플랫폼별 콘솔 설정과 Cloudflare 시크릿 등록 절차는 [멀티 인증 개발기 및 공식 문서 기반 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 단계별로 정리했다.
+상단 `로그인` 버튼을 누르면 3D 우체통이 놓인 통합 로그인 창이 열리고, 각 보호 페이지 진입 화면에서도 네 가지 로그인 수단을 모두 고를 수 있다. 새 공급자 비밀값(`KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`)과 `.glb` 자산 확장자를 [보안 검사 스크립트](../scripts/security.mjs)에 반영했고, 교차 공급자 격리·OTP 잠금·출처 검증을 다루는 테스트를 추가해 총 119개 테스트와 정적·Worker 빌드, 보안 사전 검사를 모두 통과했다. *(이 멀티 인증 실험은 47장에서 운영 단순화를 위해 Google 단일 로그인으로 되돌렸다.)*
 
 ## 45 · 다섯 플랫폼 공식 문서 대조와 운영 배포 확인
 
@@ -368,18 +368,27 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 
 운영자가 각 공급자 시크릿을 등록했을 때 단 한 건의 호환성 오차도 나지 않도록 **카카오·GitHub·Resend·Google·Cloudflare 다섯 플랫폼의 2026년 최신 공식 문서**를 다시 전수 감사했고, 실제 스펙 차이를 코드와 문서에 모두 반영했다.
 
-- **카카오 로그인**: 공식 REST API 문서가 `GET https://kapi.kakao.com/v2/user/me`에 `Content-Type: application/x-www-form-urlencoded;charset=utf-8` 헤더를 필수(`O`)로 요구하고 있어 [worker/kakao.ts](../worker/kakao.ts)에 즉시 추가했다. 또한 카카오 데브톡 공식 답변으로 REST API PKCE(`S256`) 지원을 재확인하고, `KOE009`·`KOE010`·`KOE101`·`KOE237`·`KOE303`·`KOE320` 에러 코드를 세분화해 매핑했다. 콘솔 메뉴 개편(`[앱] > [플랫폼 키] > [REST API 키]`)과 신규 REST API 키의 **Client Secret 기본 활성화(ON)** 주의 사항도 운영자 가이드에 기록했다.
-- **GitHub OAuth Apps**: 공식 REST API 권장 헤더 `X-GitHub-Api-Version: 2022-11-28`과 `application_suspended`·`incorrect_code_verifier` 에러 처리를 [worker/github.ts](../worker/github.ts)에 추가했다. GitHub의 2027-01-05 만료형 토큰 의무화 및 2027-02-01 `#` 프래그먼트 콜백 금지 정책을 점검해, 액세스 토큰을 1회 조회 직후 폐기하고 프래그먼트 없는 콜백을 쓰는 아듀 2026이 100% 호환됨을 확인했다.
-- **Resend 이메일 OTP**: 공식 문서의 무료 한도(월 3,000통 · 일 100통 00:00 UTC 초기화 · 초당 10 req/s)와 HTTP `429`(`rate_limit_exceeded`, `daily_quota_exceeded`) 응답 규격을 확인해 [worker/email.ts](../worker/email.ts)와 [worker/auth.ts](../worker/auth.ts)가 한도 초과를 일반 502가 아닌 HTTP `429`로 반환하도록 고쳤다. Cloudflare DNS 자동 연결(`Sign in to Cloudflare`)과 수동 CNAME 등록 시 반드시 **DNS only(회색 구름)** 를 유지해야 하는 핵심 주의 사항도 정리했다.
-- **Google Auth Platform & Cloudflare Workers Builds**: Google의 신규 `Google Auth Platform`(`Branding` / `Audience` / `Clients`) 경로와 `In production` 게시 조건, Cloudflare의 **Build variables and secrets**(`Settings → Build`)와 **Worker 런타임 Variables and Secrets**(`Settings → Variables and Secrets`)의 완전 분리 원칙을 [멀티 인증 개발기 및 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 최종 정리했다.
+- **카카오 로그인**: 공식 REST API 문서가 `GET https://kapi.kakao.com/v2/user/me`에 `Content-Type: application/x-www-form-urlencoded;charset=utf-8` 헤더를 필수(`O`)로 요구하고 있어 당시 워커에 추가하고 `KOE009`·`KOE010`·`KOE101`·`KOE237`·`KOE303`·`KOE320` 에러 코드를 매핑했다.
+- **GitHub OAuth Apps**: 공식 REST API 권장 헤더 `X-GitHub-Api-Version: 2022-11-28`과 `application_suspended`·`incorrect_code_verifier` 에러 처리를 추가했다.
+- **Resend 이메일 OTP**: 공식 문서의 무료 한도(월 3,000통 · 일 100통 00:00 UTC 초기화 · 초당 10 req/s)와 HTTP `429` 응답 규격을 반영했다.
+- **Google Auth Platform & Cloudflare Workers Builds**: Google의 신규 `Google Auth Platform`(`Branding` / `Audience` / `Clients`) 경로와 `In production` 게시 조건, Cloudflare의 **Build variables and secrets**(`Settings → Build`)와 **Worker 런타임 Variables and Secrets**(`Settings → Variables and Secrets`)의 완전 분리 원칙을 [배포 안내](deploy.md)에 정리했다.
 
 ## 46 · Cloudflare MCP 운영 점검, DMARC 선구성, favicon.ico 404 해소
 
 `@cloudflare` MCP 연결 이후 [인수인계 개발기](handover-2026-12.md)의 1단계 점검과 외부 콘솔 시크릿 없이 끝낼 수 있는 운영 마무리 작업을 일괄 완료했다. 비밀값은 일절 조회·출력하지 않고 바인딩과 키 이름, 도메인, 빌드 트리거, DNS 레코드 구조만 대조했다.
 
 - **운영 Worker `adieu2026` 및 Workers Builds**: 커스텀 도메인 `adieu2026.rhee.life`(SSL 활성, `workers.dev` 비활성)와 GitHub `hslcrb/adieu2026` `main` 자동 빌드 트리거(`adieu2026 main`)가 정상 연결되어 있으며, `Settings → Build` 쪽 사용자 빌드 변수가 비어 있어 런타임 시크릿 혼입이 없음을 확인했다.
-- **런타임 바인딩 및 키 현황**: 필수 인프라 바인딩(`ASSETS`, `VAULT` Durable Object `VaultStorage`, `API_LIMIT` 분당 60회)과 `SHELL_CSP`(`plain_text`), 기존 레거시 보관함 키 `VAULT_WRAPPING_KEY`(`secret_text`), `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(`secret_text`)이 모두 보존되어 있었다. 신규 3개 공급자 키(`KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`, 선택 `EMAIL_FROM`)는 외부 플랫폼 콘솔 발급 후 운영자가 Cloudflare 런타임에 등록할 예정이며, [scripts/security.mjs](../scripts/security.mjs)의 `keep_bindings: ['secret_text', 'plain_text']`로 이후 자동 배포에도 유지된다.
-- **`rhee.life` DNS 점검 및 DMARC 선구성**: `adieu2026.rhee.life`는 Workers Custom Domain용 `AAAA 100::`(`proxied: true`) 레코드로 정상 라우팅되고 있었고, 루트 `rhee.life`와 `hanbom.rhee.life`에는 기존 Cloudflare Email Routing용 `MX`·`SPF`가 설정되어 있었다. `adieu2026.rhee.life` 하위의 Resend용 레코드(`send.adieu2026.rhee.life`, `resend._domainkey.adieu2026.rhee.life`)는 충돌이 없음을 확인했고, 비어 있던 DMARC 공백을 메우기 위해 `@cloudflare` MCP로 `_dmarc.rhee.life`와 `_dmarc.adieu2026.rhee.life`에 모니터링 정책(`v=DMARC1; p=none;`, `DNS only`) TXT 레코드를 선등록·검증했다.
-- **`public/favicon.ico` 추가로 콘솔 404 해소**: 기존 실운영 브라우저 QA에서 유일하게 남았던 `/favicon.ico` 404 백로그를 정리하기 위해 [adieu-192.png](../public/adieu-192.png)에서 16×16·32×32·48×48 다중 해상도 [favicon.ico](../public/favicon.ico)를 생성해 추가했다. [scripts/security.mjs](../scripts/security.mjs)에 이미 `.ico → image/x-icon` MIME이 등록되어 있어 보안 프리플라이트와 정적 자산 파이프라인을 그대로 통과한다.
+- **런타임 바인딩 및 키 현황**: 필수 인프라 바인딩(`ASSETS`, `VAULT` Durable Object `VaultStorage`, `API_LIMIT` 분당 60회)과 `SHELL_CSP`(`plain_text`), 기존 레거시 보관함 키 `VAULT_WRAPPING_KEY`(`secret_text`), `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(`secret_text`)이 모두 보존되어 있었다.
+- **`rhee.life` DNS 점검 및 DMARC 구성**: `adieu2026.rhee.life`는 Workers Custom Domain용 `AAAA 100::`(`proxied: true`) 레코드로 정상 라우팅되고 있었고, 루트 `rhee.life`와 `hanbom.rhee.life`에는 기존 Cloudflare Email Routing용 `MX`·`SPF`가 설정되어 있었다. 비어 있던 DMARC 공백을 메우기 위해 `@cloudflare` MCP로 `_dmarc.rhee.life`에 모니터링 정책(`v=DMARC1; p=none;`, `DNS only`) TXT 레코드를 등록·검증했다.
+- **`public/favicon.ico` 추가로 콘솔 404 해소**: 기존 실운영 브라우저 QA에서 유일하게 남았던 `/favicon.ico` 404 백로그를 정리하기 위해 [adieu-192.png](../public/adieu-192.png)에서 16×16·32×32·48×48 다중 해상도 [favicon.ico](../public/favicon.ico)를 생성해 추가하고 실운영 HTTP 200(`image/x-icon`)을 확인했다.
+
+## 47 · 카카오·GitHub·이메일 로그인 철회와 Google 단일 인증 복귀
+
+외부 콘솔 3곳(Kakao Developers · GitHub OAuth Apps · Resend 도메인·API 키)을 별도로 관리하고 시크릿을 유지하는 운영 복잡도에 비해 실질적 효용이 낮다고 판단해, **카카오·GitHub·이메일 OTP 로그인을 전부 제거하고 기존의 단순한 Google OAuth 2.0 + 패스키(WebAuthn PRF) 단일 인증 구조로 복귀**했다.
+
+- **Worker 및 API 정리**: `worker/kakao.ts`, `worker/github.ts`, `worker/email.ts`와 관련 테스트(`tests/auth-providers.test.ts`)를 삭제했다. [worker/auth.ts](../worker/auth.ts), [worker/api.ts](../worker/api.ts), [worker/index.ts](../worker/index.ts)에서 카카오·GitHub 콜백/시작 경로, 이메일 OTP 발급·검증 명령(`otp-*`), 다중 공급자 환경 변수(`KAKAO_*`, `GITHUB_*`, `RESEND_API_KEY`, `EMAIL_FROM`)를 모두 걷어내어 Google OAuth와 `VAULT_WRAPPING_KEY`만 남겼다.
+- **프런트엔드 단순화 (3D 아틀리에 보존)**: 별도의 통합 로그인 모달(`AuthDialog.tsx`)과 이메일 입력 폼·CSS를 제거하고, 첫 화면과 보호 페이지에서 **Google 버튼 한 번 클릭으로 즉시 로그인**하는 기존 흐름으로 되돌렸다. 43장에서 구축한 3D 겨울 우체국·미니룸·Win95 CRT·기계식 타자기·다크/라이트 테마 동기화와 보호 페이지의 인터랙티브 3D `<Keepsake>`는 그대로 유지했다.
+- **보안 스크립트·DNS·문서 일괄 정리**: [scripts/security.mjs](../scripts/security.mjs)와 [.env.example](../.env.example)에서 제거된 공급자 키 항목을 정리하고, Resend 전용으로 선등록했던 `_dmarc.adieu2026.rhee.life` DNS 레코드를 `@cloudflare` MCP로 삭제했다(루트 `rhee.life`의 Cloudflare Email Routing용 `_dmarc.rhee.life`는 유지). `docs/multi-auth-devlog.md`를 제거하고 [README.md](../README.md), [배포 안내](deploy.md), [인수인계 개발기](handover-2026-12.md)를 Google 단일 인증 기준으로 최신화해 외부 미설정 시크릿이 0건인 운영 완료 상태로 마무리했다.
+
 
 
