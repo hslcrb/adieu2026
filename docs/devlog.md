@@ -373,4 +373,13 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 - **Resend 이메일 OTP**: 공식 문서의 무료 한도(월 3,000통 · 일 100통 00:00 UTC 초기화 · 초당 10 req/s)와 HTTP `429`(`rate_limit_exceeded`, `daily_quota_exceeded`) 응답 규격을 확인해 [worker/email.ts](../worker/email.ts)와 [worker/auth.ts](../worker/auth.ts)가 한도 초과를 일반 502가 아닌 HTTP `429`로 반환하도록 고쳤다. Cloudflare DNS 자동 연결(`Sign in to Cloudflare`)과 수동 CNAME 등록 시 반드시 **DNS only(회색 구름)** 를 유지해야 하는 핵심 주의 사항도 정리했다.
 - **Google Auth Platform & Cloudflare Workers Builds**: Google의 신규 `Google Auth Platform`(`Branding` / `Audience` / `Clients`) 경로와 `In production` 게시 조건, Cloudflare의 **Build variables and secrets**(`Settings → Build`)와 **Worker 런타임 Variables and Secrets**(`Settings → Variables and Secrets`)의 완전 분리 원칙을 [멀티 인증 개발기 및 운영자 설정 안내](multi-auth-devlog.md)와 [배포 안내](deploy.md)에 최종 정리했다.
 
+## 46 · Cloudflare MCP 운영 점검, DMARC 선구성, favicon.ico 404 해소
+
+`@cloudflare` MCP 연결 이후 [인수인계 개발기](handover-2026-12.md)의 1단계 점검과 외부 콘솔 시크릿 없이 끝낼 수 있는 운영 마무리 작업을 일괄 완료했다. 비밀값은 일절 조회·출력하지 않고 바인딩과 키 이름, 도메인, 빌드 트리거, DNS 레코드 구조만 대조했다.
+
+- **운영 Worker `adieu2026` 및 Workers Builds**: 커스텀 도메인 `adieu2026.rhee.life`(SSL 활성, `workers.dev` 비활성)와 GitHub `hslcrb/adieu2026` `main` 자동 빌드 트리거(`adieu2026 main`)가 정상 연결되어 있으며, `Settings → Build` 쪽 사용자 빌드 변수가 비어 있어 런타임 시크릿 혼입이 없음을 확인했다.
+- **런타임 바인딩 및 키 현황**: 필수 인프라 바인딩(`ASSETS`, `VAULT` Durable Object `VaultStorage`, `API_LIMIT` 분당 60회)과 `SHELL_CSP`(`plain_text`), 기존 레거시 보관함 키 `VAULT_WRAPPING_KEY`(`secret_text`), `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(`secret_text`)이 모두 보존되어 있었다. 신규 3개 공급자 키(`KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`, 선택 `EMAIL_FROM`)는 외부 플랫폼 콘솔 발급 후 운영자가 Cloudflare 런타임에 등록할 예정이며, [scripts/security.mjs](../scripts/security.mjs)의 `keep_bindings: ['secret_text', 'plain_text']`로 이후 자동 배포에도 유지된다.
+- **`rhee.life` DNS 점검 및 DMARC 선구성**: `adieu2026.rhee.life`는 Workers Custom Domain용 `AAAA 100::`(`proxied: true`) 레코드로 정상 라우팅되고 있었고, 루트 `rhee.life`와 `hanbom.rhee.life`에는 기존 Cloudflare Email Routing용 `MX`·`SPF`가 설정되어 있었다. `adieu2026.rhee.life` 하위의 Resend용 레코드(`send.adieu2026.rhee.life`, `resend._domainkey.adieu2026.rhee.life`)는 충돌이 없음을 확인했고, 비어 있던 DMARC 공백을 메우기 위해 `@cloudflare` MCP로 `_dmarc.rhee.life`와 `_dmarc.adieu2026.rhee.life`에 모니터링 정책(`v=DMARC1; p=none;`, `DNS only`) TXT 레코드를 선등록·검증했다.
+- **`public/favicon.ico` 추가로 콘솔 404 해소**: 기존 실운영 브라우저 QA에서 유일하게 남았던 `/favicon.ico` 404 백로그를 정리하기 위해 [adieu-192.png](../public/adieu-192.png)에서 16×16·32×32·48×48 다중 해상도 [favicon.ico](../public/favicon.ico)를 생성해 추가했다. [scripts/security.mjs](../scripts/security.mjs)에 이미 `.ico → image/x-icon` MIME이 등록되어 있어 보안 프리플라이트와 정적 자산 파이프라인을 그대로 통과한다.
+
 

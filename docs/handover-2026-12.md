@@ -10,10 +10,11 @@
 | --- | --- |
 | **운영 도메인** | `https://adieu2026.rhee.life` (Cloudflare Worker `adieu2026`) |
 | **배포 방식** | GitHub `hslcrb/adieu2026` `main` → **Cloudflare Workers Builds (`Workers Builds: adieu2026`)** 자동 빌드·배포 |
-| **운영 반영 커밋** | `47f0a06` (PR `#5`, `#6` 머지 완료 · 이슈 `#2`, `#3`, `#4` 모두 해결·종료) |
-| **최근 운영 빌드** | Build UUID `d9f350c1-4a77-4dc1-8fec-8f12cd843720` (`completed / success`, 정적 자산 138개) |
+| **운영 반영 커밋** | `ada923f` (PR `#5`, `#6` 머지 완료 · 이슈 `#2`, `#3`, `#4` 모두 해결·종료) |
+| **최근 운영 빌드** | Build UUID `203eb52f-0ed7-4065-b70f-2d10ce7d6a7a` (`completed / success`, 100% 활성) |
 | **자동 검증** | `security-preflight` PASS · `npm test` **120/120 PASS** · `typecheck` PASS · `next build` + `worker` + `deploy.mjs --check` PASS |
 | **실운영 브라우저 QA** | `https://adieu2026.rhee.life/#post-office` WebGL 3D 우체국 렌더링, 다크↔라이트 전환, 통합 로그인 모달 정상 확인. **CSP 위반 0건, `.glb` 7종 모두 HTTP 200 (`model/gltf-binary`)** |
+| **Cloudflare MCP 점검** | `adieu2026` 바인딩(`ASSETS`·`VAULT`·`API_LIMIT`), `VAULT_WRAPPING_KEY` 보존, `rhee.life` DNS 점검 완료 (`2026-12-21`) |
 | **인증 공급자 현황** | `GET /api/auth/status` 기준 `google: true`, `kakao: false`, `github: false`, `email: false` *(신규 3개 공급자 키 등록 대기)* |
 
 ---
@@ -50,10 +51,17 @@
 > [!NOTE]
 > `cloudflare` 플러그인은 Streamable-HTTP MCP 서버(`https://mcp.cloudflare.com/mcp`)이므로 **새 대화**를 시작해야 MCP 도구가 로드된다. 아래 체크리스트는 새 대화에서 바로 실행할 수 있도록 순서대로 정리했다.
 
-### Step 1. `@cloudflare` MCP로 운영 Worker 및 DNS 현황 점검
-1. Worker `adieu2026`의 바인딩(`ASSETS`, `VAULT` Durable Object, `API_LIMIT`), 커스텀 도메인(`adieu2026.rhee.life`), Workers Builds 트리거(`main`) 정상 여부 확인.
-2. 현재 런타임 변수·시크릿 목록 조회(값 출력 금지).
-   - **`VAULT_WRAPPING_KEY`가 이미 존재하므로 절대 삭제하거나 덮어쓰지 말 것!** (기존 레거시 보관함 복호화 키)
+### Step 1. `@cloudflare` MCP로 운영 Worker 및 DNS 현황 점검 ✅ *(2026-12-21 완료)*
+1. **Worker `adieu2026` 점검 완료**: `ASSETS`, `VAULT`(`VaultStorage`), `API_LIMIT`(60 req/60s), 커스텀 도메인 `adieu2026.rhee.life`(SSL 활성, `workers.dev` 비활성), Workers Builds `main` 트리거(`adieu2026 main`) 모두 정상.
+2. **런타임 키 목록 확인 완료 *(값 미출력)***:
+   - 등록됨: `SHELL_CSP`(`plain_text`), `VAULT_WRAPPING_KEY`(`secret_text`, **보존 확인 — 절대 삭제·덮어쓰기 금지**), `GOOGLE_CLIENT_ID`(`secret_text`), `GOOGLE_CLIENT_SECRET`(`secret_text`).
+   - 미등록: `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`(선택).
+   - Build 환경변수 혼입 0건, `keep_bindings: ['secret_text', 'plain_text']`로 재배포 시 보존 확인.
+3. **`rhee.life` DNS 점검 및 DMARC 선구성 완료**:
+   - `adieu2026.rhee.life` `AAAA 100::`(`proxied: true`) 정상.
+   - 루트 `rhee.life` 및 `hanbom.rhee.life`에 Cloudflare Email Routing `MX`/`SPF` 존재.
+   - **`_dmarc.rhee.life` 및 `_dmarc.adieu2026.rhee.life`** `TXT "v=DMARC1; p=none;"`(`DNS only`) 선등록·검증 완료 (`rhee.life` 메일 역할 누락 0건).
+   - `adieu2026.rhee.life` 메일/Resend 레코드 충돌 없음 → Resend에서 `adieu2026.rhee.life` 추가 후 안내되는 `MX`/`TXT`만 추가하면 즉시 인증 가능.
 
 ### Step 2. 외부 플랫폼 자격 증명 준비 (상세 절차: [multi-auth-devlog.md](multi-auth-devlog.md))
 | 플랫폼 | 발급 경로 (2026 최신 콘솔) | 핵심 주의 사항 | 등록할 키 |
@@ -70,9 +78,9 @@
   ```
   `google`, `kakao`, `github`, `email` 중 설정한 항목이 모두 `true`로 바뀌면 실제 계정으로 각 공급자 로그인 → `기억의 열쇠 만들기` 진입까지 1회씩 시험한다.
 
-### Step 4. 선택 개선 백로그 (비차단)
-- **사소한 콘솔 404 정리**: 실운영 브라우저 QA에서 `https://adieu2026.rhee.life/favicon.ico` 요청만 404가 1건 기록됨(현재 [app/icon.svg](../app/icon.svg)만 존재). 필요 시 `public/favicon.ico`를 추가하면 콘솔 0 에러 상태가 된다.
-- **Resend DNS 자동 설정**: `@cloudflare` MCP로 `rhee.life` DNS 존을 직접 조회·등록할 수 있으므로, Resend에서 도메인 추가 후 안내되는 `MX`/`TXT` 레코드를 MCP로 바로 입력하고 검증할 수 있다.
+### Step 4. 선택 개선 백로그
+- **콘솔 `/favicon.ico` 404 정리 ✅ *(2026-12-21 완료)***: [public/favicon.ico](../public/favicon.ico) (16×16·32×32·48×48 다중 해상도 ICO) 추가 및 배포 완료.
+- **Resend DNS 자동 설정 *(대기 — Resend 도메인 추가 후 실행)***: DMARC(`_dmarc.rhee.life`, `_dmarc.adieu2026.rhee.life`)는 선등록 완료. Resend에서 `adieu2026.rhee.life` 도메인을 추가한 뒤 안내되는 `MX`/`TXT` 레코드를 `@cloudflare` MCP 또는 `Sign in to Cloudflare`로 등록하면 즉시 완료된다.
 
 ---
 
