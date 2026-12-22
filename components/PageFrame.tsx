@@ -2,27 +2,27 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import {
-  House,
+  CalendarHeart,
   CloudCheck,
+  Feather,
   Mail,
-  PenLine,
+  ScrollText,
   CircleUserRound,
   LoaderCircle,
   CloudAlert,
-  Newspaper,
 } from 'lucide-react'
 import { Logo } from './Hero'
 import { ThemeButton } from './Atmosphere'
 import { pages, type Panel } from '../lib/routes'
 import { AppLink } from './ui/AppLink'
 import { SiteLink } from './ui/SiteLinks'
-const feed = { path: '/', title: '피드', short: '피드' }
+const galleryHome = { path: '/', title: '아듀 2026 아틀리에', short: '전시실' }
 const links = [
+  ['rolling', ScrollText],
   ['inbox', Mail],
-  ['home', House],
-  ['review', PenLine],
+  ['review', Feather],
+  ['postcards', CalendarHeart],
 ] as const
-const memberLinks = [[null, Newspaper], ...links] as const
 
 type HeaderProps = {
   panel: Panel | null
@@ -46,13 +46,12 @@ export function Opening({ label }: { label: string }) {
 export function PageHeader({ panel, open, gated = false, signedIn = !gated }: HeaderProps) {
   const reduce = useReducedMotion()
   const active = panel === 'diary' ? 'review' : panel
-  const navigation = signedIn ? memberLinks : links
   return (
     <header className="pageHead" data-member={signedIn}>
       <Logo onHome={() => open(null)} />
-      <nav aria-label="나의 2026">
-        {navigation.map(([p, Icon]) => {
-          const page = p ? pages[p] : feed
+      <nav aria-label="아듀 2026 작품">
+        {links.map(([p, Icon]) => {
+          const page = pages[p]
           return (
             <AppLink
               key={page.path}
@@ -108,7 +107,7 @@ export function PageFrame({ panel, signedIn, open, status, waiting, alert, child
       <PageHeader panel={panel} open={open} signedIn={signedIn} gated={gated} />
       <main className="pageBody">
         <div className="pageTitle">
-          <h1 tabIndex={-1}>{panel ? pages[panel].title : feed.title}</h1>
+          <h1 tabIndex={-1}>{panel ? pages[panel].title : galleryHome.title}</h1>
           {status && (
             <div role="status" className="cloudState" aria-busy={waiting} data-alert={alert}>
               <Status size={17} strokeWidth={1.9} />

@@ -1,12 +1,16 @@
 export const pages = {
+  rolling: { path: '/rolling', title: '롤링페이퍼', short: '롤링페이퍼' },
+  inbox: { path: '/letters', title: '편지와 썰매', short: '편지' },
   review: { path: '/review', title: '2026 돌아보기', short: '회고' },
+  postcards: { path: '/postcards', title: '2026 엽서 달력', short: '달력' },
   diary: { path: '/diary', title: '나의 연말결산', short: '연말결산' },
-  inbox: { path: '/letters', title: '편지함', short: '편지함' },
   home: { path: '/my-home', title: '나의 미니홈피', short: '미니홈피' },
   key: { path: '/account', title: '내 계정', short: '내 계정' },
   export: { path: '/export', title: '내 기록 내보내기', short: '내보내기' },
 } as const
 export type Panel = keyof typeof pages
+export const artPanels = ['rolling', 'inbox', 'review', 'postcards'] as const
+export type ArtPanel = (typeof artPanels)[number]
 export const sections = Object.keys(pages) as Panel[]
 export function pageOf(url: string) {
   return sections.find((p) => pages[p].path === url.replace(/\/$/, '')) ?? null
@@ -18,8 +22,10 @@ export function isPage(url: string) {
 // Only public view selectors may cross the trip to Google. Build a relative
 // path from a known page, never from a URL, arbitrary query, or share fragment.
 const views: Record<Panel, Record<string, RegExp>> = {
+  rolling: { mode: /^(board|thread)$/ },
   review: { view: /^recap$/, step: /^[1-7]$/ },
-  inbox: { view: /^(scheduled|self|write)$/, letter: /^[0-9a-f]{32}$/ },
+  postcards: { month: /^(0?[1-9]|1[0-2])$/, day: /^2026-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/ },
+  inbox: { view: /^(scheduled|self|write|sleigh)$/, letter: /^[0-9a-f]{32}$/ },
   diary: { tab: /^(edit|share)$/, preview: /^full$/ },
   home: {
     room: /^(room|album|year|profile|decorate|share)$/,

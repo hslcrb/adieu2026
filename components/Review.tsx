@@ -1,10 +1,28 @@
 'use client'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
-import { ArrowRight, BookOpen, Check, ChevronLeft, Feather, PencilLine, RotateCw } from 'lucide-react'
+import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ExternalLink,
+  Feather,
+  PencilLine,
+  RotateCw,
+  Sparkles,
+  Upload,
+} from 'lucide-react'
 import { usePageQuery } from '../lib/use-page-query'
 import { questions, editAnswer, ending, type Editor } from '../lib/diary'
 import { chooseMood, shortAnswerLimit, longAnswerLimit, reviewStep, yearReading } from '../lib/review'
+import {
+  importCalendarFile,
+  mergeEntries,
+  parseAppleOrTextLines,
+  summarize2026,
+} from '../lib/import-2026'
 import { Button } from './ui/Button'
 import { CharacterCount } from './ui/Fields'
 import { ChoiceGroup } from './ui/ChoiceGroup'
@@ -128,6 +146,136 @@ function ReviewPage(props: Props) {
   )
 }
 
+function MemoryImporter({ diary, change }: Editor) {
+  const [open, setOpen] = useState(false)
+  const [paste, setPaste] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const insights = useMemo(() => summarize2026(diary.entries), [diary.entries])
+  const maxMonth = Math.max(1, ...insights.monthCounts)
+
+  async function handleFile(file?: File) {
+    if (!file) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const { entries, summary } = await importCalendarFile(file, diary.entries, 2026)
+      change({ entries })
+      setNotice(
+        summary.added.length
+          ? `2026년 일정 ${summary.added.length}건을 불러왔어요${summary.skipped ? ` (중복 ${summary.skipped}건 제외)` : ''}`
+          : '새로 추가할 2026년 일정이 없었어요',
+      )
+    } catch {
+      setNotice('파일을 읽지 못했어요. Google/Apple 캘린더의 .ics 또는 .zip 파일을 선택해 주세요')
+    } finally {
+      setBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  function handlePaste() {
+    if (!paste.trim()) return
+    const parsed = parseAppleOrTextLines(paste, 2026)
+    const merged = mergeEntries(diary.entries, parsed)
+    change({ entries: merged.entries })
+    setPaste('')
+    setNotice(
+      merged.added.length
+        ? `메모에서 2026년 기억 ${merged.added.length}건을 가져왔어요`
+        : '날짜(예: 2026-05-12 또는 5월 12일)가 포함된 줄을 찾지 못했어요',
+    )
+  }
+
+  return (
+    <div className={s.importer}>
+      <div className={s.importerBar}>
+        <div className={s.importerTitle}>
+          <Calendar size={16} />
+          <strong>2026 기억 불러오기</strong>
+          <span>
+            {insights.total > 0
+              ? `${insights.total}개의 일정${insights.busiestMonth ? ` · 가장 바빴던 ${insights.busiestMonth}월` : ''}`
+              : 'Google · Apple 캘린더 / 메모 연동'}
+          </span>
+        </div>
+        <Button variant="pill" onClick={() => setOpen((v) => !v)}>
+          <Sparkles size={14} /> {open ? '접기' : '캘린더·애플 기록 연결'}
+        </Button>
+      </div>
+
+      {insights.total > 0 && (
+        <div className={s.rhythm} aria-label="2026년 월별 기록 밀도">
+          {insights.monthCounts.map((count, i) => (
+            <div key={i} className={s.rhythmCol} title={`${i + 1}월 · ${count}건`}>
+              <span
+                className={s.rhythmBar}
+                style={{ height: `${Math.max(12, Math.round((count / maxMonth) * 100))}%` }}
+                data-empty={count === 0}
+              />
+              <em>{i + 1}</em>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className={s.importerBody}>
+          <p className={s.importerDesc}>
+            모든 파일은 서버로 전송되지 않고 내 브라우저 안에서만 읽힌 뒤 암호화 금고에 저장됩니다.
+          </p>
+          <div className={s.importerActions}>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".ics,.zip,.txt,.csv,text/calendar"
+              hidden
+              onChange={(e) => void handleFile(e.target.files?.[0])}
+            />
+            <Button variant="solid" disabled={busy} onClick={() => fileRef.current?.click()}>
+              <Upload size={15} /> {busy ? '읽는 중…' : 'Google / Apple .ics · .zip 불러오기'}
+            </Button>
+            <a
+              className={s.extLink}
+              href="https://calendar.google.com/calendar/u/0/r/settings/export"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Google 캘린더 내보내기 열기 <ExternalLink size={13} />
+            </a>
+          </div>
+          <div className={s.pasteRow}>
+            <textarea
+              rows={2}
+              placeholder="Apple 메모·미리 알림에서 복사한 줄을 붙여넣어도 돼요 (예: 2026-08-15 부산 바다, 10월 3일 가을 소풍)"
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+            />
+            <Button variant="pill" type="button" disabled={!paste.trim()} onClick={handlePaste}>
+              줄 불러오기
+            </Button>
+          </div>
+          {insights.highlights.length > 0 && (
+            <div className={s.chips} aria-label="불러온 2026년 주요 순간">
+              {insights.highlights.slice(0, 10).map((e) => (
+                <span key={e.id} className={s.chip}>
+                  <time>{e.date.slice(5)}</time> {e.title}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {notice && (
+        <p className={s.importNotice} role="status">
+          {notice}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function Yearbook({ diary, change, step, go, read, reading, embedded, finish }: Props & Navigation) {
   const reduced = useReducedMotion()
   const page = reading ? questions.length : step
@@ -147,6 +295,7 @@ function Yearbook({ diary, change, step, go, read, reading, embedded, finish }: 
 
   return (
     <section className={s.book} ref={sheet} aria-label="나의 2026 회고록">
+      {!embedded && <MemoryImporter diary={diary} change={change} />}
       <div className={s.paper}>
         <Chapters answers={diary.answers} step={page} go={go} />
         <motion.div

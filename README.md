@@ -4,11 +4,12 @@
 
 ![눈 내린 아듀 우체국](public/atelier/station.webp)
 
-- [편지](https://adieu2026.rhee.life/letters)에서 친구에게 마음을 전하거나 나중에 열 편지를 봉인해요.
-- [미니홈피](https://adieu2026.rhee.life/my-home)에서 작은 방과 내 모습을 꾸미고, 친구에게 보일 사진과 회고를 골라요.
-- [회고](https://adieu2026.rhee.life/review)에서 한 해를 일곱 질문으로 떠올리고 [연말결산](https://adieu2026.rhee.life/diary)으로 남겨요.
+- [롤링페이퍼](https://adieu2026.rhee.life/rolling)에서 링크 한 장으로 친구들과 종이를 돌려쓰며 실시간으로 마음을 나눠요.
+- [편지와 썰매](https://adieu2026.rhee.life/letters)에서 나나 친구에게 편지를 예약하고, 카카오 기프티콘 선물을 3D 산타·루돌프 썰매에 실어 보내요.
+- [2026 회고](https://adieu2026.rhee.life/review)에서 Google·Apple 캘린더와 메모 기록을 불러와 일곱 질문으로 한 해를 엮어요.
+- [2026 엽서 달력](https://adieu2026.rhee.life/postcards)에서 날마다 사진 한 장을 올려 앞뒤로 뒤집는 인터랙티브 엽서를 모아요.
 
-[내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [개발기](docs/devlog.md) · [3D 아틀리에 개발기](docs/atelier-3d-devlog.md) · [프로필·보안 강화 개발기](docs/profile-photo-security-devlog.md) · [인수인계 개발기](docs/handover-2026-12.md)
+[내 계정](https://adieu2026.rhee.life/account) · [내보내기](https://adieu2026.rhee.life/export) · [Blender 작업 원본](art/blender) · [전면 개편 개발기·작업 트래커](docs/overhaul-2026-devlog.md) · [개발기](docs/devlog.md) · [3D 아틀리에 개발기](docs/atelier-3d-devlog.md) · [프로필·보안 강화 개발기](docs/profile-photo-security-devlog.md) · [인수인계 개발기](docs/handover-2026-12.md)
 
 ## 로그인과 기억의 열쇠
 

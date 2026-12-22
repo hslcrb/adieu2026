@@ -414,3 +414,13 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 
 
 
+
+## 50 · 순수 인터랙티브 웹아트 전면 개편 (롤링페이퍼 · 3D 산타 썰매·기프티콘 · 2026 회고 통합 · 엽서 달력)
+
+기존의 다중 페이지 플랫폼(피드·미니홈피·연말결산 탭 중심)을 전면 해체하고, 검증된 종단간 암호화(E2EE) 백엔드(Google `openid` + WebAuthn PRF 패스키 금고 + Cloudflare Durable Objects SQLite)는 100% 유지하면서 **네 점의 순수 인터랙티브 디지털 예술 작품**으로 탈바꿈했다. 상세 의사결정 사유와 단계별 진척도 트래커는 [전면 개편 개발기·작업 트래커](overhaul-2026-devlog.md)에 기록했다.
+
+- **작품 ① 롤링페이퍼 공동 필사지 ([worker/api.ts](../worker/api.ts), [lib/rolling.ts](../lib/rolling.ts), [components/RollingPaper.tsx](../components/RollingPaper.tsx))**: Durable Object에 추가 전용(append-only) `rolling_notes` 테이블과 `/api/rolling/<id>` · `/roll/<id>#<key>` 라우팅을 신설했다. 방 열쇠는 URL 프래그먼트(`#key`)에만 남겨 서버 Zero-Knowledge를 유지하며, 초대 링크를 받은 친구들은 로그인 벽 없이 **필사지 보드**와 **실시간 그룹챗 대화** 두 모드를 오가며 쪽지를 붙이고 답장할 수 있다.
+- **작품 ② 편지와 썰매 · 3D 산타·루돌프 · 카카오 기프티콘 ([art/blender/sleigh.py](../art/blender/sleigh.py), [public/atelier/models/sleigh.glb](../public/atelier/models/sleigh.glb), [components/SantaDeliveryScene.tsx](../components/SantaDeliveryScene.tsx), [lib/gifticon.ts](../lib/gifticon.ts), [components/Letters.tsx](../components/Letters.tsx))**: 예약 편지가 단순 발송 완료 알림으로 끝나지 않도록 산타·루돌프 썰매·선물 상자·밀랍 편지 3D GLB 모델과 Three.js 밤하늘 배달 극장(루돌프 코 광원·별가루·Web Audio 썰매 종소리)을 구축했다. 카카오 기프티콘 이미지는 브라우저에서 EXIF를 제거·압축해 편지와 함께 ECDH 암호화(`maxLetter` 260KB)하며, 수신자는 리본을 풀어 바코드를 확대해 바로 사용할 수 있다.
+- **작품 ③ 2026 한해 회고 통합 임포터 ([lib/import-2026.ts](../lib/import-2026.ts), [components/Review.tsx](../components/Review.tsx))**: Google OAuth `openid` 최소 권한을 깨지 않도록 서버 토큰 대신 브라우저 전용 `.ics`/`.zip`(`fflate`) 파서와 Apple 메모·미리 알림 줄 파서를 구현해 2026년 월별 리듬과 일정을 로컬에서만 불러와 회고록에 엮었다.
+- **작품 ④ 2026 엽서 달력 ([components/PostcardCalendar.tsx](../components/PostcardCalendar.tsx), [lib/diary.ts](../lib/diary.ts))**: 2026년 각 날짜에 사진을 드래그앤드롭하거나 업로드하면 `shrinkPostcard`로 1.4MB 금고에 맞게 최적화해 저장하고, 포인터 3D 원근 틸트와 앞뒤 뒤집기(사진·소인 ↔ 메모·기분·우표)가 가능한 인터랙티브 엽서로 감상할 수 있게 했다.
+- **순수 웹아트 전시실 셸 & 검증 ([components/AtelierGallery.tsx](../components/AtelierGallery.tsx), [components/PageFrame.tsx](../components/PageFrame.tsx), [components/Adieu.tsx](../components/Adieu.tsx), [tests/overhaul.test.ts](../tests/overhaul.test.ts))**: 로그인 후 피드 대신 4개 작품을 여는 전시실 도록(`AtelierGallery`)을 배치하고, `tsc --noEmit`, **128/128 테스트**, `next build`, `worker`, `deploy.mjs --check`를 모두 통과시켜 `main`에 반영했다.

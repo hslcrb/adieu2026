@@ -57,6 +57,20 @@ export type PageData = {
   marks: Sticker[]
   answers: string[]
 }
+export type DailyPostcard = {
+  photo: string
+  caption: string
+  mood?: string
+  stamp?: number
+  updatedAt?: number
+}
+export type RollingRoomRef = {
+  id: string
+  key: string
+  title: string
+  theme?: number
+  createdAt: number
+}
 export type Diary = PageData & {
   homeSelection?: Visibility
   entries: Entry[]
@@ -65,6 +79,8 @@ export type Diary = PageData & {
   step: number
   result?: Share
   home?: Share
+  postcards?: Record<string, DailyPostcard>
+  rollingRooms?: RollingRoomRef[]
 }
 export type Editor = { diary: Diary; change: (p: Partial<Diary>) => void }
 export const fresh: Diary = {
@@ -184,3 +200,18 @@ export async function shrink(file: File) {
   })
   return dataUrl
 }
+
+// Compact daily postcard thumbnail (~14-24KB) so dozens of 2026 daily photos
+// fit comfortably inside the 1.4MB encrypted vault without losing warmth.
+export async function shrinkPostcard(file: File) {
+  const { dataUrl } = await sanitizeImageFile(file, {
+    maxInputBytes: 18 * 1024 ** 2,
+    maxOutputChars: 34000,
+    sides: [540, 420, 340, 260],
+    square: false,
+    webpQuality: 0.78,
+    jpegQuality: 0.74,
+  })
+  return dataUrl
+}
+

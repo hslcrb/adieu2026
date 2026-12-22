@@ -19,27 +19,33 @@ import {
   receiptView,
   timeRemaining,
 } from '../lib/postal-time'
+import dynamic from 'next/dynamic'
 import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
   Clock3,
+  Gift,
   Heart,
   LockKeyhole,
   MailOpen,
   RefreshCw,
   Send,
   Trash2,
+  X,
+  ZoomIn,
 } from 'lucide-react'
 import {
   readMailbox,
   deleteLetter,
+  type GifticonAttachment,
   type InboxLetter,
   readShare,
   prepareLetter,
   postLetter,
   type SealedLetter,
 } from '../lib/vault'
+import { sanitizeGifticon } from '../lib/gifticon'
 import { GoogleLogin } from './member/AccountElements'
 import post from './Postal.module.css'
 import { checkedPage, type PageData } from '../lib/diary'
@@ -51,6 +57,8 @@ import { Typewriter, type Mechanism } from './Typewriter'
 import { Button } from './ui/Button'
 import { CharacterCount } from './ui/Fields'
 import styles from './Letters.module.css'
+
+const SantaDeliveryScene = dynamic(() => import('./SantaDeliveryScene'), { ssr: false })
 
 const bodyLimit = 3000
 const spring = { type: 'spring', stiffness: 410, damping: 33 } as const
@@ -297,6 +305,10 @@ function Compose({
   const [restart, askRestart] = useState(false)
   const [from, setFrom] = useState(defaultFrom)
   const [body, setBody] = useState(defaultText)
+  const [gifticon, setGifticon] = useState<GifticonAttachment | undefined>(undefined)
+  const [giftTitle, setGiftTitle] = useState('')
+  const [giftBusy, setGiftBusy] = useState(false)
+  const giftInputRef = useRef<HTMLInputElement>(null)
   const [phase, step] = useState<'write' | 'check' | 'done'>('write')
   const [busy, setBusy] = useState(false)
   const [error, note] = useState('')
@@ -320,7 +332,7 @@ function Compose({
   const expired = !done && !retrying && !busy && due && !!date
   const dateId = useId()
   const reduce = useReducedMotion()
-  const unsent = !preview && !done && !!body.trim()
+  const unsent = !preview && !done && (!!body.trim() || !!gifticon)
   useEffect(() => {
     if (!unsent) return
     function warn(event: BeforeUnloadEvent) {
@@ -347,6 +359,21 @@ function Compose({
     }
   }, [active, check, done, self, reduce])
 
+  async function onPickGifticon(file?: File) {
+    if (!file) return
+    setGiftBusy(true)
+    note('')
+    try {
+      const cleaned = await sanitizeGifticon(file, { title: giftTitle })
+      setGifticon(cleaned)
+    } catch (err) {
+      note((err as Error).message)
+    } finally {
+      setGiftBusy(false)
+      if (giftInputRef.current) giftInputRef.current.value = ''
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!active || done || sending.current || restart) return
@@ -368,12 +395,21 @@ function Compose({
     setBusy(true)
     try {
       const signer = from.trim() || (self ? '그때의 나' : '익명의 친구')
-      packet.current ??= await prepareLetter(recipient, { from: signer, body: body.trim() }, delivery)
+      const attached = gifticon
+        ? { ...gifticon, ...(giftTitle.trim() ? { title: giftTitle.trim().slice(0, 60) } : {}) }
+        : undefined
+      packet.current ??= await prepareLetter(
+        recipient,
+        { from: signer, body: body.trim(), ...(attached ? { gifticon: attached } : {}) },
+        delivery,
+      )
       await postLetter(packet.current)
       receiptId.current = packet.current.id
       packet.current = null
       setBody('')
       setFrom('')
+      setGifticon(undefined)
+      setGiftTitle('')
       retry(false)
       step('done')
     } catch (e) {
@@ -462,11 +498,19 @@ function Compose({
       </div>
       {done ? (
         <div className={styles.success} role="status">
+          {!preview && (
+            <SantaDeliveryScene
+              mode="dispatch"
+              hasGifticon={!!gifticon}
+              recipientLabel={self ? '미래의 나에게' : name + '에게'}
+              countdownLabel={delivery && !due ? koreaTime(delivery) + ' 도착' : '지금 바로 배달 중'}
+            />
+          )}
           <h3 ref={status} tabIndex={-1}>
             {preview
               ? '마음을 담아 봉인했어요'
               : delivery && !due
-                ? '그날까지 잘 간직할게요'
+                ? '산타와 루돌프가 그날까지 간직하고 날아가요'
                 : '편지가 도착했어요'}
           </h3>
           {preview ? (
@@ -510,6 +554,12 @@ function Compose({
             <strong>{name}에게</strong>
             <br />
             {delivery ? koreaTime(delivery) + ' (한국 시간)' : '지금 바로'}
+            {gifticon && (
+              <>
+                <br />
+                <Gift size={14} /> 기프티콘 선물 동봉됨{giftTitle.trim() ? ` · ${giftTitle.trim()}` : ''}
+              </>
+            )}
           </p>
           <p className={post.warning}>
             {expired
@@ -535,12 +585,65 @@ function Compose({
             )}
             <Button type="submit" busy={busy} busyLabel="봉인 중" disabled={expired} variant="solid">
               <Send size={16} />
-              {retrying ? '접수 다시 확인' : delivery ? '봉인하고 예약하기' : '봉인하고 보내기'}
+              {retrying ? '접수 다시 확인' : delivery ? '썰매에 싣고 예약하기' : '봉인하고 보내기'}
             </Button>
           </div>
         </motion.div>
       ) : (
         <div className={styles.send}>
+          {!preview && (
+            <div className={styles.giftBox}>
+              <div className={styles.giftHead}>
+                <span>
+                  <Gift size={16} /> 카카오 기프티콘 선물 동봉 (선택)
+                </span>
+                <input
+                  ref={giftInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(e) => void onPickGifticon(e.target.files?.[0])}
+                />
+                <Button
+                  type="button"
+                  variant="pill"
+                  disabled={giftBusy || busy}
+                  onClick={() => giftInputRef.current?.click()}
+                >
+                  {giftBusy ? '이미지 정리 중…' : gifticon ? '다른 기프티콘으로 바꾸기' : '기프티콘 이미지 첨부'}
+                </Button>
+              </div>
+              {gifticon ? (
+                <div className={styles.giftPreview}>
+                  <img src={gifticon.image} alt="첨부된 기프티콘 미리보기" />
+                  <div className={styles.giftMeta}>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      placeholder="선물 한마디 (예: 따뜻한 라떼 한 잔)"
+                      value={giftTitle}
+                      onChange={(e) => setGiftTitle(e.target.value)}
+                    />
+                    <small>메타데이터(EXIF)를 제거한 뒤 편지와 함께 종단간 암호화해 보내요</small>
+                    <Button
+                      type="button"
+                      variant="textBtn"
+                      onClick={() => {
+                        setGifticon(undefined)
+                        setGiftTitle('')
+                      }}
+                    >
+                      <X size={14} /> 첨부 빼기
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className={styles.giftHint}>
+                  카카오톡에서 구매한 기프티콘 이미지를 첨부하면, 받는 사람이 리본을 풀어 바로 바코드를 스캔할 수 있어요.
+                </p>
+              )}
+            </div>
+          )}
           {!preview && (
             <div className={post.when}>
               <div className={post.row}>
@@ -572,6 +675,13 @@ function Compose({
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: reduce ? 0 : 0.22 }}
                     >
+                      <SantaDeliveryScene
+                        compact
+                        mode="cruise"
+                        hasGifticon={!!gifticon}
+                        recipientLabel={self ? '미래의 나에게 예약' : name + '에게 예약'}
+                        countdownLabel={delivery && !expired ? koreaTime(delivery) : undefined}
+                      />
                       <input
                         id={dateId}
                         type="datetime-local"
@@ -613,7 +723,7 @@ function Compose({
           )}
           {preview && <small>실제로 보내지 않는 연습용 편지예요</small>}
           <Button type="submit" disabled={restart || expired || (!preview && !body.trim())} variant="solid">
-            <MailOpen /> {preview ? '봉투에 넣어 보기' : timed ? '예약 전 확인' : '보내기 전 확인'}
+            <MailOpen /> {preview ? '봉투에 넣어 보기' : timed ? '썰매 예약 확인' : '보내기 전 확인'}
           </Button>
         </div>
       )}
@@ -1120,6 +1230,14 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
                   </Button>
                 </motion.div>
               )}
+              {scheduled && pending.length > 0 && (
+                <SantaDeliveryScene
+                  mode="orbit"
+                  hasGifticon
+                  recipientLabel={`도착 예정 편지 ${pending.length}통`}
+                  countdownLabel={timeRemaining(pending[0].deliverAt, Math.max(now, mail?.serverTime ?? 0))}
+                />
+              )}
               {scheduled
                 ? pending.map((item) => (
                     <div key={item.id} className={post.locked}>
@@ -1154,7 +1272,10 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
                       }}
                     >
                       <Envelope small />
-                      <span>{item.from || '익명의 친구'}</span>
+                      <span>
+                        {item.from || '익명의 친구'}
+                        {item.gifticon && <Gift size={14} className={styles.inlineGift} aria-label="기프티콘 동봉" />}
+                      </span>
                       <small>
                         {item.deliverAt && <LockKeyhole size={13} aria-label="예약 편지" />}
                         {new Date(item.deliverAt ?? item.createdAt).toLocaleDateString('ko-KR', {

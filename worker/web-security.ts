@@ -5,7 +5,7 @@ const denied = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; for
 export function protectResponse(response: Response, request: Request, shellCsp?: string): Response {
   const path = new URL(request.url).pathname
   const api = /^\/api(?:\/|$)/.test(path)
-  const share = /^\/(?:result|home)\/[\w-]{43}\/?$/.test(path)
+  const share = /^\/(?:result|home|roll)\/[\w-]{43}\/?$/.test(path)
   const wrapped = new Response(response.body, response)
   const headers = wrapped.headers
   headers.set('Cache-Control', api ? 'private, no-store' : 'no-store')

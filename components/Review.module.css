@@ -548,3 +548,151 @@ input.words {
     min-height: 44px;
   }
 }
+
+/* Google / Apple 2026 Memory Importer & Monthly Rhythm */
+.importer {
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.importerBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.importerTitle {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+
+.importerTitle span {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+
+.rhythm {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 6px;
+  height: 52px;
+  align-items: end;
+}
+
+.rhythmCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+
+.rhythmBar {
+  width: 100%;
+  max-width: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: height 0.28s ease;
+}
+
+.rhythmBar[data-empty='true'] {
+  background: var(--line);
+  opacity: 0.45;
+}
+
+.rhythmCol em {
+  font-style: normal;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.importerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.importerDesc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.importerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.extLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pasteRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.pasteRow textarea {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 13.5px;
+  resize: vertical;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.chip time {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.importNotice {
+  margin: 0;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+}

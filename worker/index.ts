@@ -18,7 +18,7 @@ type Env = {
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   if (url.pathname.startsWith('/api/')) return handleApi(request, env.VAULT, env.API_LIMIT, env)
-  if (/^\/(result|home)\/[a-zA-Z0-9_-]{43}\/?$/.test(url.pathname)) {
+  if (/^\/(result|home|roll)\/[a-zA-Z0-9_-]{43}\/?$/.test(url.pathname)) {
     const response = await env.ASSETS.fetch(new URL('/', url).href)
     const headers = new Headers(response.headers)
     headers.set('Cache-Control', 'no-store')

@@ -3,7 +3,8 @@ import { memoryCall, keySession, forgetMemory, lockEpoch, MemoryError } from "./
 import type { MemoryRead } from "./memory-types";
 // Browser encryption. The authenticated server is the source of truth.
 export type Share = { id: string; key: string; version: number };
-export type Letter = { from: string; body: string };
+export type GifticonAttachment = { image: string; title?: string; brand?: string };
+export type Letter = { from: string; body: string; gifticon?: GifticonAttachment; mood?: string };
 export type InboxLetter = Letter & { id: string; createdAt: number; unreadable?: boolean; deliverAt?: number };
 export type VaultState<T> = {
   data: T | null;
@@ -567,13 +568,29 @@ async function letterKey(privateKey: CryptoKey, publicBytes: Bytes, context: str
   return derive(new Uint8Array(bits), context);
 }
 
+const safeGifticonImage = /^data:image\/(jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/;
+
+function validGifticon(gifticon: unknown): gifticon is GifticonAttachment {
+  if (!gifticon || typeof gifticon !== "object" || Array.isArray(gifticon)) return false;
+  const g = gifticon as Record<string, unknown>;
+  return (
+    typeof g.image === "string" &&
+    g.image.length <= 185_000 &&
+    safeGifticonImage.test(g.image) &&
+    (g.title === undefined || (typeof g.title === "string" && g.title.length <= 60)) &&
+    (g.brand === undefined || (typeof g.brand === "string" && g.brand.length <= 40))
+  );
+}
+
 function validLetter(letter: Letter) {
   return (
     typeof letter?.from === "string" &&
     letter.from.length <= 60 &&
     typeof letter.body === "string" &&
     !!letter.body.trim() &&
-    letter.body.length <= 4000
+    letter.body.length <= 4000 &&
+    (letter.gifticon === undefined || validGifticon(letter.gifticon)) &&
+    (letter.mood === undefined || (typeof letter.mood === "string" && letter.mood.length <= 24))
   );
 }
 
@@ -601,7 +618,13 @@ export async function prepareLetter(
   const id = encode(random(16));
   const context = mailContext(publicKey, id, deliverAt);
   const key = await letterKey(ephemeral.privateKey, decode(raw), context);
-  const encrypted = await seal({ from: letter.from, body: letter.body }, key, context);
+  const payloadData: Letter = {
+    from: letter.from,
+    body: letter.body,
+    ...(letter.gifticon ? { gifticon: letter.gifticon } : {}),
+    ...(letter.mood ? { mood: letter.mood } : {}),
+  };
+  const encrypted = await seal(payloadData, key, context);
   const box = encode(join(await exportPublic(ephemeral.publicKey), encrypted));
   return { recipient, id, box, deliverAt };
 }
@@ -626,7 +649,13 @@ async function openLetters(rows: MailRow[], ring: Ring): Promise<InboxLetter[]> 
         const key = await letterKey(privateKey, bytes.subarray(0, 65), context);
         const letter = await open<Letter>(bytes.subarray(65), key, context);
         if (!validLetter(letter)) throw new Error(damaged);
-        return { ...metadata, from: letter.from, body: letter.body };
+        return {
+          ...metadata,
+          from: letter.from,
+          body: letter.body,
+          ...(letter.gifticon ? { gifticon: letter.gifticon } : {}),
+          ...(letter.mood ? { mood: letter.mood } : {}),
+        };
       } catch {
         // One malformed anonymous submission must not block deletion or other letters.
         return { ...metadata, unreadable: true, from: "", body: "손상되어 읽을 수 없는 편지예요" };

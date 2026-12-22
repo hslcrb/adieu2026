@@ -8,11 +8,14 @@ import { Opening, PageFrame } from './PageFrame'
 import { navigate, usePageQuery } from '../lib/use-page-query'
 import { pageOf, pages, returnPath, type Panel } from '../lib/routes'
 import { Button } from './ui/Button'
-import Hero from './Hero'
-import Feed from './Feed'
+import Hero, { Logo } from './Hero'
+import AtelierGallery from './AtelierGallery'
 import Review from './Review'
 import Diary from './Diary'
+import RollingPaperStudio, { RollingRoomCanvas } from './RollingPaper'
+import PostcardCalendar from './PostcardCalendar'
 import { Visitor, Inbox } from './Letters'
+import { ThemeButton } from './Atmosphere'
 import { type Diary as Data, chooseVisibility, fresh, visibility } from '../lib/diary'
 import { readAvatar, removeAvatar, uploadAvatar, type AvatarState } from '../lib/avatar'
 import type { AvatarControls } from './AvatarUploader'
@@ -165,7 +168,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     const target = google ? pendingDestination() : null
     // Shared links and provider returns use the root HTML export. Keep the
     // landing animation out of both, even before the first status response.
-    if (!google && /^\/(home|result)\//.test(location.pathname)) visit(true)
+    if (!google && /^\/(home|result|roll)\//.test(location.pathname)) visit(true)
     try {
       const state = await getAccount()
       if (epoch !== sessionEpoch.current) return
@@ -174,7 +177,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         if (state.friendWindow && state.signedIn) window.close()
         continueLogin.current = !!state.continueWithPasskey
       }
-      visit(/^\/(home|result)\//.test(location.pathname))
+      visit(/^\/(home|result|roll)\//.test(location.pathname))
       set(pageOf(location.pathname))
       setAccount(state)
       const ready = state.mode === 'legacy' || (!!keySession() && keySession()?.vault === state.vault)
@@ -188,7 +191,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         navigate(target.destination, true)
         set(pageOf(location.pathname))
       }
-      visit(/^\/(home|result)\//.test(location.pathname))
+      visit(/^\/(home|result|roll)\//.test(location.pathname))
     }
   }, [initialize])
   useEffect(() => {
@@ -197,7 +200,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       const dest = pageOf(location.pathname)
       set(dest)
       if (account) fail('')
-      visit(/^\/(home|result)\//.test(location.pathname))
+      visit(/^\/(home|result|roll)\//.test(location.pathname))
       if (dirty.current && !blocked.current) void save().catch(() => {})
     }
     const recheck = (e: PageTransitionEvent) => {
@@ -474,7 +477,25 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         {loginError}
       </div>
     ) : null)
-  if (visiting)
+  if (visiting) {
+    const rollMatch = typeof window !== 'undefined' ? /^\/roll\/([\w-]{43})\/?$/.exec(location.pathname) : null
+    if (rollMatch) {
+      const roomKey = location.hash.slice(1)
+      return (
+        <div className="notebook" data-page="rolling">
+          <header className="pageHead">
+            <Logo onHome={() => (location.href = '/')} />
+            <div className="pageExtras">
+              <ThemeButton />
+            </div>
+          </header>
+          <main className="pageBody">
+            {banner}
+            <RollingRoomCanvas roomId={rollMatch[1]} roomKey={roomKey} defaultAuthor={data.name} />
+          </main>
+        </div>
+      )
+    }
     return (
       <>
         {banner}
@@ -496,6 +517,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         )}
       </>
     )
+  }
   // Never mount the public animation while resolving a session, or expose a
   // previously opened feed while a different account is being verified.
   if (!panel && !account && !failure && !starting) return <Opening label="로그인 확인 중" />
@@ -510,7 +532,9 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   // actually update the notebook. Keep sync problems visible on every page.
   const syncAlert = ['offline', 'conflict', 'error'].includes(status)
   const showSync =
-    signedIn && !needsKey && (syncAlert || (!!panel && ['diary', 'review', 'home'].includes(panel)))
+    signedIn &&
+    !needsKey &&
+    (syncAlert || (!!panel && ['diary', 'review', 'home', 'rolling', 'postcards'].includes(panel)))
   const notices = (
     <>
       {warning}
@@ -588,7 +612,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     return (
       <>
         {notices}
-        <Feed diary={data} avatar={avatar?.dataUrl} open={open} />
+        <AtelierGallery diary={data} open={open} />
       </>
     )
   return (
@@ -637,10 +661,14 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
         />
       ) : panel === 'export' ? (
         <Export diary={data} />
+      ) : panel === 'rolling' ? (
+        <RollingPaperStudio {...editor} />
+      ) : panel === 'postcards' ? (
+        <PostcardCalendar {...editor} />
       ) : panel === 'review' ? (
-        <Review {...editor} finish={() => open('diary', '?tab=edit')} />
+        <Review {...editor} finish={() => open('postcards')} />
       ) : panel === 'inbox' ? (
-        <Inbox onHome={() => open('home')} flush={flush} />
+        <Inbox onHome={() => open('rolling')} flush={flush} />
       ) : (
         <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} avatar={avatarControls} />
       )}

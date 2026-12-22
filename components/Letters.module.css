@@ -1206,3 +1206,179 @@ a.summary:focus-visible {
     display: none;
   }
 }
+
+/* Kakao Gifticon attachment & interactive ribbon unwrap card */
+.giftBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+}
+
+.giftHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.giftHead span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.giftHint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+  line-height: 1.55;
+}
+
+.giftPreview {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.giftPreview img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.giftMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.giftMeta input {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 14px;
+}
+
+.giftMeta small {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.giftParcel {
+  margin-top: 6px;
+}
+
+.giftWrapBtn {
+  position: relative;
+  width: 100%;
+  padding: 28px 20px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #c9974c 48%, transparent);
+  background: linear-gradient(135deg, #25463a 0%, #193129 100%);
+  color: #fcf4e3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  box-shadow: 0 18px 34px -22px rgba(0, 0, 0, 0.55);
+}
+
+.giftWrapBtn strong {
+  font-size: 16px;
+  z-index: 1;
+}
+
+.giftWrapBtn span:last-child {
+  font-size: 12.5px;
+  opacity: 0.85;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 244, 227, 0.4);
+  z-index: 1;
+}
+
+.ribbonV,
+.ribbonH {
+  position: absolute;
+  background: linear-gradient(90deg, #b88435, #e6c173, #b88435);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.ribbonV {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 24px;
+  transform: translateX(-50%);
+}
+
+.ribbonH {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 22px;
+  transform: translateY(-50%);
+}
+
+.giftUnwrapped {
+  padding: 18px;
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #1f1b16;
+  border: 1px solid rgba(180, 146, 92, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.giftUnwrappedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.giftUnwrappedHead strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+
+.giftImage {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.giftImageZoomed {
+  width: 100%;
+  max-height: none;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.inlineGift {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: -2px;
+  color: var(--accent);
+}
