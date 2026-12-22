@@ -20,9 +20,6 @@ type AvatarApiReply = {
   box: string | null
   version: number
   generation: number
-  mime?: SafeOutputMime
-  bytes?: number
-  updatedAt?: number
 }
 
 type AvatarEnvelopePayload = {
@@ -30,10 +27,14 @@ type AvatarEnvelopePayload = {
   dataUrl: string
   mime: SafeOutputMime
   bytes: number
+  updatedAt: number
+  pad: string
 }
 
 const utf8 = new TextEncoder()
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 export const maxAvatarDataUrlChars = 145_000
+export const avatarPaddingBucketBytes = 4096
 const maxAvatarInputBytes = 12 * 1024 * 1024
 const avatarSides = [384, 320, 256, 192] as const
 
@@ -45,11 +46,35 @@ function encodeBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-function decodeBase64Url(input: string): Uint8Array<ArrayBuffer> {
+function decodeBase64UrlCanonical(input: string): Uint8Array<ArrayBuffer> {
+  if (typeof input !== 'string' || input.length < 39 || /[^A-Za-z0-9_-]/.test(input)) {
+    throw new Error('열쇠가 맞지 않거나 프로필 사진 자료가 손상되었어요')
+  }
+  // Reject non-canonical aliases with non-zero unused trailing bits.
+  const rest = input.length % 4
+  const last = alphabet.indexOf(input[input.length - 1])
+  if (rest === 1 || (rest === 2 && (last & 15) !== 0) || (rest === 3 && (last & 3) !== 0)) {
+    throw new Error('열쇠가 맞지 않거나 프로필 사진 자료가 손상되었어요')
+  }
   const text = atob(input.replaceAll('-', '+').replaceAll('_', '/'))
   const bytes = new Uint8Array(text.length)
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
   return bytes
+}
+
+// Pad serialized avatar plaintext up to a 4KB bucket boundary so ciphertext length
+// never fingerprints an exact image file size on the wire or in Durable Object SQLite.
+export function buildPaddedAvatarPayload(
+  dataUrl: string,
+  mime: SafeOutputMime,
+  bytes: number,
+  updatedAt = Date.now(),
+): AvatarEnvelopePayload {
+  const base: AvatarEnvelopePayload = { v: 1, dataUrl, mime, bytes, updatedAt, pad: '' }
+  const rawLength = utf8.encode(JSON.stringify(base)).length
+  const remainder = rawLength % avatarPaddingBucketBytes
+  const padChars = remainder === 0 ? 0 : avatarPaddingBucketBytes - remainder
+  return { ...base, pad: '0'.repeat(padChars) }
 }
 
 async function sealLegacyAvatar(
@@ -59,21 +84,25 @@ async function sealLegacyAvatar(
   version: number,
 ): Promise<string> {
   const plain = utf8.encode(JSON.stringify(payload))
-  const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const encrypted = await crypto.subtle.encrypt(
-    {
-      name: 'AES-GCM',
-      iv,
-      additionalData: utf8.encode(`adieu:v1/avatar/${id}/${version}`),
-    },
-    aes,
-    plain,
-  )
-  const out = new Uint8Array(iv.length + encrypted.byteLength)
-  out.set(iv)
-  out.set(new Uint8Array(encrypted), iv.length)
-  return encodeBase64Url(out)
+  try {
+    const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const encrypted = await crypto.subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv,
+        additionalData: utf8.encode(`adieu:v1/avatar/${id}/${version}`),
+      },
+      aes,
+      plain,
+    )
+    const out = new Uint8Array(iv.length + encrypted.byteLength)
+    out.set(iv)
+    out.set(new Uint8Array(encrypted), iv.length)
+    return encodeBase64Url(out)
+  } finally {
+    plain.fill(0)
+  }
 }
 
 async function openLegacyAvatar(
@@ -82,18 +111,24 @@ async function openLegacyAvatar(
   id: string,
   version: number,
 ): Promise<AvatarEnvelopePayload> {
-  const raw = decodeBase64Url(box)
+  const raw = decodeBase64UrlCanonical(box)
   const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt'])
-  const plain = await crypto.subtle.decrypt(
-    {
-      name: 'AES-GCM',
-      iv: raw.subarray(0, 12),
-      additionalData: utf8.encode(`adieu:v1/avatar/${id}/${version}`),
-    },
-    aes,
-    raw.subarray(12),
+  const plain = new Uint8Array(
+    await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: raw.subarray(0, 12),
+        additionalData: utf8.encode(`adieu:v1/avatar/${id}/${version}`),
+      },
+      aes,
+      raw.subarray(12),
+    ),
   )
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain)) as AvatarEnvelopePayload
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain)) as AvatarEnvelopePayload
+  } finally {
+    plain.fill(0)
+  }
 }
 
 async function avatarFetch<T>(
@@ -182,7 +217,7 @@ export async function readAvatar(): Promise<AvatarState | null> {
     generation: reply.generation,
     mime: verified.mime,
     bytes: verified.bytes,
-    updatedAt: reply.updatedAt ?? 0,
+    updatedAt: Number.isSafeInteger(payload.updatedAt) ? payload.updatedAt : 0,
   }
 }
 
@@ -191,12 +226,8 @@ export async function saveAvatarDataUrl(
   expectedVersion?: number,
 ): Promise<AvatarState> {
   const verified = validateSafeImageDataUrl(dataUrl, maxAvatarDataUrlChars)
-  const payload: AvatarEnvelopePayload = {
-    v: 1,
-    dataUrl,
-    mime: verified.mime,
-    bytes: verified.bytes,
-  }
+  const updatedAt = Date.now()
+  const payload = buildPaddedAvatarPayload(dataUrl, verified.mime, verified.bytes, updatedAt)
 
   let version = expectedVersion
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -221,18 +252,10 @@ export async function saveAvatarDataUrl(
       throw new MemoryError('locked')
     }
     try {
-      const saved = await avatarFetch<{
-        version: number
-        generation: number
-        mime: SafeOutputMime
-        bytes: number
-        updatedAt: number
-      }>('PUT', creds, {
+      const saved = await avatarFetch<{ version: number; generation: number }>('PUT', creds, {
         box,
         version,
         generation,
-        mime: verified.mime,
-        bytes: verified.bytes,
       })
       return {
         dataUrl,
@@ -240,7 +263,7 @@ export async function saveAvatarDataUrl(
         generation: saved.generation,
         mime: verified.mime,
         bytes: verified.bytes,
-        updatedAt: saved.updatedAt,
+        updatedAt,
       }
     } catch (error) {
       if ((error as Error).message === 'CONFLICT' && attempt === 0) {

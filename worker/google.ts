@@ -27,7 +27,7 @@ export function authorizationURL(
   const params = new URLSearchParams({
     client_id: client,
     response_type: 'code',
-    scope: 'openid email',
+    scope: 'openid',
     redirect_uri: origin + callbackPath,
     state,
     nonce,

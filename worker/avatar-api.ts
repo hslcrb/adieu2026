@@ -2,34 +2,25 @@ import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-typ
 import { activeSession, hasAccess } from "./auth";
 import type { VaultStorage } from "./storage";
 
-export type AvatarMime = "image/webp" | "image/jpeg";
-
 export type AvatarRecord = {
   box: string;
   version: number;
   generation: number;
-  mime: AvatarMime;
-  bytes: number;
-  updatedAt: number;
 };
 
 export type AvatarCommand =
-  | { op: "avatar-read" | "avatar-delete" }
+  | { op: "avatar-read" | "avatar-delete" | "avatar-retire-legacy" }
   | {
       op: "avatar-write";
       version: number;
       generation: number;
       box: string;
-      mime: AvatarMime;
-      bytes: number;
     };
 
 type Namespace = DurableObjectNamespace<VaultStorage>;
 
 export const maxAvatarPayload = 260_000;
 export const maxAvatarBox = 245_000;
-export const maxAvatarBytes = 160_000;
-const allowedMimes = new Set<AvatarMime>(["image/webp", "image/jpeg"]);
 const forbiddenKeys = new Set(["__proto__", "constructor", "prototype"]);
 
 function json(data: unknown, status = 200) {
@@ -56,18 +47,19 @@ export function hasForbiddenJsonKeys(value: unknown, depth = 0): boolean {
   return false;
 }
 
+// Zero-metadata SQLite schema: store ONLY ciphertext box, CAS version, and vault generation.
+// Plaintext MIME, exact byte size, and upload timestamp stay exclusively inside the E2EE payload.
 export function initializeAvatarStorage(sql: SqlStorage) {
   sql.exec(
-    "CREATE TABLE IF NOT EXISTS avatar (" +
+    "CREATE TABLE IF NOT EXISTS avatar_box (" +
       "slot INTEGER PRIMARY KEY CHECK(slot = 1), " +
       "version INTEGER NOT NULL, " +
       "generation INTEGER NOT NULL, " +
-      "box TEXT NOT NULL, " +
-      "mime TEXT NOT NULL, " +
-      "bytes INTEGER NOT NULL, " +
-      "updatedAt INTEGER NOT NULL" +
+      "box TEXT NOT NULL" +
       ") STRICT",
   );
+  // Drop any earlier schema that stored plaintext avatar metadata columns.
+  sql.exec("DROP TABLE IF EXISTS avatar");
 }
 
 export function runAvatarStorage(sql: SqlStorage, command: AvatarCommand) {
@@ -76,49 +68,43 @@ export function runAvatarStorage(sql: SqlStorage, command: AvatarCommand) {
     case "avatar-read":
       return (
         sql
-          .exec<AvatarRecord>(
-            "SELECT box, version, generation, mime, bytes, updatedAt FROM avatar WHERE slot = 1",
-          )
+          .exec<AvatarRecord>("SELECT box, version, generation FROM avatar_box WHERE slot = 1")
           .toArray()[0] ?? null
       );
     case "avatar-delete":
-      sql.exec("DELETE FROM avatar WHERE slot = 1");
+      sql.exec("DELETE FROM avatar_box WHERE slot = 1");
+      return true;
+    case "avatar-retire-legacy":
+      // After legacy -> sealed migration, erase any legacy (generation 0) avatar
+      // that was encrypted under a server-recoverable legacy key.
+      sql.exec("DELETE FROM avatar_box WHERE slot = 1 AND generation = 0");
       return true;
     case "avatar-write": {
-      const { version, generation, box, mime, bytes } = command;
-      const now = Date.now();
+      const { version, generation, box } = command;
       const result =
         version === 0
           ? sql.exec(
-              "INSERT INTO avatar (slot, version, generation, box, mime, bytes, updatedAt) VALUES (1, 1, ?, ?, ?, ?, ?) ON CONFLICT(slot) DO NOTHING",
+              "INSERT INTO avatar_box (slot, version, generation, box) VALUES (1, 1, ?, ?) ON CONFLICT(slot) DO NOTHING",
               generation,
               box,
-              mime,
-              bytes,
-              now,
             )
           : sql.exec(
-              "UPDATE avatar SET version = version + 1, generation = ?, box = ?, mime = ?, bytes = ?, updatedAt = ? WHERE slot = 1 AND version = ?",
+              "UPDATE avatar_box SET version = version + 1, generation = ?, box = ? WHERE slot = 1 AND version = ?",
               generation,
               box,
-              mime,
-              bytes,
-              now,
               version,
             );
-      if (result.rowsWritten > 0) return { ok: true as const, version: version + 1, updatedAt: now };
+      if (result.rowsWritten > 0) return { ok: true as const, version: version + 1 };
       // Idempotent retry when a previous commit succeeded but the response dropped.
       const existing = sql
-        .exec<{ updatedAt: number }>(
-          "SELECT updatedAt FROM avatar WHERE slot = 1 AND version = ? AND generation = ? AND box = ? AND mime = ? AND bytes = ?",
+        .exec<{ version: number }>(
+          "SELECT version FROM avatar_box WHERE slot = 1 AND version = ? AND generation = ? AND box = ?",
           version + 1,
           generation,
           box,
-          mime,
-          bytes,
         )
         .toArray()[0];
-      if (existing) return { ok: true as const, version: version + 1, updatedAt: existing.updatedAt };
+      if (existing) return { ok: true as const, version: existing.version };
       return { ok: false as const };
     }
   }
@@ -174,8 +160,8 @@ async function readAvatarBody(request: Request) {
   return { status: 200 as const, body: parsed as Record<string, unknown> };
 }
 
-// Dedicated zero-knowledge encrypted profile photo API.
-// The server stores only authenticated ciphertext envelopes and coarse metadata.
+// Dedicated zero-knowledge, zero-metadata encrypted profile photo API.
+// The server stores ONLY the authenticated ciphertext envelope, CAS version, and generation.
 export async function handleAvatarApi(request: Request, namespace: Namespace): Promise<Response> {
   const method = request.method;
   if (method !== "GET" && method !== "PUT" && method !== "DELETE") {
@@ -193,11 +179,16 @@ export async function handleAvatarApi(request: Request, namespace: Namespace): P
     if (!owned || owned !== session.id) return json({ error: 403 }, 403);
   }
 
+  const expectedGeneration = session.mode === "sealed" ? (session.generation ?? 0) : 0;
   const stub = namespace.getByName("avatar:" + session.id);
 
   if (method === "GET") {
     const row = (await stub.execute({ op: "avatar-read" })) as AvatarRecord | null;
     if (!row) return json({ box: null, version: 0, generation: 0 });
+    // Never serve stale-generation ciphertext (e.g., legacy or pre-rotation).
+    if (row.generation !== expectedGeneration) {
+      return json({ box: null, version: row.version, generation: 0 });
+    }
     return json(row);
   }
 
@@ -208,9 +199,13 @@ export async function handleAvatarApi(request: Request, namespace: Namespace): P
 
   const parsed = await readAvatarBody(request);
   if (parsed.status !== 200) return json({ error: parsed.status }, parsed.status);
-  const { box, version, generation, mime, bytes } = parsed.body;
+  const { box, version, generation } = parsed.body;
+  // Reject unexpected extra fields (such as plaintext mime/bytes/updatedAt).
+  const allowedFields = new Set(["box", "version", "generation"]);
+  if (Object.keys(parsed.body).some((k) => !allowedFields.has(k))) {
+    return json({ error: 400 }, 400);
+  }
 
-  const expectedGeneration = session.mode === "sealed" ? (session.generation ?? 0) : 0;
   const minBox = session.mode === "sealed" ? 164 : 39;
 
   if (
@@ -222,12 +217,7 @@ export async function handleAvatarApi(request: Request, namespace: Namespace): P
     Number(version) < 0 ||
     Number(version) >= Number.MAX_SAFE_INTEGER ||
     !Number.isSafeInteger(generation) ||
-    Number(generation) !== expectedGeneration ||
-    typeof mime !== "string" ||
-    !allowedMimes.has(mime as AvatarMime) ||
-    !Number.isSafeInteger(bytes) ||
-    Number(bytes) < 1 ||
-    Number(bytes) > maxAvatarBytes
+    Number(generation) !== expectedGeneration
   ) {
     return json({ error: 400 }, 400);
   }
@@ -237,16 +227,11 @@ export async function handleAvatarApi(request: Request, namespace: Namespace): P
     version: Number(version),
     generation: Number(generation),
     box,
-    mime: mime as AvatarMime,
-    bytes: Number(bytes),
-  })) as { ok: true; version: number; updatedAt: number } | { ok: false };
+  })) as { ok: true; version: number } | { ok: false };
 
   if (!writeResult.ok) return json({ error: 409 }, 409);
   return json({
     version: writeResult.version,
     generation: expectedGeneration,
-    mime,
-    bytes: Number(bytes),
-    updatedAt: writeResult.updatedAt,
   });
 }

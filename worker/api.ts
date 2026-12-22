@@ -147,7 +147,12 @@ export function initializeStorage(sql: SqlStorage) {
 // All related reads and writes are synchronous in one object, with no await
 // between them. Conditional statements protect against stale browser versions.
 export function runStorage(sql: SqlStorage, command: StorageCommand) {
-  if (command.op === "avatar-read" || command.op === "avatar-write" || command.op === "avatar-delete") {
+  if (
+    command.op === "avatar-read" ||
+    command.op === "avatar-write" ||
+    command.op === "avatar-delete" ||
+    command.op === "avatar-retire-legacy"
+  ) {
     return runAvatarStorage(sql, command);
   }
   switch (command.op) {
@@ -175,7 +180,8 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       sql.exec("DELETE FROM letters");
       sql.exec("DELETE FROM scheduled");
       sql.exec("DELETE FROM document");
-      sql.exec("DELETE FROM avatar");
+      sql.exec("DELETE FROM avatar_box");
+      sql.exec("DROP TABLE IF EXISTS avatar");
       return true;
     case "read":
       return sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
