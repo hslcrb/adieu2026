@@ -111,6 +111,7 @@ async function cleanup(ns: Namespace, session: Session) {
       .auth({ op: 'retire', member: id })
       .then((v) => v.ok),
     ns.getByName('vault:' + id).execute({ op: 'retire', mailbox: false }),
+    ns.getByName('avatar:' + id).execute({ op: 'avatar-retire-legacy' }),
     ns.getByName('keyring:' + mailbox).execute({ op: 'retire', mailbox: true }),
   ])
   return answers.every((v) => v === true)

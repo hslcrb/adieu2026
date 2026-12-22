@@ -198,7 +198,27 @@ test('shared mini-home avatar requires explicit opt-in and checkedPage rejects i
   assert.throws(() => checkedPage({ ...onSnap, avatar: 'data:image/webp;base64,' + 'A'.repeat(160_000) }))
 })
 
-test('backend /api/avatar enforces auth, CAS concurrency, generation binding, strict validation, and deletion purge', async () => {
+import {
+  avatarPaddingBucketBytes,
+  buildPaddedAvatarPayload,
+} from '../lib/avatar'
+
+test('avatar plaintext payload is padded to exact 4KB buckets to resist image-size fingerprinting', () => {
+  const p1 = buildPaddedAvatarPayload(toDataUrl('image/webp', makeWebpBytes()), 'image/webp', 32, 1700000000000)
+  const p2 = buildPaddedAvatarPayload(
+    `data:image/webp;base64,${Buffer.from(makeWebpBytes()).toString('base64')}${'A'.repeat(200)}`,
+    'image/webp',
+    182,
+    1700000000000,
+  )
+  const len1 = new TextEncoder().encode(JSON.stringify(p1)).length
+  const len2 = new TextEncoder().encode(JSON.stringify(p2)).length
+  assert.equal(len1 % avatarPaddingBucketBytes, 0)
+  assert.equal(len2 % avatarPaddingBucketBytes, 0)
+  assert.equal(len1, len2)
+})
+
+test('backend /api/avatar enforces zero-metadata storage, auth, CAS concurrency, generation isolation, legacy retirement, and deletion purge', async () => {
   const { ns, stores, close } = makeMemoryNamespace()
   const master = await createMaster()
   try {
@@ -263,86 +283,99 @@ test('backend /api/avatar enforces auth, CAS concurrency, generation binding, st
     assert.equal(empty.status, 200)
     assert.deepEqual(await empty.json(), { box: null, version: 0, generation: 0 })
 
-    // 4. PUT valid encrypted avatar v0 -> v1
+    // 4. Legacy (generation 0) avatar is hidden from sealed GET and purged by avatar-retire-legacy
+    await ns.getByName('avatar:' + vaultId).execute({
+      op: 'avatar-write',
+      version: 0,
+      generation: 0,
+      box: 'A'.repeat(180),
+    })
+    const staleHidden = await handleApi(new Request(origin + '/api/avatar', { headers: authHeaders }), ns)
+    assert.equal(staleHidden.status, 200)
+    assert.deepEqual(await staleHidden.json(), { box: null, version: 1, generation: 0 })
+
+    await ns.getByName('avatar:' + vaultId).execute({ op: 'avatar-retire-legacy' })
+    const afterRetire = await handleApi(new Request(origin + '/api/avatar', { headers: authHeaders }), ns)
+    assert.deepEqual(await afterRetire.json(), { box: null, version: 0, generation: 0 })
+
+    // 5. PUT valid zero-metadata encrypted avatar v0 -> v1
     const box1 = await sealRecord(
       master,
-      { v: 1, dataUrl: toDataUrl('image/webp', makeWebpBytes()), mime: 'image/webp', bytes: 32 },
+      buildPaddedAvatarPayload(toDataUrl('image/webp', makeWebpBytes()), 'image/webp', 32, 1700000000000),
       { vault: vaultId, generation: 1, record: 'avatar', version: 1 },
     )
     const put1 = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box1, version: 0, generation: 1, mime: 'image/webp', bytes: 32 }),
+        body: JSON.stringify({ box: box1, version: 0, generation: 1 }),
       }),
       ns,
     )
     assert.equal(put1.status, 200)
-    const saved1 = (await put1.json()) as { version: number; generation: number; mime: string; bytes: number }
-    assert.equal(saved1.version, 1)
-    assert.equal(saved1.generation, 1)
-    assert.equal(saved1.mime, 'image/webp')
+    const saved1 = (await put1.json()) as Record<string, unknown>
+    assert.deepEqual(saved1, { version: 1, generation: 1 })
 
-    // 5. GET returns stored encrypted avatar
+    // 6. avatar-retire-legacy must NOT delete sealed (generation >= 1) avatar
+    await ns.getByName('avatar:' + vaultId).execute({ op: 'avatar-retire-legacy' })
     const read1 = await handleApi(new Request(origin + '/api/avatar', { headers: authHeaders }), ns)
     assert.equal(read1.status, 200)
-    const readBody = (await read1.json()) as { box: string; version: number }
-    assert.equal(readBody.box, box1)
-    assert.equal(readBody.version, 1)
+    const readBody = (await read1.json()) as Record<string, unknown>
+    assert.deepEqual(readBody, { box: box1, version: 1, generation: 1 })
 
-    // 6. Idempotent retry with identical (version: 0, box1) succeeds
+    // 7. Idempotent retry with identical (version: 0, box1) succeeds
     const retry1 = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box1, version: 0, generation: 1, mime: 'image/webp', bytes: 32 }),
+        body: JSON.stringify({ box: box1, version: 0, generation: 1 }),
       }),
       ns,
     )
     assert.equal(retry1.status, 200)
 
-    // 7. Conflicting CAS write at stale version 0 with different ciphertext -> 409
+    // 8. Conflicting CAS write at stale version 0 with different ciphertext -> 409
     const box2 = await sealRecord(
       master,
-      { v: 1, dataUrl: toDataUrl('image/jpeg', makeJpegBytes()), mime: 'image/jpeg', bytes: 24 },
+      buildPaddedAvatarPayload(toDataUrl('image/jpeg', makeJpegBytes()), 'image/jpeg', 24, 1700000000001),
       { vault: vaultId, generation: 1, record: 'avatar', version: 2 },
     )
     const conflict = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box2, version: 0, generation: 1, mime: 'image/jpeg', bytes: 24 }),
+        body: JSON.stringify({ box: box2, version: 0, generation: 1 }),
       }),
       ns,
     )
     assert.equal(conflict.status, 409)
 
-    // 8. Wrong generation, disallowed MIME, prototype pollution, malformed Content-Length, oversized -> rejected
+    // 9. Reject wrong generation, unexpected plaintext metadata fields, prototype pollution, malformed Content-Length, oversized
     const badGen = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box2, version: 1, generation: 99, mime: 'image/jpeg', bytes: 24 }),
+        body: JSON.stringify({ box: box2, version: 1, generation: 99 }),
       }),
       ns,
     )
     assert.equal(badGen.status, 400)
 
-    const badMime = await handleApi(
+    const extraMeta = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box2, version: 1, generation: 1, mime: 'image/svg+xml', bytes: 24 }),
+        body: JSON.stringify({ box: box2, version: 1, generation: 1, mime: 'image/webp', bytes: 24 }),
       }),
       ns,
     )
-    assert.equal(badMime.status, 400)
+    assert.equal(extraMeta.status, 400)
 
     const protoPollute = await handleApi(
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: `{"__proto__":{"admin":true},"box":"${box2}","version":1,"generation":1,"mime":"image/jpeg","bytes":24}`,
+        body: `{"__proto__":{"admin":true},"box":"${box2}","version":1,"generation":1}`,
       }),
       ns,
     )
@@ -352,7 +385,7 @@ test('backend /api/avatar enforces auth, CAS concurrency, generation binding, st
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json', 'Content-Length': '-10' },
-        body: JSON.stringify({ box: box2, version: 1, generation: 1, mime: 'image/jpeg', bytes: 24 }),
+        body: JSON.stringify({ box: box2, version: 1, generation: 1 }),
       }),
       ns,
     )
@@ -362,13 +395,13 @@ test('backend /api/avatar enforces auth, CAS concurrency, generation binding, st
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json', 'Content-Length': '300000' },
-        body: JSON.stringify({ box: box2, version: 1, generation: 1, mime: 'image/jpeg', bytes: 24 }),
+        body: JSON.stringify({ box: box2, version: 1, generation: 1 }),
       }),
       ns,
     )
     assert.equal(tooLarge.status, 413)
 
-    // 9. DELETE /api/avatar removes avatar, then re-PUT succeeds at version 0
+    // 10. DELETE /api/avatar removes avatar, then re-PUT succeeds at version 0
     const delAvatar = await handleApi(
       new Request(origin + '/api/avatar', { method: 'DELETE', headers: authHeaders }),
       ns,
@@ -381,13 +414,13 @@ test('backend /api/avatar enforces auth, CAS concurrency, generation binding, st
       new Request(origin + '/api/avatar', {
         method: 'PUT',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ box: box1, version: 0, generation: 1, mime: 'image/webp', bytes: 32 }),
+        body: JSON.stringify({ box: box1, version: 0, generation: 1 }),
       }),
       ns,
     )
     assert.equal(rePut.status, 200)
 
-    // 10. Account deletion purges avatar:<vaultId> DO completely
+    // 11. Account deletion purges avatar:<vaultId> DO completely
     const delAccount = await handleApi(
       new Request(origin + '/api/auth/delete', {
         method: 'POST',

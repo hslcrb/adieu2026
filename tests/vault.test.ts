@@ -215,7 +215,7 @@ const begin = async () => {
   const target = new URL((await (await jsonPost("google/start", {})).json()).url);
   nonce = target.searchParams.get("nonce") ?? "";
   assert.ok(nonce);
-  assert.equal(target.searchParams.get("scope"), "openid email");
+  assert.equal(target.searchParams.get("scope"), "openid");
   return target;
 };
 const finish = (state: string) =>
@@ -499,7 +499,7 @@ test("Google checks state and PKCE, restores only its linked key", async () => {
   assert.notEqual(nonce, oldNonce);
   assert.equal(target.origin, "https://accounts.google.com");
   assert.equal(target.searchParams.get("redirect_uri"), origin + "/api/auth/google/callback");
-  assert.equal(target.searchParams.get("scope"), "openid email");
+  assert.equal(target.searchParams.get("scope"), "openid");
   assert.equal(target.searchParams.get("code_challenge_method"), "S256");
   const state = target.searchParams.get("state")!;
   assert.match((await finish(state)).headers.get("Location")!, /ready/);
