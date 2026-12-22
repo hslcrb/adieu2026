@@ -1,17 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
+  Bell,
   Check,
   Copy,
+  Flame,
+  Heart,
   Layers,
+  Mail,
   MessageCircle,
+  PenLine,
   Plus,
   RefreshCw,
   Reply,
   Send,
-  Sparkles,
+  Snowflake,
+  Star,
   Trash2,
 } from 'lucide-react'
 import {
@@ -25,6 +30,8 @@ import {
   type RollingRoomState,
 } from '../lib/rolling'
 import type { Diary, RollingRoomRef } from '../lib/diary'
+import { inkOnlyBody, type RollingInk } from '../lib/rolling-ink'
+import { RollingInkImage, RollingInkPad } from './RollingInk'
 import { Button } from './ui/Button'
 import styles from './RollingPaper.module.css'
 
@@ -44,7 +51,20 @@ const canvasThemes: { id: RollingPaperTheme; label: string }[] = [
   { id: 'rosewood', label: '난로 벽돌' },
 ]
 
-const seals = ['별', '눈송이', '편지', '촛불', '하트', '종'] as const
+const seals = Object.entries({ 별: Star, 눈송이: Snowflake, 편지: Mail, 촛불: Flame, 하트: Heart, 종: Bell })
+
+function NoteMessage({ note }: { note: RollingNote }) {
+  return (
+    <>
+      {note.ink && <RollingInkImage ink={note.ink} label={`${note.author}의 손글씨`} />}
+      {(!note.ink || note.body !== inkOnlyBody) && <p className={styles.noteBody}>{note.body}</p>}
+    </>
+  )
+}
+
+function Snow() {
+  return <span className={styles.snow} aria-hidden="true" />
+}
 
 function formatShortTime(ts: number) {
   return new Intl.DateTimeFormat('ko-KR', {
@@ -72,6 +92,8 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
 
   const [author, setAuthor] = useState(defaultAuthor)
   const [body, setBody] = useState('')
+  const [writingMode, setWritingMode] = useState<'text' | 'ink'>('text')
+  const [ink, setInk] = useState<RollingInk>([])
   const [paper, setPaper] = useState(0)
   const [sticker, setSticker] = useState<string>('별')
   const [replyTo, setReplyTo] = useState<RollingNote | null>(null)
@@ -79,6 +101,13 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
   const [copied, setCopied] = useState(false)
   const [revoking, setRevoking] = useState(false)
   const threadEndRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLFormElement>(null)
+  const hasMessage = writingMode === 'ink' ? ink.length > 0 : body.trim().length > 0
+
+  function reply(note: RollingNote) {
+    setReplyTo(note)
+    composerRef.current?.focus()
+  }
 
   const refresh = useCallback(
     async (silent = false) => {
@@ -123,7 +152,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
 
   async function submitNote(e: React.FormEvent) {
     e.preventDefault()
-    if (!body.trim() || !author.trim() || sending) return
+    if (!hasMessage || !author.trim() || sending) return
     setSending(true)
     setError('')
     try {
@@ -135,7 +164,8 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
       const y = Math.min(88, Math.max(12, 16 + row * 22))
       await postRollingNote(roomId, roomKey, {
         author: author.trim(),
-        body: body.trim(),
+        body: body.trim() || inkOnlyBody,
+        ...(writingMode === 'ink' ? { ink } : {}),
         paper,
         tilt,
         x,
@@ -144,10 +174,11 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         ...(replyTo ? { replyTo: replyTo.author } : {}),
       })
       setBody('')
+      setInk([])
       setReplyTo(null)
       await refresh(true)
       if (mode === 'thread') {
-        requestAnimationFrame(() => threadEndRef.current?.scrollIntoView({ behavior: 'smooth' }))
+        requestAnimationFrame(() => threadEndRef.current?.scrollIntoView())
       }
     } catch (err) {
       setError((err as Error).message)
@@ -173,12 +204,13 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
     )
   }
 
-  return (
+  const canvas = (
     <section className={styles.sheet} data-canvas={room.meta.theme}>
+      <div className={styles.clip} aria-hidden="true" />
       <header className={styles.sheetHead}>
         <div>
           <p className={styles.eyebrow}>
-            E2EE 공동 필사지 · {room.meta.host}의 초대 · {room.notes.length}장의 쪽지
+            {room.meta.host}의 롤링페이퍼 <span aria-hidden="true">/</span> 쪽지 {room.notes.length}장
           </p>
           <h1>{room.meta.title}</h1>
           <p className={styles.prompt}>{room.meta.prompt}</p>
@@ -186,7 +218,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         <div className={styles.sheetTools}>
           <div className={styles.modeSwitch} role="group" aria-label="보기 방식">
             <button type="button" aria-pressed={mode === 'board'} onClick={() => setMode('board')}>
-              <Layers size={15} /> 필사지 보드
+              <Layers size={15} /> 종이 모아보기
             </button>
             <button type="button" aria-pressed={mode === 'thread'} onClick={() => setMode('thread')}>
               <MessageCircle size={15} /> 실시간 대화
@@ -215,7 +247,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
               onClick={() => {
                 if (!window.confirm('이 롤링페이퍼를 닫고 모든 쪽지를 영구 삭제할까요?')) return
                 setRevoking(true)
-                void onRevoke().finally(() => setRevoking(false))
+                void onRevoke().catch((e: Error) => setError(e.message)).finally(() => setRevoking(false))
               }}
             >
               <Trash2 size={15} />
@@ -234,43 +266,44 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         <div className={styles.board} aria-label="롤링페이퍼 보드">
           {room.notes.length === 0 ? (
             <div className={styles.blankSheet}>
-              <Sparkles size={22} />
-              <p>아직 첫 쪽지가 놓이지 않았어요. 아래에서 첫 문장을 남겨 보세요.</p>
+              <Snowflake size={28} aria-hidden="true" />
+              <p>첫 쪽지를 기다리고 있어요.</p>
+              <button type="button" className={styles.replyBtn} onClick={() => composerRef.current?.focus()}>
+                <PenLine size={15} /> 첫 쪽지 쓰기
+              </button>
             </div>
           ) : (
-            room.notes.map((note, idx) => {
+            room.notes.map((note) => {
               const tint = paperTints[note.paper % paperTints.length]
+              const [seal, Seal] = seals.find(([name]) => name === note.sticker) ?? ['별', Star]
               return (
-                <motion.article
+                <article
                   key={note.id}
                   className={styles.noteCard}
-                  initial={{ opacity: 0, y: 14, rotate: note.tilt * 0.6 }}
-                  animate={{ opacity: 1, y: 0, rotate: note.tilt * 0.65 }}
-                  whileHover={{ y: -6, rotate: 0, scale: 1.02 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 24, delay: Math.min(idx * 0.02, 0.25) }}
                   style={{
                     backgroundColor: tint.bg,
                     color: tint.ink,
+                    rotate: `${note.tilt * 0.55}deg`,
                   }}
                 >
                   <span className={styles.tape} style={{ backgroundColor: tint.tape }} aria-hidden="true" />
                   <div className={styles.noteTop}>
-                    <span className={styles.noteSeal}>{note.sticker || '별'}</span>
+                    <Seal className={styles.noteSeal} size={19} role="img" aria-label={seal} />
                     <time>{formatShortTime(note.createdAt)}</time>
                   </div>
                   {note.replyTo && <p className={styles.replyTag}>@{note.replyTo}에게</p>}
-                  <p className={styles.noteBody}>{note.body}</p>
+                  <NoteMessage note={note} />
                   <footer className={styles.noteFoot}>
-                    <strong>{note.author}</strong>
+                    <strong>— {note.author}</strong>
                     <button
                       type="button"
                       className={styles.replyBtn}
-                      onClick={() => setReplyTo(note)}
+                      onClick={() => reply(note)}
                     >
                       <Reply size={13} /> 답장
                     </button>
                   </footer>
-                </motion.article>
+                </article>
               )
             })
           )}
@@ -294,12 +327,12 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
                     <strong>{note.author}</strong>
                     <span>{note.sticker || '별'}</span>
                     <time>{formatShortTime(note.createdAt)}</time>
-                    <button type="button" className={styles.replyBtn} onClick={() => setReplyTo(note)}>
+                    <button type="button" className={styles.replyBtn} onClick={() => reply(note)}>
                       <Reply size={13} /> 답장
                     </button>
                   </div>
                   {note.replyTo && <p className={styles.replyTag}>@{note.replyTo}에게 이어 쓰기</p>}
-                  <p className={styles.noteBody}>{note.body}</p>
+                  <NoteMessage note={note} />
                 </article>
               )
             })
@@ -308,7 +341,23 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         </div>
       )}
 
-      <form className={styles.composer} onSubmit={submitNote}>
+      <form
+        ref={composerRef}
+        tabIndex={-1}
+        aria-label="내 쪽지 쓰기"
+        className={styles.composer}
+        style={{ backgroundColor: paperTints[paper].bg, color: paperTints[paper].ink }}
+        onSubmit={submitNote}
+      >
+        <div className={styles.composerHead}>
+          <h2>내 쪽지 쓰기</h2>
+          <div className={styles.modeSwitch} role="group" aria-label="쪽지 쓰는 방법">
+            <button type="button" aria-pressed={writingMode === 'text'} disabled={sending} onClick={() => setWritingMode('text')}>타이핑</button>
+            <button type="button" aria-pressed={writingMode === 'ink'} disabled={sending} onClick={() => setWritingMode('ink')}>
+              <PenLine size={14} /> 손으로 쓰기
+            </button>
+          </div>
+        </div>
         {replyTo && (
           <div className={styles.replyBanner}>
             <span>
@@ -323,6 +372,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
           <input
             type="text"
             className={styles.authorInput}
+            aria-label="내 이름 또는 별명"
             placeholder="내 이름 또는 별명"
             maxLength={32}
             value={author}
@@ -336,6 +386,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
                 type="button"
                 className={styles.swatch}
                 aria-label={t.name}
+                title={t.name}
                 aria-pressed={paper === i}
                 style={{ backgroundColor: t.bg }}
                 onClick={() => setPaper(i)}
@@ -343,35 +394,47 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
             ))}
           </div>
           <div className={styles.sealPicker} role="group" aria-label="인장 선택">
-            {seals.map((s) => (
+            {seals.map(([name, Seal]) => (
               <button
-                key={s}
+                key={name}
                 type="button"
                 className={styles.sealBtn}
-                aria-pressed={sticker === s}
-                onClick={() => setSticker(s)}
+                aria-label={name}
+                title={name}
+                aria-pressed={sticker === name}
+                onClick={() => setSticker(name)}
               >
-                {s}
+                <Seal size={14} aria-hidden="true" />
               </button>
             ))}
           </div>
         </div>
+        {writingMode === 'ink' && <RollingInkPad ink={ink} onChange={setInk} disabled={sending} />}
         <div className={styles.composerRow}>
           <textarea
             className={styles.bodyInput}
             rows={2}
             maxLength={800}
-            placeholder="서로에게 남길 2026년의 한 문장을 적어 종이에 붙여 보세요"
+            aria-label={writingMode === 'ink' ? '손글씨 내용을 글로 덧붙이기' : '쪽지 내용'}
+            placeholder={writingMode === 'ink' ? '손글씨 내용을 글로 덧붙일 수 있어요 (선택)' : '올해 꼭 전하고 싶었던 말을 적어 보세요.'}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            required
+            disabled={sending}
+            required={writingMode === 'text'}
           />
-          <Button variant="solid" type="submit" disabled={sending || !body.trim() || !author.trim()}>
+          <Button variant="solid" type="submit" disabled={sending || !hasMessage || !author.trim()}>
             <Send size={15} /> {sending ? '붙이는 중' : '종이에 붙이기'}
           </Button>
         </div>
       </form>
     </section>
+  )
+
+  return (
+    <div className={styles.winterDesk}>
+      <Snow />
+      {canvas}
+    </div>
   )
 }
 
@@ -427,12 +490,13 @@ export default function RollingPaperStudio({ diary, change }: StudioProps) {
   }
 
   return (
-    <div className={styles.studio}>
+    <div className={`${styles.winterDesk} ${styles.studio}`}>
+      {creating && <Snow />}
       <aside className={styles.rail}>
         <div className={styles.railHead}>
           <h2>롤링페이퍼</h2>
           <Button variant="pill" onClick={() => setCreating((v) => !v)}>
-            <Plus size={15} /> 새 필사지
+            <Plus size={15} /> 새 종이
           </Button>
         </div>
         <p className={styles.railDesc}>
@@ -462,11 +526,20 @@ export default function RollingPaperStudio({ diary, change }: StudioProps) {
 
       <div className={styles.main}>
         {creating || !activeRoom ? (
-          <form className={styles.createCard} onSubmit={handleCreate}>
-            <p className={styles.eyebrow}>새 롤링페이퍼 펼치기</p>
-            <h3>함께 돌려쓸 종이를 준비해요</h3>
+          <form className={`${styles.sheet} ${styles.createCard}`} data-canvas={theme} onSubmit={handleCreate}>
+            <div className={styles.clip} aria-hidden="true" />
+            <div className={styles.creationIntro}>
+              <div>
+                <p className={styles.eyebrow}>겨울 우체국의 롤링페이퍼</p>
+                <h3>올해의 마음을<br />한 장에 모아요.</h3>
+                <p>종이에 제목을 붙이고 친구들에게 돌려 보세요.</p>
+              </div>
+              <div className={styles.paperSample} aria-hidden="true">
+                <span>올해도 함께라서<br />좋았어!</span><Heart size={22} />
+              </div>
+            </div>
             <label className={styles.field}>
-              <span>필사지 제목</span>
+              <span>종이 제목</span>
               <input
                 type="text"
                 maxLength={60}

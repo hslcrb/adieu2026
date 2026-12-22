@@ -424,3 +424,11 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 - **작품 ③ 2026 한해 회고 통합 임포터 ([lib/import-2026.ts](../lib/import-2026.ts), [components/Review.tsx](../components/Review.tsx))**: Google OAuth `openid` 최소 권한을 깨지 않도록 서버 토큰 대신 브라우저 전용 `.ics`/`.zip`(`fflate`) 파서와 Apple 메모·미리 알림 줄 파서를 구현해 2026년 월별 리듬과 일정을 로컬에서만 불러와 회고록에 엮었다.
 - **작품 ④ 2026 엽서 달력 ([components/PostcardCalendar.tsx](../components/PostcardCalendar.tsx), [lib/diary.ts](../lib/diary.ts))**: 2026년 각 날짜에 사진을 드래그앤드롭하거나 업로드하면 `shrinkPostcard`로 1.4MB 금고에 맞게 최적화해 저장하고, 포인터 3D 원근 틸트와 앞뒤 뒤집기(사진·소인 ↔ 메모·기분·우표)가 가능한 인터랙티브 엽서로 감상할 수 있게 했다.
 - **순수 웹아트 전시실 셸 & 검증 ([components/AtelierGallery.tsx](../components/AtelierGallery.tsx), [components/PageFrame.tsx](../components/PageFrame.tsx), [components/Adieu.tsx](../components/Adieu.tsx), [tests/overhaul.test.ts](../tests/overhaul.test.ts))**: 로그인 후 피드 대신 4개 작품을 여는 전시실 도록(`AtelierGallery`)을 배치하고, `tsc --noEmit`, **128/128 테스트**, `next build`, `worker`, `deploy.mjs --check`를 모두 통과시켜 `main`에 반영했다.
+
+## 51 · 눈 오는 날, 클립보드 위에 한 획
+
+롤링페이퍼를 열면 먼저 금속 클립에 물린 종이 한 장이 보인다. 줄지·도트·민무늬 쪽지가 서로 다른 각도로 붙고, 파스텔 테이프 너머로 종이색이 비친다. 눈은 글이 적힌 면 바깥에서만 내린다. 클립과 종이의 비례를 고를 때 본 제품·작품과 Pinterest 검색 기록, Gaegu 글꼴의 출처는 [롤링페이퍼 디자인 기록](rolling-paper-design.md)에 남겼다.
+
+타이핑은 손글씨체로 보이고, 직접 쓰기는 마우스·터치·펜의 움직임을 획으로 남긴다. [손글씨 입력](../components/RollingInk.tsx)은 최대 500개의 좌표를 종이에 맞춰 저장하고 마지막 획을 되돌릴 수 있게 했다. 손글씨를 읽기 어려운 친구를 위해 문장을 글로 덧붙일 수 있다. 획은 [기존 쪽지](../lib/rolling.ts)의 선택 항목으로 넣어 이전 텍스트 쪽지와 함께 읽고, 가장 큰 획과 800자 설명을 함께 보내도 Worker 요청 한도에 들어가도록 시험했다.
+
+격리된 테스트 방에서 손글씨를 저장하고 다시 열었으며 보드·대화 보기와 390px 화면을 확인했다. 자동 테스트 130개, Next.js 운영 빌드와 전체 타입 검사, Cloudflare 배포 파일 검사까지 통과했다. 정적 페이지는 18개, 배포 자산은 156개다.

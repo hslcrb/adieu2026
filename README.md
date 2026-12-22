@@ -67,8 +67,10 @@ node scripts/deploy.mjs --check
 
 ## 디자인과 자료
 
+[롤링페이퍼 디자인·참고 출처](docs/rolling-paper-design.md)에서 클립보드, 겨울 배경, 한글 손글씨와 직접 쓰기 입력의 작업 기록을 볼 수 있습니다.
+
 [겨울 우체국, 미니룸, CRT 컴퓨터, 기계식 타자기와 소품 3종](art/blender/README.md)은 Blender에서 직접 모델링해 WebGL(Three.js) 실시간 3D 장면으로 구현했습니다. 원본 `.blend`, 웹용 `.glb`, 재질·조명 스크립트까지 함께 공개합니다. 라이트(겨울 낮)·다크(겨울 밤) 테마가 2D 화면과 3D 광원·눈송이 셰이더에 동시에 반영됩니다. 사진첩의 기본 표지는 이 프로젝트를 위해 생성한 추억 사진입니다.
 
-제목과 본문에는 [고운바탕](https://noonnu.cc/font_page/733), 메뉴와 버튼에는 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 씁니다. 두 글꼴은 SIL Open Font License 1.1로 배포하고, 브라우저에서 외부 글꼴 서버에 접속하지 않도록 프로젝트 안에 둡니다. [글자 시편](https://adieu2026.rhee.life/design-system#type)에서 여섯 가지 글자 설정을 비교하고, [피드 예시](https://adieu2026.rhee.life/design-system#feed)에서 가상의 기록으로 화면을 시험할 수 있습니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
+기본 제목과 본문에는 [고운바탕](https://noonnu.cc/font_page/733), 메뉴와 버튼에는 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 씁니다. 두 글꼴은 SIL Open Font License 1.1로 배포하고, 브라우저에서 외부 글꼴 서버에 접속하지 않도록 프로젝트 안에 둡니다. [글자 시편](https://adieu2026.rhee.life/design-system#type)에서 여섯 가지 글자 설정을 비교하고, [피드 예시](https://adieu2026.rhee.life/design-system#feed)에서 가상의 기록으로 화면을 시험할 수 있습니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
 
 [디자인 시스템](https://adieu2026.rhee.life/design-system) · [개인정보처리방침](https://adieu2026.rhee.life/privacy) · [이용약관](https://adieu2026.rhee.life/terms) · [도움말](https://adieu2026.rhee.life/help)

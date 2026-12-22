@@ -86,6 +86,7 @@ test('deployment is main-only with validated CI provenance and static previews h
 
 test('upload manifest has reproducible digests and excludes runtime credentials and obsolete bindings', t => {
   const dir = fixture(t)
+  writeFileSync(join(dir, 'out/handwriting.ttf'), 'font fixture')
   const built = prepareBuild(dir, deploymentMode([], ci), ci)
   const { info, blobs, manifest } = built
   assert.equal(info.commit, ci.WORKERS_CI_COMMIT_SHA)
@@ -94,6 +95,7 @@ test('upload manifest has reproducible digests and excludes runtime credentials 
   assert.equal(info.assetsSha256, createHash('sha256').update(JSON.stringify(info.assets)).digest('hex'))
   assert.ok(manifest['/build-info.json'])
   assert.equal(blobs.get(manifest['/manifest.webmanifest'].hash).type, 'application/manifest+json')
+  assert.equal(blobs.get(manifest['/handwriting.ttf'].hash).type, 'font/ttf')
   assert.ok(!manifest['/_headers'])
   assert.ok(!JSON.stringify(info).includes('build-info.json'))
   assert.deepEqual(prepareBuild(dir, deploymentMode([], ci), ci).info, info)
