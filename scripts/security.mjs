@@ -7,7 +7,7 @@ const headerName = 'Content-Security-Policy'
 const type = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp4': 'video/mp4',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.ico': 'image/x-icon',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary',
 }

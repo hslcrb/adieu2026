@@ -1,5 +1,6 @@
 import { keySession } from './memory-session'
 import type { RollingRoomRef } from './diary'
+import { validRollingInk, type RollingInk } from './rolling-ink'
 
 export type RollingPaperTheme = 'cream' | 'midnight' | 'pine' | 'rosewood'
 
@@ -20,6 +21,7 @@ export type RollingNotePayload = {
   y: number
   sticker?: string
   replyTo?: string
+  ink?: RollingInk
 }
 
 export type RollingNote = RollingNotePayload & {
@@ -161,7 +163,8 @@ function validNote(n: unknown): n is RollingNotePayload {
     o.y >= 0 &&
     o.y <= 100 &&
     (o.sticker === undefined || (typeof o.sticker === 'string' && o.sticker.length <= 24)) &&
-    (o.replyTo === undefined || (typeof o.replyTo === 'string' && o.replyTo.length <= 32))
+    (o.replyTo === undefined || (typeof o.replyTo === 'string' && o.replyTo.length <= 32)) &&
+    (o.ink === undefined || validRollingInk(o.ink))
   )
 }
 
