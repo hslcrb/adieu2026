@@ -216,6 +216,29 @@ export default function HelpPage() {
         <strong>가입 취소</strong>에서 가입 정보를 지울 수 있어요.
       </p>
 
+      <h2>힘든 순간 도움이 필요하거나 위급한 상황인가요?</h2>
+      <p>
+        아듀 2026의 개인 기록과 편지는 종단간 암호화되어 운영자가 내용을 읽거나 자동으로 감시하지 않아요.
+        마음이 무겁거나 긴급한 도움이 필요하다면 아래 무료·24시간 전문 상담 기관에 바로 연락해 주세요.
+      </p>
+      <ul>
+        <li>
+          <strong>자살예방 상담전화</strong>: <strong>109</strong> (24시간 무료 상담)
+        </li>
+        <li>
+          <strong>정신건강 상담전화</strong>: <strong>1577-0199</strong> · <strong>청소년 전화</strong>:{' '}
+          <strong>1388</strong>
+        </li>
+        <li>
+          <strong>긴급 신고</strong>: 경찰 <strong>112</strong> · 소방·응급 <strong>119</strong>
+        </li>
+      </ul>
+      <p>
+        불쾌하거나 위법한 편지를 받았다면 기기에서 열어 본 뒤 <a href="/export">내 기록 내보내기</a>로 내용을
+        보존해 수사기관에 직접 제출할 수 있어요. 위법한 공유 링크의 차단이 필요하다면 해당 공유 주소를
+        운영자에게 신고해 주세요.
+      </p>
+
       <h2>아직 해결되지 않았나요?</h2>
       <p>
         운영자 이호세에게 <a href="mailto:rheehose@rheehose.com">rheehose@rheehose.com</a>으로 어떤 화면에서

@@ -398,6 +398,16 @@ PR `#5`가 `main`(`6366466`)에 머지되자 연결된 **Cloudflare Workers Buil
 - **이미지 무결성 파이프라인 & 프로필 UI ([lib/image-security.ts](../lib/image-security.ts), [components/AvatarUploader.tsx](../components/AvatarUploader.tsx))**: `file.type` 대신 실제 바이너리 매직바이트(JPEG/PNG/WebP/AVIF)를 스니핑해 SVG·HTML·폴리글랏을 차단하고, 픽셀 폭탄(2,500만 화소 상한) 검사와 캔버스 재인코딩으로 EXIF·GPS 메타데이터를 완전히 지운 뒤 출력 바이트 서명까지 재검증한다. 미니홈피 프로필 편집 탭에 드래그·드롭 업로더를 추가했고, 공유 미니홈피에는 명시적 opt-in(`shareAvatar`)을 두어 새 사진 업로드 시 자동 해제되도록 했다.
 - **전 계층 보안 강화**: `@cloudflare` MCP로 점검한 `rhee.life` 존에 120여 개 타 서브도메인이 공존한다는 사실을 바탕으로 [worker/api.ts](../worker/api.ts)가 `Sec-Fetch-Site: same-site` 타 서브도메인 호출과 `Sec-Fetch-Dest` 비정상 요청을 `403`으로 차단하도록 강화했고, JSON 프로토타입 오염 키 거부, 엄격한 `Content-Length` 검증, OAuth 콜백 Rate Limit(`cb:<ip>`)을 적용했다. `COOP`/`CORP`/`X-Permitted-Cross-Domain-Policies`/`Origin-Agent-Cluster` 헤더와 [scripts/security-preflight.mjs](../scripts/security-preflight.mjs)의 DOM XSS 싱크 정적 차단을 추가했고, Cloudflare `rhee.life` 엣지의 Min TLS 1.2 상향·Always Use HTTPS·HSTS 활성화까지 완료했다. 모든 대안 비교와 위협 모델링·판단 과정은 [프로필 사진 암호화 및 보안 강화 개발기](profile-photo-security-devlog.md)에 상세히 기록했다.
 
+## 49 · E2EE 정책 전수 감사, 무메타데이터 아바타·openid 축소, 무백도어·영장·위기신호 원칙
+
+[보안 구조와 한계](security.md)와 [암호문 규격](envelopes.md)을 기준으로 전체 코드를 다시 전수 대조해 기준에 미달한 5가지를 즉시 해소하고, **"서버 운영자도 알 수 없게 하면서 특수 상황(수사기관 요청·범법·위기신호) 시 서버가 열 수 있어야 하는가"** 에 대한 정책과 구현 원칙을 확정했다.
+
+- **아바타 무메타데이터화 & 4KB 버킷 패딩**: 직전 `/api/avatar`가 평문 `mime`·`bytes`·`updatedAt`을 SQLite에 저장하던 미달 지점을 해소해 [worker/avatar-api.ts](../worker/avatar-api.ts)를 `avatar_box(slot, version, generation, box)` 무메타데이터 스키마로 교체하고 요청에 평문 메타데이터가 포함되면 `400`으로 거부한다. [lib/avatar.ts](../lib/avatar.ts)는 평문을 4KB 버킷 단위로 패딩해 정확한 이미지 크기 지문을 완화하고, 레거시 경로에도 `plain.fill(0)` 소거와 정규 Base64URL 검증을 적용했다.
+- **구세대 차단 & 레거시 아바타 자동 파기**: `GET /api/avatar`가 현재 세대와 다른 구암호문을 내려주지 않도록 서버에서 차단하고, [worker/memory-api.ts](../worker/memory-api.ts)의 `cleanup()`에 `avatar-retire-legacy`를 연결해 패스키 금고 전환(`migrate`) 뒤 서버 복호화 가능했던 `generation = 0` 레거시 아바타가 남지 않게 했다.
+- **Google OAuth `openid` 최소 권한 축소**: [docs/security.md](security.md)의 오랜 과제였던 `openid email` 과잉 스코프를 [worker/google.ts](../worker/google.ts)에서 `openid` 단독으로 축소해, 이제 Google로부터 이메일 주소 자체를 전달받지 않는다.
+- **무백도어(Zero-Backdoor) 원칙과 영장·위기신호 정공법 대응**: 암호학적으로 "운영자도 모르게"와 "특수 상황 시 운영자/수사기관이 열 수 있게"는 양립할 수 없으므로 어떤 키 에스크로나 비상 복호화 경로도 두지 않기로 확정했다. 대신 [개인정보처리방침](../app/privacy/page.tsx)과 [보안 문서](security.md)에 적법한 영장 접수 시 제공 가능한 범위(최소 비내용 메타데이터·복호화 불가 암호문 원형)와 불법 공유 링크 즉시 삭제 원칙을 투명하게 명시했고, [도움말](../app/help/page.tsx)에 서버 스캔 없는 24시간 공적 위기 상담 번호(109, 1577-0199, 1388, 112/119)와 수신자 증거 보존(`/export`) 안내를 추가했다. 전수 대조표와 암호학적·법적 추론은 [E2EE 전수 감사 개발기](e2ee-security-audit-devlog.md)에 기록했다.
+
+
 
 
 

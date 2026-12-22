@@ -71,7 +71,7 @@ node scripts/security-preflight.mjs --preview && npm test && npm run typecheck &
 
 아듀 2026은 **Google OAuth 2.0** 단일 로그인과 패스키 기반 종단간 암호화(E2EE) 보관함을 사용한다.
 
-1. **Google Auth Platform**: [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients)에 웹 클라이언트 콜백 URI(`https://adieu2026.rhee.life/api/auth/google/callback`)를 등록하고 `Branding`(홈페이지, `/privacy`, `/terms`)과 `Audience`의 **In production** 게시 상태를 확인한다(범위: `openid email`).
+1. **Google Auth Platform**: [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients)에 웹 클라이언트 콜백 URI(`https://adieu2026.rhee.life/api/auth/google/callback`)를 등록하고 `Branding`(홈페이지, `/privacy`, `/terms`)과 `Audience`의 **In production** 게시 상태를 확인한다(최소 범위: `openid`).
 2. **Cloudflare Workers 등록 (빌드 변수와 런타임 변수 구분)**: 운영 Worker의 **`Settings → Variables and Secrets`** (런타임 전용, `Settings → Build → Build variables and secrets`가 아님!)에 [설정 예시](../.env.example)에 맞춰 `GOOGLE_CLIENT_ID`와 [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) `GOOGLE_CLIENT_SECRET`을 등록한다. 런타임 비밀값을 빌드 변수나 `NEXT_PUBLIC_` 변수로 복사하지 않는다(`scripts/security-preflight.mjs`가 차단한다).
 3. **기존 `VAULT_WRAPPING_KEY` 보존**: 이전 방식 계정이 남아 있으면 기존 `VAULT_WRAPPING_KEY`(64자리 16진수)를 그대로 유지한다. 덮어쓰면 이전 기록의 열쇠를 풀 수 없다. 새 패스키 금고는 이 값을 쓰지 않는다.
 4. **배포 후 점검**: `GET /api/auth/status`의 `googleEnabled`가 `true`인지 확인하고, 실제 Google 로그인·패스키 등록·재열기를 시험한다. G04는 클라이언트 ID/Secret·콜백 URI 불일치, G07은 ID 토큰 검증 실패다. 인증 주소·응답 원문·쿠키·이메일 원문은 로그로 수집하지 않는다.

@@ -78,7 +78,7 @@ export default function Foundations() {
         <p>
           각각 독립적인 32바이트 난수를 씁니다. PKCE의 S256 계산은 verifier로 표시된 43자에 적용해요.
           계정 연결에는 Google이 발급한 고유 번호 sub를 씁니다. 같은 번호는 같은 해시가 되므로 이미 그 번호를 아는 사람은 대조할 수 있습니다.
-          요청 권한은 openid와 email이며 이메일 주소와 Google 토큰을 계정 DB에 별도로 저장하지 않아요.
+          요청 권한은 최소 범위인 openid만 쓰며 이메일 주소와 Google 토큰을 요청하거나 계정 DB에 저장하지 않아요.
         </p>
         <h3>Google의 서명은 어떻게 확인하나요?</h3>
         <p>

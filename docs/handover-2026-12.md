@@ -70,7 +70,8 @@
 
 ## 5. 관련 문서 인덱스
 
-- [docs/devlog.md](devlog.md) — 전체 연대기 개발기 (**43장** 3D 아틀리에, **44~45장** 멀티 인증 실험·감사 기록, **46장** Cloudflare MCP 점검·favicon.ico, **47장** Google 단일 인증 복귀, **48장** 암호화 프로필 사진 및 전 계층 보안 강화)
+- [docs/devlog.md](devlog.md) — 전체 연대기 개발기 (**43장** 3D 아틀리에, **44~45장** 멀티 인증 실험·감사 기록, **46장** Cloudflare MCP 점검·favicon.ico, **47장** Google 단일 인증 복귀, **48장** 암호화 프로필 사진 및 전 계층 보안 강화, **49장** E2EE 전수 감사·무메타데이터·무백도어 원칙)
+- [docs/e2ee-security-audit-devlog.md](e2ee-security-audit-devlog.md) — E2EE 정책 대비 미달·능가 전수 대조표 및 무백도어·영장·위기신호 대응 추론 개발기
 - [docs/profile-photo-security-devlog.md](profile-photo-security-devlog.md) — 암호화 프로필 사진 백엔드 대안 비교, 위협 모델링, 전 계층 보안 강화 추론·판단 개발기
 - [docs/atelier-3d-devlog.md](atelier-3d-devlog.md) — Blender 모델링, 바운딩 박스 버그 수정, Three.js 상호작용 및 라이트/다크 테마 동기화 상세 개발기
 - [docs/deploy.md](deploy.md) — Cloudflare Workers Builds CI/CD 및 Google OAuth 배포 절차
