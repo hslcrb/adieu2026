@@ -29,8 +29,10 @@ function useAction() {
 }
 
 const invitations = {
+  rolling: ['함께 돌려쓰는 롤링페이퍼', 'house'],
   review: ['다시 만난 나의 2026', 'book'],
-  inbox: ['나의 편지함', 'mail'],
+  inbox: ['편지와 산타 썰매', 'mail'],
+  postcards: ['2026 사진 엽서 달력', 'book'],
   home: ['나의 미니홈피', 'house'],
   diary: ['한 해를 담은 연말결산', 'book'],
   key: ['내 계정', 'house'],

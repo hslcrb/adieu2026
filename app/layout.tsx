@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "if(location.pathname==='/'&&new URLSearchParams(location.search).has('adieu_google')||/^\\/(home|result)\\//.test(location.pathname))document.documentElement.dataset.entry='pending';try{document.documentElement.dataset.theme=localStorage.getItem('adieu-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch{document.documentElement.dataset.theme='dark'}",
+              "if(location.pathname==='/'&&new URLSearchParams(location.search).has('adieu_google')||/^\\/(home|result|roll)\\//.test(location.pathname))document.documentElement.dataset.entry='pending';try{document.documentElement.dataset.theme=localStorage.getItem('adieu-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}catch{document.documentElement.dataset.theme='dark'}",
           }}
         />
       </head>

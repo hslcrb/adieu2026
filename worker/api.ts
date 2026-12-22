@@ -10,10 +10,11 @@ import { activeSession, hasAccess, handleAuth, type AuthEnv } from "./auth";
 import type { DurableObjectNamespace, SqlStorage } from "@cloudflare/workers-types";
 import type { VaultStorage } from "./storage";
 
-type Kind = "vault" | "share" | "keyring";
+type Kind = "vault" | "share" | "keyring" | "rolling";
 type Limiter = { limit(input: { key: string }): Promise<{ success: boolean }> };
 const maxDocument = 1_870_000;
-const maxLetter = 36_000;
+const maxLetter = 260_000;
+const maxRollingNote = 16_000;
 const idPattern = /^[A-Za-z0-9_-]{43}$/;
 const blockedApiDests = new Set([
   "document",
@@ -113,6 +114,8 @@ type Namespace = DurableObjectNamespace<VaultStorage>;
 type DocumentRow = { version: number; box: string };
 type LetterRow = { id: string; createdAt: number; box: string; deliverAt: number | null };
 
+type RollingNoteRow = { id: string; createdAt: number; box: string };
+
 export type StorageCommand =
   | { op: "read" | "exists" | "purge" }
   | { op: "freeze"; batch: string; version: number; until: number }
@@ -122,6 +125,9 @@ export type StorageCommand =
   | { op: "post"; id: string; box: string; deliverAt?: number }
   | { op: "list" | "inbox" }
   | { op: "delete"; id: string }
+  | { op: "rolling-read" }
+  | { op: "rolling-post"; id: string; box: string }
+  | { op: "rolling-revoke" }
   | AvatarCommand;
 
 // Each object owns one encrypted document. The mailbox document contains the
@@ -141,6 +147,10 @@ export function initializeStorage(sql: SqlStorage) {
   sql.exec(
     "CREATE TABLE IF NOT EXISTS scheduled (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, deliverAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
   );
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS rolling_notes (id TEXT PRIMARY KEY NOT NULL, createdAt INTEGER NOT NULL, box TEXT NOT NULL) STRICT",
+  );
+  sql.exec("CREATE INDEX IF NOT EXISTS rolling_order ON rolling_notes(createdAt ASC)");
   initializeAvatarStorage(sql);
 }
 
@@ -179,6 +189,7 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       sql.exec("DELETE FROM migration");
       sql.exec("DELETE FROM letters");
       sql.exec("DELETE FROM scheduled");
+      sql.exec("DELETE FROM rolling_notes");
       sql.exec("DELETE FROM document");
       sql.exec("DELETE FROM avatar_box");
       sql.exec("DROP TABLE IF EXISTS avatar");
@@ -274,6 +285,34 @@ export function runStorage(sql: SqlStorage, command: StorageCommand) {
       if (sql.exec("SELECT 1 FROM scheduled WHERE id = ?", command.id).toArray().length) return false;
       sql.exec("DELETE FROM letters WHERE id = ?", command.id);
       return true;
+    case "rolling-read": {
+      const meta = sql.exec<DocumentRow>("SELECT box, version FROM document WHERE slot = 1").toArray()[0] ?? null;
+      if (!meta) return null;
+      const notes = sql
+        .exec<RollingNoteRow>("SELECT id, createdAt, box FROM rolling_notes ORDER BY createdAt ASC")
+        .toArray();
+      return { meta, notes, serverTime: Date.now() };
+    }
+    case "rolling-post": {
+      const { id, box } = command;
+      const now = Date.now();
+      const prior = sql.exec<{ box: string }>("SELECT box FROM rolling_notes WHERE id = ?", id).toArray()[0];
+      if (prior) return prior.box === box ? true : "conflict";
+      if (!sql.exec("SELECT 1 FROM document WHERE slot = 1").toArray().length) return "missing";
+      const quota = sql
+        .exec<{ total: number; recent: number }>(
+          "SELECT COUNT(*) AS total, COUNT(CASE WHEN createdAt > ? THEN 1 END) AS recent FROM rolling_notes",
+          now - 60_000,
+        )
+        .toArray()[0];
+      if (quota.total >= 240 || quota.recent >= 20) return false;
+      sql.exec("INSERT INTO rolling_notes (id, createdAt, box) VALUES (?, ?, ?)", id, now, box);
+      return true;
+    }
+    case "rolling-revoke":
+      sql.exec("DELETE FROM rolling_notes");
+      sql.exec("DELETE FROM document WHERE slot = 1");
+      return true;
   }
 }
 
@@ -319,6 +358,45 @@ async function documentApi(request: Request, namespace: Namespace, kind: Kind, p
   }
   if (!(await stub.execute({ op: "write", box, version }))) throw new InvalidRequest(409);
   return json({ version: version + 1 });
+}
+
+// Collaborative E2EE Rolling Paper room. The room's symmetric key lives only in
+// the URL fragment (#key). Anyone invited with the link can read & append
+// encrypted notes; only the authenticated room owner can update or close it.
+async function rollingApi(request: Request, namespace: Namespace, pathId?: string) {
+  if (!pathId || !idPattern.test(pathId)) throw new InvalidRequest(404);
+  const stub = namespace.getByName("rolling:" + pathId);
+  if (request.method === "GET") {
+    const data = await stub.execute({ op: "rolling-read" });
+    if (!data) throw new InvalidRequest(404);
+    return json(data);
+  }
+  if (request.method === "POST") {
+    const { box, id } = await payload(request, maxRollingNote);
+    if (typeof id !== "string" || !/^[\w-]{22}$/.test(id)) throw new InvalidRequest(400);
+    const result = await stub.execute({ op: "rolling-post", id, box });
+    if (result === "missing") throw new InvalidRequest(404);
+    if (result === "conflict") throw new InvalidRequest(409);
+    if (!result) throw new InvalidRequest(429);
+    return json({ ok: true }, 201);
+  }
+  const id = await ownedId(request, "rolling");
+  if (id !== pathId) throw new InvalidRequest(403);
+  const session = await activeSession(request, namespace);
+  if (!session) throw new InvalidRequest(401);
+  if (!(await hasAccess(session, request))) throw new InvalidRequest(403);
+  if (request.method === "DELETE") {
+    await stub.execute({ op: "rolling-revoke" });
+    return json({ ok: true });
+  }
+  if (request.method === "PUT") {
+    const { box, version } = await payload(request, 16_000);
+    if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER)
+      throw new InvalidRequest(400);
+    if (!(await stub.execute({ op: "write", box, version }))) throw new InvalidRequest(409);
+    return json({ version: version + 1 });
+  }
+  throw new InvalidRequest(405);
 }
 
 async function mailApi(request: Request, namespace: Namespace, pathId?: string) {
@@ -371,7 +449,7 @@ export async function handleApi(
     ) {
       throw new InvalidRequest(403);
     }
-    const parts = /^\/api\/(vault|keyring|share|mail)(?:\/([\w-]+))?$/.exec(url.pathname);
+    const parts = /^\/api\/(vault|keyring|share|mail|rolling)(?:\/([\w-]+))?$/.exec(url.pathname);
 
     if (limiter && (request.method !== "GET" || callback)) {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -383,6 +461,7 @@ export async function handleApi(
     if (url.pathname === "/api/avatar") return await handleAvatarApi(request, namespace);
     if (!parts) throw new InvalidRequest(404);
     if (parts[1] === "mail") return await mailApi(request, namespace, parts[2]);
+    if (parts[1] === "rolling") return await rollingApi(request, namespace, parts[2]);
     return await documentApi(request, namespace, parts[1] as Kind, parts[2]);
   } catch (error) {
     // Never put request contents, credentials or raw database errors in responses/logs.

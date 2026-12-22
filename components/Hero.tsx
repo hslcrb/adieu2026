@@ -110,9 +110,10 @@ function MusicBox() {
   )
 }
 const stops = [
-  { panel: 'inbox', object: 'mail', name: '편지함' },
-  { panel: 'home', object: 'house', name: '미니홈피' },
-  { panel: 'review', object: 'book', name: '올해의 회고' },
+  { panel: 'rolling', object: 'house', name: '롤링페이퍼' },
+  { panel: 'inbox', object: 'mail', name: '편지와 썰매' },
+  { panel: 'review', object: 'book', name: '2026 회고' },
+  { panel: 'postcards', object: 'book', name: '엽서 달력' },
 ] as const
 
 function Star() {
@@ -272,7 +273,7 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
                 active={atOffice}
                 choice={choice}
                 highlighted={hoveredStop}
-                onSelect={(panel) => visit(panel)}
+                onSelect={(panel) => visit(panel === 'home' ? 'rolling' : panel)}
               />
             </div>
             <div className={s.veil} aria-hidden="true" />
@@ -303,10 +304,14 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
                   title={name}
                   data-chosen={choice === panel}
                   className={s.stop}
-                  onMouseEnter={() => setHoveredStop(panel)}
-                  onMouseLeave={() => setHoveredStop((cur) => (cur === panel ? null : cur))}
-                  onFocus={() => setHoveredStop(panel)}
-                  onBlur={() => setHoveredStop((cur) => (cur === panel ? null : cur))}
+                  onMouseEnter={() =>
+                    setHoveredStop(panel === 'inbox' ? 'inbox' : panel === 'rolling' ? 'home' : 'review')
+                  }
+                  onMouseLeave={() => setHoveredStop(null)}
+                  onFocus={() =>
+                    setHoveredStop(panel === 'inbox' ? 'inbox' : panel === 'rolling' ? 'home' : 'review')
+                  }
+                  onBlur={() => setHoveredStop(null)}
                 >
                   <motion.span
                     className={s.icon}

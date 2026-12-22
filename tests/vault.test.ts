@@ -432,7 +432,7 @@ test("input bounds, cross-origin rejection and anonymous mail quotas", async (t)
   const mailbox = "/api/mail/" + publicKey.split(".")[0];
   const options = { method: "POST", headers: { "Content-Type": "application/json" } };
   assert.equal((await fetch(mailbox, { ...options, body: "bad json" })).status, 400);
-  assert.equal((await fetch(mailbox, { ...options, body: "x".repeat(37000) })).status, 413);
+  assert.equal((await fetch(mailbox, { ...options, body: "x".repeat(270000) })).status, 413);
   for (let i = 0; i < 12; i++) {
     const body = JSON.stringify({ id: String(i).padStart(22, "0"), box: "Z".repeat(150) });
     assert.equal((await fetch(mailbox, { ...options, body })).status, 201);
