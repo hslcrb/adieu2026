@@ -74,3 +74,5 @@ node scripts/deploy.mjs --check
 기본 제목과 본문에는 [고운바탕](https://noonnu.cc/font_page/733), 메뉴와 버튼에는 [Pretendard GOV](https://github.com/orioncactus/pretendard)를 씁니다. 두 글꼴은 SIL Open Font License 1.1로 배포하고, 브라우저에서 외부 글꼴 서버에 접속하지 않도록 프로젝트 안에 둡니다. [글자 시편](https://adieu2026.rhee.life/design-system#type)에서 여섯 가지 글자 설정을 비교하고, [피드 예시](https://adieu2026.rhee.life/design-system#feed)에서 가상의 기록으로 화면을 시험할 수 있습니다. 스티커는 자체 제작한 SVG이며 조작 아이콘은 [Lucide](https://lucide.dev/license)를 사용합니다.
 
 [디자인 시스템](https://adieu2026.rhee.life/design-system) · [개인정보처리방침](https://adieu2026.rhee.life/privacy) · [이용약관](https://adieu2026.rhee.life/terms) · [도움말](https://adieu2026.rhee.life/help)
+
+[검색 등록 개념도와 운영 접근 점검](docs/search.md)
