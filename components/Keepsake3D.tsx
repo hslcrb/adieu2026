@@ -1,9 +1,11 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -32,9 +34,8 @@ export function Keepsake3D({ kind, size = 200 }: { kind: KeepsakeKind; size?: nu
       return
     }
     let disposed = false
-    let raf = 0
     const renderer = createRenderer(canvas, true)
-    renderer.setSize(size, size, false)
+    resizeRenderer(renderer, size, size)
     const scene = new THREE.Scene()
     const cfg = framing[kind]
     const cam = new THREE.PerspectiveCamera(cfg.fov, 1, 0.2, 60)
@@ -101,13 +102,13 @@ export function Keepsake3D({ kind, size = 200 }: { kind: KeepsakeKind; size?: nu
     canvas.addEventListener('pointerup', onUp)
 
     const start = performance.now()
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const t = (now - start) / 1000
       const isLight = themeRef.current === 'light'
       hemi.intensity = isLight ? 1.4 : 1.05
       key.intensity = isLight ? 2.1 : 1.75
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const reduce = reducedMotion.matches
       const idle = reduce ? 0 : Math.sin(t * 1.1) * 0.14
       pivot.rotation.y += (idle + spinOffset - pivot.rotation.y) * 0.12
       pivot.position.y = reduce ? 0 : Math.sin(t * 1.8) * 0.04
@@ -115,11 +116,11 @@ export function Keepsake3D({ kind, size = 200 }: { kind: KeepsakeKind; size?: nu
       if (cover) cover.rotation.y += ((hovered ? -0.75 : 0) - cover.rotation.y) * 0.12
       renderer.render(scene, cam)
     }
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
 
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       canvas.removeEventListener('pointerenter', onEnter)
       canvas.removeEventListener('pointerleave', onLeave)
       canvas.removeEventListener('pointerdown', onDown)
@@ -128,7 +129,7 @@ export function Keepsake3D({ kind, size = 200 }: { kind: KeepsakeKind; size?: nu
       disposeScene(scene)
       renderer.dispose()
     }
-  }, [kind, size])
+  }, [kind, size, fallback])
 
   if (fallback) {
     return (

@@ -1,5 +1,4 @@
 'use client'
-import { MemoryKey } from './MemoryKey'
 import { keySession, memoryCall, forgetMemory } from '../lib/memory-session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -9,12 +8,6 @@ import { navigate, usePageQuery } from '../lib/use-page-query'
 import { pageOf, pages, returnPath, type Panel } from '../lib/routes'
 import { Button } from './ui/Button'
 import Hero, { Logo } from './Hero'
-import AtelierGallery from './AtelierGallery'
-import Review from './Review'
-import Diary from './Diary'
-import RollingPaperStudio, { RollingRoomCanvas } from './RollingPaper'
-import PostcardCalendar from './PostcardCalendar'
-import { Visitor, Inbox } from './Letters'
 import { ThemeButton } from './Atmosphere'
 import { type Diary as Data, chooseVisibility, fresh, visibility } from '../lib/diary'
 import { readAvatar, removeAvatar, uploadAvatar, type AvatarState } from '../lib/avatar'
@@ -40,6 +33,17 @@ import {
   type AccountState,
 } from '../lib/account'
 import { Settings, Welcome } from './Member'
+
+const loading = () => <div className="entryWait" role="status" aria-label="화면 여는 중" />
+const MemoryKey = dynamic(() => import('./MemoryKey').then(m => m.MemoryKey), { loading })
+const AtelierGallery = dynamic(() => import('./AtelierGallery'), { loading })
+const Review = dynamic(() => import('./Review'), { loading })
+const Diary = dynamic(() => import('./Diary'), { loading })
+const RollingPaperStudio = dynamic(() => import('./RollingPaper'), { loading })
+const RollingRoomCanvas = dynamic(() => import('./RollingPaper').then(m => m.RollingRoomCanvas), { loading })
+const PostcardCalendar = dynamic(() => import('./PostcardCalendar'), { loading })
+const Visitor = dynamic(() => import('./Letters').then(m => m.Visitor), { loading })
+const Inbox = dynamic(() => import('./Letters').then(m => m.Inbox), { loading })
 
 const Export = dynamic(() => import('./Export'), {
   loading: () => <p className="empty">기록을 모으고 있어요</p>,

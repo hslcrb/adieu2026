@@ -373,7 +373,7 @@ button:disabled {
 .signoff,
 .instant span {
   font:
-    700 23px/1.2 'Pretendard GOV',
+    700 23px/1.2 'Adieu UI', 'Pretendard GOV',
     sans-serif;
   white-space: nowrap;
 }

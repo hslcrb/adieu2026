@@ -25,6 +25,12 @@
   unicode-range: U+AC00-D7A3;
 }
 @font-face {
+  font-family: 'Adieu UI';
+  font-weight: 45 920;
+  font-display: swap;
+  src: url('/fonts/adieu-ui.woff2') format('woff2');
+}
+@font-face {
   font-family: 'Pretendard GOV';
   font-weight: 45 920;
   font-display: swap;
@@ -38,7 +44,7 @@
   --grain: url('/atelier/grain.svg');
   --ivory: #fff7e5;
   --ice: #c2e2d9;
-  --font-ui: 'Pretendard GOV', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+  --font-ui: 'Adieu UI', 'Pretendard GOV', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
   --font-body: 'Gowun First', 'Gowun Batang', 'AppleMyungjo', Batang, var(--font-ui);
   --font-display: var(--font-body);
   --type-display: 400 clamp(36px, min(5.7vw, 8.7svh), 94px)/1.24 var(--font-display);
@@ -235,5 +241,42 @@ input[type='range'] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Keep native scrolling, keyboard navigation and OS overlay scrollbars. */
+@media (forced-colors: none) {
+  :root {
+    --scroll-ink: #92b0ae;
+    --scroll-hover: #f6d49d;
+  }
+  :root[data-theme='light'] {
+    --scroll-ink: #977b5f;
+    --scroll-hover: #24584c;
+  }
+  :root, body * {
+    scrollbar-color: var(--scroll-ink) transparent;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    :root, body * {
+      scrollbar-color: auto;
+    }
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scroll-ink);
+      background-clip: padding-box;
+      border: 3px solid transparent;
+      border-radius: 12px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--scroll-hover);
+      border-width: 2px;
+    }
   }
 }

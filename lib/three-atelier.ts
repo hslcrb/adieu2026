@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { pixelRatio } from './visible-frames'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const loader = new GLTFLoader()
-const gltfCache = new Map<string, Promise<GLTF>>()
+const gltfCache = new Map<string, Promise<THREE.Group>>()
 
 let webglChecked: boolean | null = null
 export function canUseWebGL(): boolean {
@@ -10,7 +11,8 @@ export function canUseWebGL(): boolean {
   if (webglChecked !== null) return webglChecked
   try {
     const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    const gl = canvas.getContext('webgl2')
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
     webglChecked = !!gl
   } catch {
     webglChecked = false
@@ -22,10 +24,16 @@ export function loadAtelierModel(name: string): Promise<THREE.Group> {
   const url = '/atelier/models/' + name + '.glb'
   let pending = gltfCache.get(url)
   if (!pending) {
-    pending = loader.loadAsync(url)
-    gltfCache.set(url, pending)
+    // Drop loader/parser state once decoded. A transient failure must be retryable.
+    pending = loader.loadAsync(url).then(gltf => gltf.scene).catch(error => {
+      if (gltfCache.get(url) === pending) gltfCache.delete(url)
+      throw error
+    })
   }
-  return pending.then((gltf) => gltf.scene.clone(true))
+  gltfCache.delete(url)
+  gltfCache.set(url, pending)
+  if (gltfCache.size > 2) gltfCache.delete(gltfCache.keys().next().value!)
+  return pending.then(scene => scene.clone(true))
 }
 
 let cachedGlow: THREE.CanvasTexture | null = null
@@ -102,9 +110,8 @@ export function createRenderer(canvas: HTMLCanvasElement, alpha = true): THREE.W
     canvas,
     alpha,
     antialias: true,
-    powerPreference: 'high-performance',
+    powerPreference: 'default',
   })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
@@ -113,13 +120,21 @@ export function createRenderer(canvas: HTMLCanvasElement, alpha = true): THREE.W
   return renderer
 }
 
+export function resizeRenderer(renderer: THREE.WebGLRenderer, w: number, h: number, maxRatio = 2) {
+  const ratio = pixelRatio(w, h, maxRatio, 2_400_000)
+  if (renderer.domElement.width !== Math.floor(w * ratio) ||
+      renderer.domElement.height !== Math.floor(h * ratio) || renderer.getPixelRatio() !== ratio) {
+    renderer.setDrawingBufferSize(w, h, ratio)
+  }
+}
+
 export function enhanceAtelierMaterials(root: THREE.Object3D, castShadow = true, receiveShadow = true) {
   const emissiveMaterials: THREE.MeshStandardMaterial[] = []
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return
     obj.castShadow = castShadow
     obj.receiveShadow = receiveShadow
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+    const mats = Array.isArray(obj.material) ? obj.material.slice() : [obj.material]
     for (let i = 0; i < mats.length; i++) {
       const m = mats[i]
       if (m instanceof THREE.MeshStandardMaterial) {
@@ -140,6 +155,7 @@ export function enhanceAtelierMaterials(root: THREE.Object3D, castShadow = true,
 
 export function disposeScene(scene: THREE.Scene) {
   scene.traverse((obj) => {
+    if (obj instanceof THREE.Light) obj.dispose()
     if (obj instanceof THREE.Mesh) {
       obj.geometry?.dispose()
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

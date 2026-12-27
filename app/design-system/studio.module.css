@@ -791,7 +791,6 @@
   .nav nav {
     overflow-x: auto;
     padding: 6px 16px 6px 0;
-    scrollbar-width: none;
     mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
   }
   .nav h2,

@@ -236,7 +236,6 @@
   background-attachment: local;
   font-size: clamp(16px, 2.7cqi, 20px);
   caret-color: var(--red-ink);
-  scrollbar-color: var(--rule) transparent;
   min-height: var(--line-height);
   resize: vertical;
   scroll-margin-top: 70px;

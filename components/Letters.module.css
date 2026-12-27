@@ -630,8 +630,6 @@
   resize: none;
   overflow: auto;
   caret-color: #a33119;
-  scrollbar-width: thin;
-  scrollbar-color: #9e8b7061 transparent;
 }
 
 .mirror {

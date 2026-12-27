@@ -1,10 +1,12 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { Room } from '../lib/miniroom'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -103,10 +105,10 @@ export function MiniRoom3D(props: Props) {
     }
 
     let disposed = false
-    let raf = 0
     const renderer = createRenderer(canvas, false)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x2a1f1a)
+    const background = new THREE.Color(0x2a1f1a)
+    scene.background = background
 
     const baseCamPos = new THREE.Vector3(2.35, 3.65, 7.6)
     const baseLookAt = new THREE.Vector3(-0.05, 1.15, 0.25)
@@ -223,7 +225,7 @@ export function MiniRoom3D(props: Props) {
       if (!parent) return
       const w = Math.max(1, parent.clientWidth)
       const h = Math.max(1, parent.clientHeight)
-      renderer.setSize(w, h, false)
+      resizeRenderer(renderer, w, h)
       cam.aspect = w / h
       cam.updateProjectionMatrix()
     }
@@ -271,6 +273,10 @@ export function MiniRoom3D(props: Props) {
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('click', onClick)
 
+    const computerPos = new THREE.Vector3(1.74, 1.56, 0.55)
+    const computerLook = new THREE.Vector3(1.74, 1.44, -1.1)
+    let lit: boolean | undefined
+    let backdrop: number | undefined
     const curCamPos = baseCamPos.clone()
     const curLookAt = baseLookAt.clone()
     let curCharX = 0
@@ -280,16 +286,17 @@ export function MiniRoom3D(props: Props) {
     let lastTime = performance.now()
     const startTime = lastTime
 
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const dt = Math.min(0.05, (now - lastTime) / 1000)
       lastTime = now
       const t = (now - startTime) / 1000
       const st = stateRef.current
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const reduce = reducedMotion.matches
 
       // Repaint window backdrop at ~15fps
-      if (now - lastBackdropPaint > 66) {
+      if (backdrop !== st.room.backdrop || (!reduce && now - lastBackdropPaint > 66)) {
+        backdrop = st.room.backdrop
         lastBackdropPaint = now
         paintWindowBackdrop(bgCtx, st.room.backdrop, reduce ? 1.5 : t)
         bgTex.needsUpdate = true
@@ -299,12 +306,13 @@ export function MiniRoom3D(props: Props) {
       const winColor = st.room.backdrop === 0 ? 0x9ec4ff : st.room.backdrop === 1 ? 0xffb17c : 0xffe4f0
       winLight.color.setHex(winColor)
       const isLightTheme = st.theme === 'light'
-      scene.background = new THREE.Color(isLightTheme ? 0x3b2c22 : 0x1e1917)
+      background.setHex(isLightTheme ? 0x3b2c22 : 0x1e1917)
       hemi.intensity = (st.light ? 1.05 : 0.45) + (isLightTheme ? 0.25 : 0)
       roomFill.intensity = st.light ? 0.92 : 0.28
       lampPoint.intensity += ((st.light ? 5.2 : 0.0) - lampPoint.intensity) * 0.16
 
-      if (lampShade) {
+      if (lampShade && lit !== st.light) {
+        lit = st.light
         lampShade.traverse((c) => {
           if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshStandardMaterial) {
             c.material.emissiveIntensity = st.light ? 1.85 : 0.05
@@ -379,8 +387,8 @@ export function MiniRoom3D(props: Props) {
       }
 
       // Camera: smoothly zoom right into the desk CRT monitor when computer is clicked!
-      const goalPos = st.zoomingComputer ? new THREE.Vector3(1.74, 1.56, 0.55) : baseCamPos
-      const goalLook = st.zoomingComputer ? new THREE.Vector3(1.74, 1.44, -1.1) : baseLookAt
+      const goalPos = st.zoomingComputer ? computerPos : baseCamPos
+      const goalLook = st.zoomingComputer ? computerLook : baseLookAt
       curCamPos.lerp(goalPos, Math.min(1, dt * (st.zoomingComputer ? 7.5 : 3.5)))
       curLookAt.lerp(goalLook, Math.min(1, dt * (st.zoomingComputer ? 7.5 : 3.5)))
       cam.position.copy(curCamPos)
@@ -389,11 +397,11 @@ export function MiniRoom3D(props: Props) {
       renderer.render(scene, cam)
     }
 
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
 
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       ro.disconnect()
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('click', onClick)

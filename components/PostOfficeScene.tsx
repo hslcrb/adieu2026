@@ -1,10 +1,12 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { Panel } from '../lib/routes'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -110,9 +112,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     }
 
     let disposed = false
-    let raf = 0
     const renderer = createRenderer(canvas, true)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setClearColor(0x000000, 0)
     const scene = new THREE.Scene()
 
@@ -267,6 +267,10 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     let doorTargetAngle = 0
     let envelopeProgress = 0
     let bookOpenAngle = 0
+    const goalPos = new THREE.Vector3()
+    const goalLook = new THREE.Vector3()
+    const center = new THREE.Vector2()
+    const targets: THREE.Object3D[] = []
     const currentCamPos = baseCamPos.clone()
     const currentLookAt = baseLookAt.clone()
     const raycaster = new THREE.Raycaster()
@@ -316,6 +320,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
           const anchor = getAnchor(id)
           node.traverse((child) => {
             if (child instanceof THREE.Mesh) {
+              targets.push(child)
               interactiveMeshes.push({ mesh: child, id, anchor })
             }
           })
@@ -339,7 +344,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       if (!container) return
       const w = Math.max(1, container.clientWidth)
       const h = Math.max(1, container.clientHeight)
-      renderer.setSize(w, h, false)
+      resizeRenderer(renderer, w, h, 1.5)
       cam.aspect = w / h
       // Widen FOV slightly on narrow portrait screens so postbox, post office, and book stay framed
       const aspectRatio = w / h
@@ -359,7 +364,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       if (!interactiveMeshes.length) return null
       raycaster.setFromCamera(pointerNDC, cam)
       const hits = raycaster.intersectObjects(
-        interactiveMeshes.map((e) => e.mesh),
+        targets,
         false,
       )
       if (!hits.length) return null
@@ -376,14 +381,11 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       }
     }
 
+    let pendingPointer: PointerEvent | null = null
     const onPointerMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width && rect.height) {
-        pointerNDC.set(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          -((e.clientY - rect.top) / rect.height) * 2 + 1,
-        )
-      }
+      if (e.pointerType !== 'touch') pendingPointer = e
+    }
+    const updateHover = (e: PointerEvent) => {
       if (stateRef.current.choice) {
         hoveredId = null
         setHover(null)
@@ -404,6 +406,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     }
 
     const onPointerLeave = () => {
+      pendingPointer = null
       hoveredId = null
       setHover(null)
       canvas.style.cursor = 'default'
@@ -459,11 +462,14 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     let settledFrames = 0
 
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const dt = Math.min(0.05, (now - lastTime) / 1000)
       lastTime = now
       const { paused: isPaused, active: isActive, choice: chosen, highlighted: hi, theme: mode } = stateRef.current
       if (!isActive && paintedOnce && stationRoot) return
+      if (pendingPointer) {
+        updateHover(pendingPointer)
+        pendingPointer = null
+      }
       if (mode !== lastRenderedTheme || chosen || hi || hoveredId) {
         settledFrames = 0
         lastRenderedTheme = mode
@@ -597,9 +603,9 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       }
 
       // Camera target: subtle mouse parallax + cinematic dolly-in zoom on click!
-      smoothPointer.lerp(isPaused ? new THREE.Vector2(0, 0) : pointerNDC, Math.min(1, dt * 3.5))
-      const goalPos = baseCamPos.clone()
-      const goalLook = baseLookAt.clone()
+      smoothPointer.lerp(isPaused ? center : pointerNDC, Math.min(1, dt * 3.5))
+      goalPos.copy(baseCamPos)
+      goalLook.copy(baseLookAt)
 
       if (chosen === 'inbox') {
         goalPos.set(-3.0, 2.35, 7.2)
@@ -627,11 +633,11 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       renderer.render(scene, cam)
     }
 
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
 
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       ro.disconnect()
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerleave', onPointerLeave)
@@ -640,7 +646,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       renderer.dispose()
       stationRoot = null
     }
-  }, [])
+  }, [fallback])
 
   if (fallback) {
     return (

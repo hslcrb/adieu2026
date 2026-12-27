@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, type RefObject } from 'react'
+import { pixelRatio } from '../lib/visible-frames'
 import { useTheme } from './Atmosphere'
 
 // The two passes share depth coordinates. Distant pinpoints twinkle above
@@ -115,7 +116,7 @@ export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObjec
     function resize() {
       const w = el.clientWidth,
         h = el.clientHeight
-      const ratio = Math.min(1.6, window.devicePixelRatio)
+      const ratio = pixelRatio(w, h, 1.25, 1_200_000)
       el.width = w * ratio
       el.height = h * ratio
       gl!.viewport(0, 0, el.width, el.height)
