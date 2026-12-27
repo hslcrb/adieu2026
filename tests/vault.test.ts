@@ -1100,3 +1100,24 @@ test("a missing legacy recipient key or corrupt staged copy never replaces the o
   assert.equal((await memoryState()).mode, "legacy");
   assert.deepEqual((await readVault()).data, data);
 });
+
+test("a passkey owner saves a rolling invitation, reads a guest note and closes the room", async t => {
+  const { ClosedRollingRoomError, createRollingRoom, readRollingRoom, postRollingNote, revokeRollingRoom } = await import("../lib/rolling");
+  installCredentials(t, origin);
+  await enroll(await memoryState(), "migrate", nop);
+  const room = await createRollingRoom({ title: "동창회", prompt: "기억나는 날", host: "친구", theme: "cream" });
+  const vault = await readVault();
+  await writeVault({ ...fresh, rollingRooms: [room] }, vault.version);
+  assert.deepEqual((await readVault<Diary>()).data?.rollingRooms, [room]);
+  const session = new Map(cookies);
+  cookies.clear();
+  try {
+    assert.equal((await readRollingRoom(room.id, room.key)).meta.title, "동창회");
+    await postRollingNote(room.id, room.key, { author: "손님", body: "봄 소풍", x: 25, y: 40, tilt: 2, paper: 0 });
+  } finally {
+    for (const [k, v] of session) cookies.set(k, v);
+  }
+  assert.equal((await readRollingRoom(room.id, room.key)).notes[0].body, "봄 소풍");
+  await revokeRollingRoom(room.id, room.key);
+  await assert.rejects(readRollingRoom(room.id, room.key), ClosedRollingRoomError);
+});

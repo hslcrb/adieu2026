@@ -208,6 +208,12 @@ export async function createRollingRoom(input: {
   return { id, key, title: meta.title, createdAt: meta.createdAt }
 }
 
+export class ClosedRollingRoomError extends Error {
+  constructor() {
+    super('닫혔거나 존재하지 않는 롤링페이퍼예요')
+  }
+}
+
 export async function readRollingRoom(id: string, key: string): Promise<RollingRoomState> {
   checkKey(id)
   checkKey(key)
@@ -218,7 +224,7 @@ export async function readRollingRoom(id: string, key: string): Promise<RollingR
     redirect: 'error',
     referrerPolicy: 'strict-origin',
   })
-  if (res.status === 404) throw new Error('닫혔거나 존재하지 않는 롤링페이퍼예요')
+  if (res.status === 404) throw new ClosedRollingRoomError()
   if (!res.ok) throw new Error('롤링페이퍼를 불러오지 못했어요')
   const raw = (await res.json()) as {
     meta: { version: number; box: string }

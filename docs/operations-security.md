@@ -23,7 +23,7 @@ node scripts/security-preflight.mjs && npm test && npm run typecheck && npm run 
 
 1. `main` 외 브랜치에서 사전 검사와 `--check` 모두에 `--preview`를 추가한다. 테스트, 타입 검사, 두 빌드는 운영과 동일하다.
 2. 공개 시연이 필요한 경우에만 별도 계정과 해당 계정에 한정한 토큰을 `ADIEU_PREVIEW_ACCOUNT_ID`, `ADIEU_PREVIEW_API_TOKEN`으로 전달하고 `node scripts/deploy.mjs --preview`를 실행한다. 운영 자격 증명이 함께 주어진 경우 업로드를 거부한다. 자동 주입되는 운영 자격 증명을 분리할 수 없는 환경에서는 프리뷰를 배포하지 않는다.
-3. 프리뷰 대상은 `adieu2026-preview`로 고정된다. 새 정적 파일과 공개 전용 Worker만 사용한다. 운영 Worker의 secret, 일반 환경변수, Durable Object, 인증, 편지함, 공유 발행본을 연결하지 않는다. `/api/*`, `/home/*`, `/result/*`에는 404를 반환한다. 기존 운영 도메인 및 OAuth 콜백을 연결하지 않는다. `noindex`는 접근 제어가 아니므로 공개해도 되는 자료만 사용한다.
+3. 프리뷰 대상은 `adieu2026-preview`로 고정된다. 새 정적 파일과 공개 전용 Worker만 사용한다. 운영 Worker의 secret, 일반 환경변수, Durable Object, 인증, 편지함, 공유 발행본을 연결하지 않는다. `/api/*`, `/home/*`, `/result/*`, `/roll/*`에는 404를 반환한다. 기존 운영 도메인 및 OAuth 콜백을 연결하지 않는다. `noindex`는 접근 제어가 아니므로 공개해도 되는 자료만 사용한다.
 
 ## 응답과 PWA
 

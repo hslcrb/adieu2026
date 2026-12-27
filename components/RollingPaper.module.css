@@ -746,3 +746,23 @@
     animation: none;
   }
 }
+
+.inviteFallback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block: 16px;
+}
+.inviteFallback label {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.inviteFallback input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding-inline: 8px;
+  font-size: 16px;
+}

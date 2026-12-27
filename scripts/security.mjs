@@ -54,7 +54,7 @@ export function scanBytes(bytes, env, isWorker = false) {
   }
   const text = bytes.toString('utf8')
   if (/-----BEGIN (?:[A-Z\d]+ )*PRIVATE KEY-----|GOCSPX-[\w-]{20,}|gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{50,}|eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{20,}|(?:api_token|client_secret|wrapping_key)["']?\s*[:=]\s*["'][\w.-]{16,}/i.test(text) ||
-    /AD26R-[\w-]{30,}|\/(?:result|home)\/[\w-]{43}#[\w-]{43}/.test(text) ||
+    /AD26R-[\w-]{30,}|\/(?:result|home|roll)\/[\w-]{43}#[\w-]{43}/.test(text) ||
     (!isWorker && /VAULT_WRAPPING_KEY|GOOGLE_CLIENT_SECRET|CLOUDFLARE_(?:ACCOUNT_ID|API_TOKEN)|ADIEU_PREVIEW_(?:ACCOUNT_ID|API_TOKEN)/.test(text))) {
     throw new Error('Potential secret or private link in build artifacts')
   }
@@ -71,7 +71,7 @@ function walk(dir, prefix, files) {
     }
     if (entry.isDirectory()) walk(path, key, files)
     else if (entry.isFile() && (key === '/_headers' || Object.hasOwn(type, extname(name)))) {
-      if (/^\/(?:api|result|home|build-info\.json)(?:\/|$)/.test(key)) throw new Error('Reserved route in static assets')
+      if (/^\/(?:api|result|home|roll|build-info\.json)(?:\/|$)/.test(key)) throw new Error('Reserved route in static assets')
       files.set(key, readFileSync(path))
     } else throw new Error('Unexpected file type in static assets')
   }
@@ -148,7 +148,7 @@ export function generateHeaders(template, files, preview) {
 
 const previewScript = Buffer.from([
   'export default { async fetch(request, env) {',
-  '  if (/^\\/(api|result|home)(\\/|$)/.test(new URL(request.url).pathname)) {',
+  '  if (/^\\/(api|result|home|roll)(\\/|$)/.test(new URL(request.url).pathname)) {',
   "    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' } })",
   '  }',
   '  return env.ASSETS.fetch(request)',
@@ -206,7 +206,7 @@ export function prepareBuild(root, mode, env) {
     _headers: headers,
     html_handling: 'auto-trailing-slash',
     not_found_handling: '404-page',
-    run_worker_first: ['/api/*', '/result/*', '/home/*'],
+    run_worker_first: ['/api/*', '/result/*', '/home/*', '/roll/*'],
   }
   const metadata = {
     main_module: 'worker.mjs',

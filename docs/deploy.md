@@ -65,7 +65,7 @@ node scripts/security-preflight.mjs && npm test && npm run typecheck && npm run 
 node scripts/security-preflight.mjs --preview && npm test && npm run typecheck && npm run build && npm run worker && node scripts/deploy.mjs --check --preview
 ```
 
-검토한 프리뷰를 실제로 공개할 때의 배포 명령은 `node scripts/deploy.mjs --preview`다. 이 대상은 `/api/*`, `/home/*`, `/result/*`에 404를 반환한다. 로그인과 패스키 등록, 편지와 공유 링크 시험은 공개 프리뷰에서 진행할 수 없다. 검색 색인 제외 설정은 접근을 차단하지 않으므로 공개할 수 있는 자료만 넣는다.
+검토한 프리뷰를 실제로 공개할 때의 배포 명령은 `node scripts/deploy.mjs --preview`다. 이 대상은 `/api/*`, `/home/*`, `/result/*`, `/roll/*`에 404를 반환한다. 로그인과 패스키 등록, 편지와 공유 링크 시험은 공개 프리뷰에서 진행할 수 없다. 검색 색인 제외 설정은 접근을 차단하지 않으므로 공개할 수 있는 자료만 넣는다.
 
 ## Worker 런타임과 로그인
 

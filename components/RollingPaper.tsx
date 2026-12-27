@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
-  Check,
-  Copy,
   Flame,
   Heart,
   Layers,
@@ -20,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import {
+  ClosedRollingRoomError,
   createRollingRoom,
   postRollingNote,
   readRollingRoom,
@@ -32,6 +31,7 @@ import {
 import type { Diary, RollingRoomRef } from '../lib/diary'
 import { inkOnlyBody, type RollingInk } from '../lib/rolling-ink'
 import { RollingInkImage, RollingInkPad } from './RollingInk'
+import { CopyButton } from './ui/CopyButton'
 import { Button } from './ui/Button'
 import styles from './RollingPaper.module.css'
 
@@ -98,7 +98,9 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
   const [sticker, setSticker] = useState<string>('별')
   const [replyTo, setReplyTo] = useState<RollingNote | null>(null)
   const [sending, setSending] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [showInvite, setShowInvite] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const latestRead = useRef(0)
   const [revoking, setRevoking] = useState(false)
   const threadEndRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLFormElement>(null)
@@ -111,16 +113,22 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
 
   const refresh = useCallback(
     async (silent = false) => {
+      const request = ++latestRead.current
       if (!silent) setSyncing(true)
       try {
         const next = await readRollingRoom(roomId, roomKey)
+        if (request !== latestRead.current) return
         setRoom(next)
-        setError('')
+        setLoadError('')
       } catch (e) {
-        setError((e as Error).message)
+        if (request !== latestRead.current) return
+        if (e instanceof ClosedRollingRoomError) setRoom(null)
+        setLoadError((e as Error).message)
       } finally {
-        setLoading(false)
-        setSyncing(false)
+        if (request === latestRead.current) {
+          setLoading(false)
+          setSyncing(false)
+        }
       }
     },
     [roomId, roomKey],
@@ -128,27 +136,42 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
 
   useEffect(() => {
     setLoading(true)
-    void refresh(false)
-    const id = window.setInterval(() => {
-      if (!document.hidden) void refresh(true)
-    }, 5500)
-    return () => window.clearInterval(id)
+    void refresh()
+    return () => {
+      latestRead.current++
+    }
   }, [refresh])
+
+  const hasRoom = !!room
+  useEffect(() => {
+    if (!hasRoom) return
+    let cancelled = false
+    let timer: number
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (!cancelled && !document.hidden) timer = window.setTimeout(poll, 5500)
+    }
+    async function poll() {
+      await refresh(true)
+      schedule()
+    }
+    const wake = () => {
+      window.clearTimeout(timer)
+      if (!document.hidden) void poll()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [hasRoom, refresh])
 
   const shareHref = useMemo(() => {
     if (typeof window === 'undefined') return ''
     return rollingUrl(roomId, roomKey)
   }, [roomId, roomKey])
-
-  async function copyInvite() {
-    try {
-      await navigator.clipboard.writeText(shareHref)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setError('주소를 복사하지 못했어요. 주소창에서 직접 복사해 주세요')
-    }
-  }
 
   async function submitNote(e: React.FormEvent) {
     e.preventDefault()
@@ -199,7 +222,9 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
     return (
       <div className={styles.emptyBox}>
         <h2>롤링페이퍼를 열 수 없어요</h2>
-        <p>{error || '주소가 잘못되었거나 이미 닫힌 방이에요'}</p>
+        <p role="alert">{roomKey ? loadError : '친구가 보낸 링크를 끝까지 복사해 주세요.'}</p>
+        {roomKey && <Button variant="pill" disabled={syncing} onClick={() => void refresh()}>다시 열기</Button>}
+        <a className="pill" href="/">아듀 우체국으로</a>
       </div>
     )
   }
@@ -224,10 +249,9 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
               <MessageCircle size={15} /> 실시간 대화
             </button>
           </div>
-          <Button variant="pill" onClick={copyInvite}>
-            {copied ? <Check size={15} /> : <Copy size={15} />}
-            {copied ? '초대 링크 복사됨' : '친구에게 돌리기'}
-          </Button>
+          <CopyButton value={shareHref} onFallback={() => setShowInvite(true)}>
+            초대 링크 복사
+          </CopyButton>
           <button
             type="button"
             className={styles.iconBtn}
@@ -256,6 +280,16 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         </div>
       </header>
 
+      {showInvite && (
+        <div className={styles.inviteFallback}>
+          <label>
+            아래 주소 전체를 복사해 친구에게 보내 주세요.
+            <input aria-label="초대 주소" readOnly autoFocus value={shareHref} onFocus={e => e.target.select()} />
+          </label>
+          <Button variant="pill" onClick={() => setShowInvite(false)}>닫기</Button>
+        </div>
+      )}
+      {loadError && <p className={styles.error} role="alert">{loadError}</p>}
       {error && (
         <p className={styles.error} role="alert">
           {error}

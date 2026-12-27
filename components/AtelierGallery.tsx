@@ -2,6 +2,7 @@
 
 import { ArrowUpRight } from 'lucide-react'
 import type { Diary } from '../lib/diary'
+import { AppLink } from './ui/AppLink'
 import { Keepsake } from './Keepsake'
 import type { ArtPanel, Panel } from '../lib/routes'
 import { PageHeader, PageFooter } from './PageFrame'
@@ -64,6 +65,17 @@ export default function AtelierGallery({ diary, open }: Props) {
             </button>
           ))}
         </section>
+        <nav className={styles.personal} aria-label="내 기록과 공유">
+          <AppLink href="/diary?tab=share" go={() => open('diary', '?tab=share')}>
+            연말결산 공유 <ArrowUpRight size={16} aria-hidden="true" />
+          </AppLink>
+          <AppLink href="/my-home" go={() => open('home')}>
+            미니홈피 <ArrowUpRight size={16} aria-hidden="true" />
+          </AppLink>
+          <AppLink href="/export" go={() => open('export')}>
+            내보내기 <ArrowUpRight size={16} aria-hidden="true" />
+          </AppLink>
+        </nav>
       </main>
       <PageFooter />
     </div>

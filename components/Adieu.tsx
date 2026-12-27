@@ -234,7 +234,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   useEffect(() => {
     if (panel) document.title = pages[panel].title + ' · 아듀 2026'
     else if (visiting) document.title = '친구의 2026 · 아듀 2026'
-    else document.title = signedIn ? '피드 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
+    else document.title = signedIn ? '나의 2026년 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
     window.scrollTo({ top: 0, behavior: 'instant' })
     document.querySelector<HTMLElement>('.pageTitle h1, main h1[tabindex="-1"]')?.focus({ preventScroll: true })
   }, [panel, visiting, signedIn, showFeed])
@@ -668,7 +668,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       ) : panel === 'review' ? (
         <Review {...editor} finish={() => open('postcards')} />
       ) : panel === 'inbox' ? (
-        <Inbox onHome={() => open('rolling')} flush={flush} />
+        <Inbox onHome={() => open('home')} flush={flush} />
       ) : (
         <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} avatar={avatarControls} />
       )}

@@ -110,6 +110,22 @@ test('upload manifest has reproducible digests and excludes runtime credentials 
   assert.throws(() => prepareBuild(dir, deploymentMode([], ci), ci))
 })
 
+test('all invitation URLs reach the Worker and stay closed on preview', async t => {
+  const dir = fixture(t)
+  const prod = prepareBuild(dir, deploymentMode([], ci), ci)
+  const safe = prepareBuild(dir, deploymentMode(['--preview'], preview), preview)
+  const worker = await import('data:text/javascript;base64,' + safe.script.toString('base64'))
+  for (const route of ['result', 'home', 'roll']) {
+    const prefix = '/' + route + '/'
+    assert.ok(prod.config.run_worker_first.includes(prefix + '*'), prefix)
+    assert.ok(safe.config.run_worker_first.includes(prefix + '*'), prefix)
+    const url = 'https://example.test' + prefix + 'a'.repeat(43)
+    const response = await worker.default.fetch(new Request(url), {})
+    assert.equal(response.status, 404)
+    assert.throws(() => scanBytes(Buffer.from(url + '#' + 'b'.repeat(43)), {}))
+  }
+})
+
 test('leak checks fail without printing artifact contents', () => {
   const value = 'not-a-real-token-' + 'z'.repeat(16)
   assert.throws(() => scanBytes(Buffer.from(value), { CLOUDFLARE_API_TOKEN: value }), (error: Error) =>
@@ -146,7 +162,7 @@ test('private responses preserve redirect status and all cookies, share document
   assert.match(redirect.headers.get('Cache-Control')!, /no-store/)
   assert.equal(redirect.headers.get('Referrer-Policy'), 'no-referrer')
   const shell = "script-src 'self' " + source('shell')
-  for (const path of ['result', 'home']) {
+  for (const path of ['result', 'home', 'roll']) {
     const share = protectResponse(new Response('shell'), new Request(origin + '/' + path + '/' + 'a'.repeat(43)), shell)
     assert.equal(share.headers.get('Content-Security-Policy'), shell)
     assert.match(share.headers.get('Cache-Control')!, /no-store/)
@@ -192,7 +208,7 @@ test('no private request is intercepted and only bare-home network errors return
     return result
   }
   for (const path of [
-    '/api/vault', '/api/auth/google/callback?state=example', '/api/mail', '/result/item', '/home/item',
+    '/api/vault', '/api/auth/google/callback?state=example', '/api/mail', '/result/item', '/home/item', '/roll/item',
     '/account', '/diary', '/calendar', '/review', '/letters', '/my-home', '/export', '/index.html',
     '/?adieu_google=ready', '/#id', 'https://other.example.test/',
   ]) assert.equal(attempt(path), undefined)

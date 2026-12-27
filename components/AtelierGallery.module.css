@@ -67,3 +67,23 @@
   .plate { grid-template-columns: min(22vw, 110px) 1fr auto; padding-block: 18px; }
   .copy { font-size: 14px; line-height: 1.55; }
 }
+
+.personal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(14px, 3vw, 36px);
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.personal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+  color: var(--accent);
+  font: var(--type-action);
+}
+.personal a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
