@@ -679,21 +679,17 @@
 
 /* Low-power browsers without WebGL still get snow and a pause control. */
 .hero canvas[data-paper-snow] {
+  height: calc(100% + 228px);
+  top: -228px;
   background:
-    radial-gradient(circle at 21% 37%, #fff9 1px, transparent 1.9px) 0 0 / 117px 171px,
+    radial-gradient(circle at 21% 37%, #fff9 1px, transparent 1.9px) 0 0 / 117px 114px,
     radial-gradient(circle at 61% 48%, #fff7 1.5px, transparent 2.6px) 0 0 / 239px 228px,
-    radial-gradient(circle at 43% 29%, #fff9 0.8px, transparent 1.2px) 0 0 / 83px 114px;
-  animation: papersnow 14s linear infinite;
+    radial-gradient(circle at 43% 29%, #fff9 0.8px, transparent 1.2px) 0 0 / 83px 76px;
+  animation: papersnow 10s linear infinite;
 }
 @keyframes papersnow {
-  to {
-    background-position:
-      117px 342px,
-      239px 912px,
-      83px 228px;
-  }
+  to { transform: translateY(228px); }
 }
-
 
 @media (max-width: 400px) {
   .header { padding: 12px 3vw; }

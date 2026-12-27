@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, type RefObject } from 'react'
-import { pixelRatio } from '../lib/visible-frames'
+import { leanGraphics, pixelRatio } from '../lib/visible-frames'
 import { useTheme } from './Atmosphere'
 
 // The two passes share depth coordinates. Distant pinpoints twinkle above
@@ -54,6 +54,10 @@ export function Snowfall({ paused, parent }: { paused: boolean; parent: RefObjec
   useEffect(() => {
     const el = ref.current!,
       root = parent.current!
+    if (leanGraphics()) {
+      el.toggleAttribute('data-paper-snow', true)
+      return
+    }
     const gl = el.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true })
     el.toggleAttribute('data-paper-snow', !gl)
     if (!gl) return

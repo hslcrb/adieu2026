@@ -1,6 +1,6 @@
 'use client'
-
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { leanGraphics } from '../lib/visible-frames'
 import s from './MemoryField.module.css'
 
 // Original year.webp print order. Centers and widths are percentages.
@@ -31,7 +31,7 @@ function MemoryField({ paused }: { paused: boolean }) {
 
   useEffect(() => {
     const root = field.current!
-    const videos = root.querySelectorAll('video')
+    const videos = leanGraphics() ? [] : root.querySelectorAll('video')
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
     const fine = window.matchMedia('(hover: hover) and (pointer: fine)')
     let inView = false
