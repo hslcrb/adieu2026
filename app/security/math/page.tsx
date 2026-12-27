@@ -1,4 +1,5 @@
-import type { Metadata } from 'next'
+import PublicSchema from '../../../components/PublicSchema'
+import { publicMetadata } from '../../../lib/public-pages'
 import { ArrowLeft } from 'lucide-react'
 import SecurityShell from '../SecurityShell'
 import Postmark from '../Postmark'
@@ -10,10 +11,7 @@ import InkTest from './InkTest'
 import { specimen } from './specimen'
 import s from './math.module.css'
 
-export const metadata: Metadata = {
-  title: '기록을 잠그는 수학 · 아듀 2026',
-  description: '예제 기록의 한 비트를 바꾸고 검증해 보세요. 로그인 서명과 패스키, HKDF, AES-GCM, 편지의 타원곡선 계산을 실제 저장 형식과 함께 살펴봅니다.',
-}
+export const metadata = publicMetadata('/security/math')
 
 function Example() {
   const { inputs, lines } = specimen()
@@ -64,6 +62,7 @@ function Example() {
 export default function MathPage() {
   return (
     <SecurityShell>
+      <PublicSchema path="/security/math" />
       <div className={s.manual}>
         <header className={s.cover}>
           <a href="/security"><ArrowLeft size={16} aria-hidden="true" /> 그림으로 보는 보호 안내</a>

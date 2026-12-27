@@ -1,10 +1,13 @@
+import PublicSchema from '../../components/PublicSchema'
+import { publicMetadata } from '../../lib/public-pages'
 import Guide from '../../components/Guide'
 
-export const metadata = { title: '이용약관 · Adieu 2026' }
+export const metadata = publicMetadata('/terms')
 
 export default function TermsPage() {
   return (
     <Guide title="이용약관" subtitle="2026년 12월 16일부터 적용합니다">
+      <PublicSchema path="/terms" />
       <h2>1. 함께 쓰는 공간</h2>
       <p>
         아듀 2026은 이호세가 운영하는 무료 연말 회고 서비스입니다. 한 해의 기억을 돌아보고, 미니홈피를 꾸미고,

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "postbuild": "node scripts/check-search.mjs",
     "worker": "esbuild worker/index.ts --bundle --format=esm --external:cloudflare:* --outfile=dist/worker.mjs",
     "typecheck": "tsc --noEmit",
     "pretest": "node scripts/security-preflight.mjs",

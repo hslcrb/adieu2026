@@ -1,14 +1,31 @@
+import PublicSchema from '../../components/PublicSchema'
+import { publicMetadata } from '../../lib/public-pages'
 import Guide from '../../components/Guide'
 
-export const metadata = { title: '도움말 · Adieu 2026' }
+export const metadata = publicMetadata('/help')
+
+const answers = [
+  { question: '아듀 2026은 무료인가요?', answer: '네. 만 14세 이상이라면 무료로 이용할 수 있어요. 회고 질문과 사용 안내는 로그인 없이 읽을 수 있어요.', href: '/guides/review', label: '연말 회고 질문과 예시' },
+  { question: '롤링페이퍼를 쓰는 친구도 가입해야 하나요?', answer: '초대 링크를 받은 친구는 가입하지 않고 쪽지를 읽고 쓸 수 있어요. 종이를 만드는 사람은 Google 계정으로 로그인해야 해요.', href: '/guides/rolling-paper', label: '종이 만들기와 초대 방법' },
+  { question: '내 생일에 맞춰 편지를 받을 수 있나요?', answer: '편지함에서 미래의 나에게 편지를 쓰고 생일 날짜와 시각을 한국 시간으로 예약하세요. 예약을 마치면 수정하거나 취소할 수 없어요.', href: '/guides/letters', label: '편지 예약 방법과 예시' },
+]
 
 export default function HelpPage() {
   return (
     <Guide title="도움말" subtitle="첫 기록을 남기는 순간부터, 나와 친구에게 편지가 닿을 때까지">
+      <PublicSchema path="/help" answers={answers} />
+      <h2 id="faq">자주 묻는 질문</h2>
+      {answers.map(({ question, answer, href, label }) => (
+        <section key={href}>
+          <h3>{question}</h3>
+          <p>{answer}</p>
+          <p><a href={href}>{label}</a></p>
+        </section>
+      ))}
       <p>
         <a href="/security">내 기록을 누가 읽을 수 있는지 그림으로 보기</a>
       </p>
-      <h2>어디서 시작하나요?</h2>
+      <h2 id="start">어디서 시작하나요?</h2>
       <p>
         Google 로고가 있는 <strong>로그인</strong>을 누르고 앞으로도 쓸 내 Google 계정을 선택하세요. 처음
         로그인하면 아듀 계정이 자동으로 만들어져요. 만 14세부터 이용할 수 있어요.
@@ -125,7 +142,7 @@ export default function HelpPage() {
         비밀번호는 보내지 마세요.
       </p>
 
-      <h2>친구에게 무엇이 보이나요?</h2>
+      <h2 id="sharing">친구에게 무엇이 보이나요?</h2>
       <p>
         연말결산의 <a href="/diary?tab=share">공유</a>나 미니홈피의{' '}
         <a href="/my-home?room=share">친구 초대</a>를 열고 보여 줄 답변과 사진을 고르세요. 이름과 표지,
@@ -145,7 +162,7 @@ export default function HelpPage() {
         <li>공유를 멈추려면 해당 페이지에서 링크를 닫으세요. 닫기 전에 저장된 사본은 회수되지 않아요.</li>
       </ul>
 
-      <h2>나에게도 편지를 보낼 수 있나요?</h2>
+      <h2 id="letters">나에게도 편지를 보낼 수 있나요?</h2>
       <p>
         편지함에서 <a href="/letters?view=self">미래의 나에게</a>를 눌러 보세요. 편지를 열어 보고 싶은 날과
         시각을 한국 시간으로 정하세요. 친구에게 보내려면 친구가 보내 준 미니홈피나 회고 페이지의 전체 주소를
@@ -158,7 +175,7 @@ export default function HelpPage() {
         주세요.
       </p>
 
-      <h2>예약한 편지는 언제 열리나요?</h2>
+      <h2 id="delivery">예약한 편지는 언제 열리나요?</h2>
       <p>
         나에게 쓴 편지도 친구에게 받은 편지도 예약한 시각까지 암호화된 채 서버에 보관돼요. 서버 시계를
         기준으로 배달 시각이 되면 편지함에서 열 수 있어요. 휴대폰 시계를 바꿔도 일찍 열리지는 않아요.
@@ -192,7 +209,7 @@ export default function HelpPage() {
         내보낸 뒤 큰 사진을 줄여 보세요.
       </p>
 
-      <h2>한 해를 파일로 간직하고 싶어요</h2>
+      <h2 id="export">한 해를 파일로 간직하고 싶어요</h2>
       <p>
         <strong>내 계정</strong>에서 <a href="/export">내 기록 내보내기</a>를 누르면 인쇄할 PDF, 인터넷 없이
         읽을 HTML, 노트에 옮길 MD, 다른 도구로 가공할 JSON을 고를 수 있어요. ZIP에는 여러 형식과 사진, 스티커,

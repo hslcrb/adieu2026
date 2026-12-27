@@ -1,10 +1,13 @@
+import PublicSchema from '../../components/PublicSchema'
+import { publicMetadata } from '../../lib/public-pages'
 import Guide from '../../components/Guide'
 
-export const metadata = { title: '개인정보처리방침 · Adieu 2026' }
+export const metadata = publicMetadata('/privacy')
 
 export default function PrivacyPage() {
   return (
     <Guide title="개인정보처리방침" subtitle="2026년 12월 16일부터 적용합니다">
+      <PublicSchema path="/privacy" />
       <p>
         <a href="/security">내 기록은 누가 볼 수 있나요?</a> 보관함과 공유 링크, 편지와 내려받은 파일의 차이를
         그림으로 살펴보세요. <a href="/security/math">기록을 잠그는 수학</a>에서는 예제의 한 비트를
