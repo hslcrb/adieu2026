@@ -31,14 +31,64 @@ flowchart TD
 | AEO | 질문과 그에 대한 직접적인 답을 같은 문단이나 섹션에 둔다. FAQ 구조화 데이터는 보이는 답변과 일치시킨다. |
 | GEO | 인용할 수 있는 원문과 고유 주소, 근거와 제한 사항을 제공한다. AI 검색 서비스가 실제로 인용할지는 서비스마다 다르다. |
 
-## 두 콘솔에 등록하는 순서
+## 인증값은 어디서 받나요?
 
-1. [Google Search Console](https://search.google.com/search-console/welcome)에서 URL 접두어 속성으로 `https://adieu2026.rhee.life/`를 선택한다. HTML 태그 방식에서 `google-site-verification`의 공개 `content` 값을 확인한다. 이미 상위 도메인 속성에서 소유권이 확인됐다면 먼저 해당 계정의 권한을 살펴본다.
-2. [네이버 서치어드바이저](https://searchadvisor.naver.com/console/board)에서 같은 사이트를 등록하고 HTML 태그 방식의 `naver-site-verification` 값을 확인한다.
-3. Cloudflare Workers Builds의 운영 **빌드 변수**에 각각 `GOOGLE_SITE_VERIFICATION`, `NAVER_SITE_VERIFICATION`을 넣은 뒤 운영 빌드를 실행한다. 두 값은 독립적이다. 태그 전체, 로그인 코드, 쿠키, OAuth 비밀값은 넣지 않는다. 소유권 부여로 이어지므로 승인한 계정이 발급한 값만 사용한다.
-4. `python3 scripts/check-public-access.py`로 운영 첫 HTML에 해당 태그가 들어갔는지 확인한다. 콘솔이 발급한 값과 일치하는지 확인하고 각 콘솔에서 소유권 확인을 완료한다. 재검증을 위해 태그를 유지한다.
-5. Google의 **색인 생성 → Sitemaps**에서 접두어 아래 `sitemap.xml`을 제출한다. 네이버의 **요청 → 사이트맵 제출**에는 `https://adieu2026.rhee.life/sitemap.xml`을 입력한다. 이미 등록됐다면 처리 상태와 오류를 먼저 확인한다.
-6. 첫 화면과 [회고 질문](https://adieu2026.rhee.life/guides/review), [롤링페이퍼 안내](https://adieu2026.rhee.life/guides/rolling-paper), [예약 편지 안내](https://adieu2026.rhee.life/guides/letters)를 URL 검사에서 확인한다. 개인 기록과 실제 초대 주소는 제출하지 않는다.
+아듀만 관리한다면 Google은 **도메인 속성 + Cloudflare TXT**, 네이버는 **HTML 태그**로 등록하는 방법을 권한다. Google에서 HTML 태그를 받고 싶다면 도메인 대신 **URL 접두어**를 선택한다. Google 방식 두 개를 모두 진행할 필요는 없다.
+
+| 방식 | 등록 화면에 입력할 값 | 복사할 부분 | 적용 위치 |
+| --- | --- | --- | --- |
+| [Google 도메인](https://search.google.com/search-console/welcome) | `adieu2026.rhee.life` | `google-site-verification=`으로 시작하는 **한 줄 전체** | Cloudflare DNS의 TXT 레코드 |
+| [Google URL 접두어](https://search.google.com/search-console/welcome) | `https://adieu2026.rhee.life/` | `google-site-verification` 태그의 `content` 값 | Workers Builds의 `GOOGLE_SITE_VERIFICATION` |
+| [네이버 웹마스터 도구](https://searchadvisor.naver.com/console/board) | `https://adieu2026.rhee.life` | `naver-site-verification` 태그의 `content` 값 | Workers Builds의 `NAVER_SITE_VERIFICATION` |
+
+인증값은 관리할 계정으로 로그인해서 받는다. 계정별 값이므로 제삼자가 발급한 값을 대신 올리면 그 사람에게 소유권을 줄 수 있다. 비밀번호, 일회용 로그인 코드, 쿠키, API 키는 필요하지 않다.
+
+### Google 도메인 속성을 Cloudflare DNS로 확인하기
+
+1. [Search Console](https://search.google.com/search-console/welcome)에 로그인한다. 처음이면 속성 유형 선택 화면이 열린다. 기존 사용자라면 왼쪽 위 속성 목록을 열고 **속성 추가**를 누른다. 이미 인증된 속성이 있으면 해당 속성의 **설정 → 소유권 확인**에서 상태부터 확인한다.
+2. **도메인**에 `adieu2026.rhee.life`만 입력하고 **계속**을 누른다. 프로토콜과 마지막 슬래시는 빼고 입력한다. 이 속성은 이 호스트와 그 하위 도메인의 모든 프로토콜을 포함한다. 다른 서비스까지 관리할 의도가 없다면 상위 도메인 `rhee.life`를 선택하지 않는다.
+3. DNS 인증 화면에서 **TXT**를 선택하고 **복사**를 누른다. 제공업체 자동 연결이 먼저 나오면 **다른 방법으로 확인** 또는 DNS 제공업체 목록의 일반 수동 설정을 선택한다. Cloudflare 연결을 직접 승인하는 자동 인증 절차를 마쳤다면 같은 레코드를 수동으로 더 추가할 필요가 없다.
+4. 수동 설정은 [Cloudflare 대시보드](https://dash.cloudflare.com/)에서 **rhee.life → DNS → Records → Add record**를 연다. 아래 표대로 새 레코드를 저장한다. 기존 AAAA, MX, TXT 레코드는 그대로 둔다.
+
+| Cloudflare 입력란 | 설정 |
+| --- | --- |
+| Type | `TXT` |
+| Name | `adieu2026` (저장 후 이름은 `adieu2026.rhee.life`) |
+| Content | Google이 발급한 `google-site-verification=…` 한 줄 전체. 따옴표를 직접 붙이지 않는다. |
+| TTL | Auto |
+
+5. [공개 DNS의 TXT 조회](https://dns.google/resolve?name=adieu2026.rhee.life&type=TXT)에서 `Answer`의 `data`에 발급값이 보이는지 확인한다. 응답에 아직 없으면 전파 후 다시 조회한다. `@`는 이 영역에서 `rhee.life`를 뜻하므로 이 서브도메인 방식에는 쓰지 않는다.
+6. Search Console으로 돌아가 **확인**을 누른다. 소유권이 확인되면 레코드를 유지한다. 수동 TXT 등록에는 앱 빌드나 배포가 필요 없다.
+
+[Google 소유권 확인 안내](https://support.google.com/webmasters/answer/9008080?hl=ko) · [Google의 인증값 발급 및 확인 원리](https://developers.google.com/site-verification/v1/getting_started) · [Cloudflare DNS 레코드 추가 안내](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/)
+
+### Google HTML 태그 받기
+
+1. [Search Console](https://search.google.com/search-console/welcome)에서 **속성 추가 → URL 접두어**를 선택하고 `https://adieu2026.rhee.life/`를 입력한 뒤 **계속**을 누른다.
+2. **다른 확인 방법 → HTML 태그**를 펼치고 **복사**를 누른다. HTML 파일 다운로드와 구분한다. 도메인 속성에는 HTML 태그 선택지가 없다. 자동으로 확인됐다면 새 태그 없이 해당 속성을 사용할 수 있다.
+3. 복사한 태그에서 `content="…"`의 따옴표 안쪽만 빌드 변수에 넣는다. 아래의 **HTML 태그 적용과 검증**을 마친 뒤 원래 확인 창에서 **확인**을 누른다.
+
+### 네이버 HTML 태그 받기
+
+1. [서치어드바이저 웹마스터 도구](https://searchadvisor.naver.com/console/board)에 네이버 계정으로 로그인한다. [첫 화면](https://searchadvisor.naver.com/)에서 들어가면 **웹마스터 도구**를 누른다.
+2. **사이트 등록**에 `https://adieu2026.rhee.life`를 입력하고 입력칸 오른쪽 등록 버튼을 누른다. 경로를 붙이지 않는다. 이미 목록에 있다면 소유확인 상태부터 확인한다.
+3. **사이트 소유확인 → HTML 태그**를 선택하고 그 아래에 표시된 `<meta name="naver-site-verification" content="…">`를 복사한다. 아래 절차로 적용한 뒤 **소유확인**을 누르고 보안 확인이 표시되면 완료한다.
+4. 네이버 공식 안내의 방식은 **HTML 태그**와 **HTML 파일 업로드**다. Cloudflare DNS에 TXT를 추가해도 네이버 웹마스터 도구의 소유확인을 대신할 수 없다. 파일 방식을 고른다면 발급된 원본 파일을 파일명 그대로 사이트 루트에 배포해야 한다.
+
+[네이버 HTML 태그 발급 안내](https://help.naver.com/service/30010/contents/17595?lang=ko) · [파일 방식 안내](https://help.naver.com/service/30010/contents/17594?lang=ko) · [소유확인 방식과 주의 사항](https://searchadvisor.naver.com/guide/seo-basic-intro) · [네이버 검증 FAQ](https://searchadvisor.naver.com/guide/faq-start-register)
+
+### HTML 태그 적용과 검증
+
+1. [Cloudflare](https://dash.cloudflare.com/)에서 **Workers & Pages → adieu2026 → Settings → Build** [Build variables and secrets](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)를 연다. 위 표에서 선택한 변수에 `content`의 값만 넣는다. 전체 태그나 TXT의 `google-site-verification=` 접두어는 넣지 않는다. 이 앱은 빌드 때 정적 HTML을 만들기 때문에 Worker 런타임에만 넣으면 반영되지 않는다.
+2. 값을 저장하고 최신 `main`으로 운영 빌드를 다시 실행한다. [배포 정보](https://adieu2026.rhee.life/build-info.json)에서 새 빌드가 반영됐는지 확인한다.
+3. [첫 화면](https://adieu2026.rhee.life/)에서 **페이지 소스 보기**를 열고 `site-verification`을 찾는다. 최초 응답의 `<head>` 안에 맞는 이름과 발급값이 있는지 대조한다. 특히 네이버는 소유확인 때 자바스크립트를 실행하지 않는다.
+4. 해당 콘솔로 돌아가 확인을 완료한다. 태그는 재확인을 위해 유지한다.
+
+### 사이트맵 제출
+
+- Google에서 인증한 속성의 **색인 생성 → Sitemaps → 새 사이트맵 추가**를 연다. 접두어가 표시된 입력칸에는 `sitemap.xml`만, 전체 주소를 요구하는 입력칸에는 `https://adieu2026.rhee.life/sitemap.xml`을 넣고 **제출**한다.
+- 네이버 웹마스터 도구에서 등록한 사이트를 선택한 뒤 **요청 → 사이트맵 제출**에 `https://adieu2026.rhee.life/sitemap.xml`을 넣고 **확인**한다.
+- 두 콘솔에서 제출 목록과 처리 상태를 확인한다. 이미 목록에 있다면 오류와 마지막 읽은 시각부터 살펴본다. 개인 기록과 초대 주소는 제출하지 않는다.
 
 ## Cloudflare에서 적용한 범위
 
