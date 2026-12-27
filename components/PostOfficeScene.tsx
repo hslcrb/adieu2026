@@ -1,5 +1,5 @@
 'use client'
-import { visibleFrames } from '../lib/visible-frames'
+import { leanGraphics, visibleFrames } from '../lib/visible-frames'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { Panel } from '../lib/routes'
@@ -112,6 +112,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     }
 
     let disposed = false
+    const lean = leanGraphics()
     const renderer = createRenderer(canvas, true)
     renderer.setClearColor(0x000000, 0)
     const scene = new THREE.Scene()
@@ -155,7 +156,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
 
     const doorLight = new THREE.PointLight(0xff8432, 3.6, 8, 1.6)
     doorLight.position.set(0.45, 1.15, 1.95)
-    scene.add(doorLight)
+    if (!lean) scene.add(doorLight)
 
     const lanternRLight = new THREE.PointLight(0xffb856, 5.8, 11, 1.6)
     lanternRLight.position.set(3.77, 2.95, 1.71)
@@ -167,11 +168,11 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
 
     const postboxLight = new THREE.PointLight(0xffc078, 2.2, 6, 1.7)
     postboxLight.position.set(-3.36, 2.25, 3.7)
-    scene.add(postboxLight)
+    if (!lean) scene.add(postboxLight)
 
     const bookLight = new THREE.PointLight(0xffd788, 1.6, 5, 1.7)
     bookLight.position.set(3.05, 1.75, 3.3)
-    scene.add(bookLight)
+    if (!lean) scene.add(bookLight)
 
     // Soft glow halos on lanterns and porch
     const glowTex = softGlowTexture()
@@ -333,18 +334,20 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
         register('Interactive_Chimney', 'chimney')
         register('Interactive_Trees_L', 'trees')
         register('Interactive_Trees_R', 'trees')
-
-        setReady(true)
       })
       .catch(() => {
         if (!disposed) setFallback(true)
       })
 
+    let slowFrames = 0
+    let paintedOnce = false
     const resize = () => {
       if (!container) return
       const w = Math.max(1, container.clientWidth)
       const h = Math.max(1, container.clientHeight)
       resizeRenderer(renderer, w, h, 1.5)
+      slowFrames = 0
+      paintedOnce = false
       cam.aspect = w / h
       // Widen FOV slightly on narrow portrait screens so postbox, post office, and book stay framed
       const aspectRatio = w / h
@@ -413,10 +416,12 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       pointerNDC.set(0, 0)
     }
 
+    let reactUntil = 0
     const onPointerClick = (e: MouseEvent) => {
       if (stateRef.current.choice) return
       const hit = hitTest(e.clientX, e.clientY)
       if (!hit) return
+      reactUntil = performance.now() + (hit.id === 'chimney' ? 9000 : 2400)
       if (hit.id === 'inbox') {
         playBellTone('mail')
         stateRef.current.onSelect('inbox')
@@ -457,35 +462,48 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
 
     let lastTime = performance.now()
     const clockStart = lastTime
-    let paintedOnce = false
     let lastRenderedTheme = ''
     let settledFrames = 0
 
+    // Keep the last rendered frame under the scrolling layers. Avoid competing
+    // with the gesture for GPU time, including the first shader compilation.
+    let lastFocus: Panel | HoverInfo['id'] | null = null
+    let scrollUntil = 0
+    const scrolling = () => { scrollUntil = performance.now() + 140 }
+    if (lean) window.addEventListener('scroll', scrolling, { passive: true })
     const animate = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000)
+      if (!stationRoot || (lean && now < scrollUntil)) return
+      const elapsed = now - lastTime
+      const dt = Math.min(0.05, elapsed / 1000)
       lastTime = now
       const { paused: isPaused, active: isActive, choice: chosen, highlighted: hi, theme: mode } = stateRef.current
-      if (!isActive && paintedOnce && stationRoot) return
+      if (!isActive && paintedOnce) return
       if (pendingPointer) {
         updateHover(pendingPointer)
         pendingPointer = null
       }
+      // When even the smaller buffer misses 10 fps repeatedly, spend frames on
+      // interactions instead of ambient motion. Reassess only on resize.
+      const focus = chosen ?? hi ?? hoveredId
+      if (lean && paintedOnce) {
+        if (mode !== lastRenderedTheme || focus !== lastFocus) reactUntil = Math.max(reactUntil, now + 1200)
+        if (slowFrames < 4) slowFrames = elapsed > 100 ? slowFrames + 1 : 0
+        if (slowFrames >= 4 && !chosen && now > reactUntil) return
+      }
+      lastFocus = focus
       if (mode !== lastRenderedTheme || chosen || hi || hoveredId) {
         settledFrames = 0
         lastRenderedTheme = mode
       }
-      if (isPaused && paintedOnce && stationRoot && settledFrames > 18) return
-      if (stationRoot) {
-        paintedOnce = true
-        if (isPaused) settledFrames++
-      }
+      if (isPaused && paintedOnce && settledFrames > 18) return
+      if (isPaused) settledFrames++
 
       const t = (now - clockStart) / 1000
       const isLight = mode === 'light'
-      const effectiveHover = chosen ?? hi ?? hoveredId
+      const effectiveHover = focus
 
       // Smoothly transition theme lighting
-      const lerpRate = Math.min(1, dt * 4.5)
+      const lerpRate = slowFrames >= 4 ? 1 : Math.min(1, dt * 4.5)
       hemi.color.lerp(isLight ? lightSky : darkSky, lerpRate)
       hemi.groundColor.lerp(isLight ? lightGround : darkGround, lerpRate)
       hemi.intensity += ((isLight ? 1.48 : 0.94) - hemi.intensity) * lerpRate
@@ -631,6 +649,10 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
       cam.lookAt(currentLookAt)
 
       renderer.render(scene, cam)
+      if (!paintedOnce) {
+        paintedOnce = true
+        setReady(true)
+      }
     }
 
     const stopFrames = visibleFrames(canvas, animate)
@@ -638,6 +660,7 @@ export default function PostOfficeScene({ paused, active, choice, highlighted, o
     return () => {
       disposed = true
       stopFrames()
+      window.removeEventListener('scroll', scrolling)
       ro.disconnect()
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerleave', onPointerLeave)

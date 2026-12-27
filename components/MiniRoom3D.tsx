@@ -179,6 +179,7 @@ export function MiniRoom3D(props: Props) {
     const pets: (THREE.Object3D | null)[] = []
     const hitTargets: { mesh: THREE.Object3D; kind: 'computer' | 'turntable' | 'lamp' | 'pet' | 'minime' | 'floor' }[] = []
 
+    let meshes: THREE.Object3D[] = []
     loadAtelierModel('miniroom')
       .then((model) => {
         if (disposed) return
@@ -214,6 +215,7 @@ export function MiniRoom3D(props: Props) {
           }
         })
 
+        meshes = hitTargets.map(target => target.mesh)
         setReady(true)
       })
       .catch(() => {
@@ -240,16 +242,14 @@ export function MiniRoom3D(props: Props) {
       if (!rect.width || !rect.height) return null
       ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
       raycaster.setFromCamera(ndc, cam)
-      const hits = raycaster.intersectObjects(
-        hitTargets.map((h) => h.mesh),
-        false,
-      )
+      const hits = raycaster.intersectObjects(meshes, false)
       if (!hits.length) return null
       const found = hitTargets.find((h) => h.mesh === hits[0].object)
       return found ? { kind: found.kind, point: hits[0].point } : null
     }
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return
       const hit = pick(e.clientX, e.clientY)
       canvas.style.cursor = hit && hit.kind !== 'floor' ? 'pointer' : 'default'
     }
@@ -288,6 +288,7 @@ export function MiniRoom3D(props: Props) {
 
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const animate = (now: number) => {
+      if (!meshes.length) return
       const dt = Math.min(0.05, (now - lastTime) / 1000)
       lastTime = now
       const t = (now - startTime) / 1000

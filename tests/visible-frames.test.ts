@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pixelRatio, visibleFrames } from '../lib/visible-frames'
+import { leanGraphics, pixelRatio, visibleFrames } from '../lib/visible-frames'
 
 test('3D canvases stop out of view, resume once and release their scheduled frame', t => {
   const doc = Object.assign(new EventTarget(), { hidden: false })
@@ -67,4 +67,12 @@ test('high-DPI backing buffers respect pixel budgets without upscaling small can
     const dpr = pixelRatio(3840, 2160, 2, budget)
     assert.ok(Math.floor(3840 * dpr) * Math.floor(2160 * dpr) <= budget)
   }
+})
+
+test('graphics budget is limited to touch devices with a low CPU or memory report', () => {
+  const phone = { maxTouchPoints: 5, hardwareConcurrency: 8 }
+  assert.equal(leanGraphics(phone), false)
+  assert.equal(leanGraphics({ ...phone, deviceMemory: 4 }), true)
+  assert.equal(leanGraphics({ ...phone, hardwareConcurrency: 4 }), true)
+  assert.equal(leanGraphics({ maxTouchPoints: 0, hardwareConcurrency: 2 }), false)
 })

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { pixelRatio } from './visible-frames'
+import { leanGraphics, pixelRatio } from './visible-frames'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const loader = new GLTFLoader()
@@ -106,22 +106,23 @@ export function ceramicGrainTexture(): THREE.CanvasTexture {
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, alpha = true): THREE.WebGLRenderer {
+  const lean = leanGraphics()
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha,
-    antialias: true,
+    antialias: !lean,
     powerPreference: 'default',
   })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !lean
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   return renderer
 }
 
 export function resizeRenderer(renderer: THREE.WebGLRenderer, w: number, h: number, maxRatio = 2) {
-  const ratio = pixelRatio(w, h, maxRatio, 2_400_000)
+  const ratio = leanGraphics() ? pixelRatio(w, h, 1, 480_000) : pixelRatio(w, h, maxRatio, 2_400_000)
   if (renderer.domElement.width !== Math.floor(w * ratio) ||
       renderer.domElement.height !== Math.floor(h * ratio) || renderer.getPixelRatio() !== ratio) {
     renderer.setDrawingBufferSize(w, h, ratio)

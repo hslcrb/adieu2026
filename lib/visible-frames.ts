@@ -40,3 +40,9 @@ export function visibleFrames(canvas: HTMLCanvasElement, draw: FrameRequestCallb
 export function pixelRatio(width: number, height: number, maxRatio: number, pixels: number) {
   return Math.min(window.devicePixelRatio || 1, maxRatio, Math.sqrt(pixels / Math.max(1, width * height)))
 }
+
+// Restrict the cheaper rendering path to touch devices reporting limited resources.
+export function leanGraphics(device: Pick<Navigator, 'maxTouchPoints' | 'hardwareConcurrency'> & { deviceMemory?: number } = navigator) {
+  return device.maxTouchPoints > 0 &&
+    (device.hardwareConcurrency <= 4 || (device.deviceMemory ?? Infinity) <= 4)
+}
