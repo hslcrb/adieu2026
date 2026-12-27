@@ -1,4 +1,6 @@
 'use client'
+import PublicIntro from './PublicIntro'
+import { homeTitle } from '../lib/public-pages'
 import { keySession, memoryCall, forgetMemory } from '../lib/memory-session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -238,7 +240,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   useEffect(() => {
     if (panel) document.title = pages[panel].title + ' · 아듀 2026'
     else if (visiting) document.title = '친구의 2026 · 아듀 2026'
-    else document.title = signedIn ? '나의 2026년 · 아듀 2026' : 'Adieu 2026 · 아듀 2026'
+    else document.title = signedIn ? '나의 2026년 · 아듀 2026' : homeTitle
     window.scrollTo({ top: 0, behavior: 'instant' })
     document.querySelector<HTMLElement>('.pageTitle h1, main h1[tabindex="-1"]')?.focus({ preventScroll: true })
   }, [panel, visiting, signedIn, showFeed])
@@ -524,7 +526,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   }
   // Never mount the public animation while resolving a session, or expose a
   // previously opened feed while a different account is being verified.
-  if (!panel && !account && !failure && !starting) return <Opening label="로그인 확인 중" />
+  if (!panel && !account && !failure && !starting) return <><Opening label="로그인 확인 중" /><PublicIntro opening /></>
   if (!panel && !signedIn)
     return (
       <div id="top">

@@ -8,7 +8,7 @@ const type = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mp4': 'video/mp4',
-  '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.ico': 'image/x-icon',
+  '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json', '.ico': 'image/x-icon',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary',
 }
 const runtimeSecrets = ['GOOGLE_CLIENT_SECRET', 'VAULT_WRAPPING_KEY']
@@ -69,6 +69,7 @@ function walk(dir, prefix, files) {
     if (name.startsWith('.') || name.includes('\\') || /[\u0000-\u001f?#]/.test(name) || entry.isSymbolicLink()) {
       throw new Error('Unsupported hidden, ambiguous or linked asset')
     }
+    if (entry.isFile() && extname(name) === '.xml' && key !== '/sitemap.xml') throw new Error('Unexpected XML asset')
     if (entry.isDirectory()) walk(path, key, files)
     else if (entry.isFile() && (key === '/_headers' || Object.hasOwn(type, extname(name)))) {
       if (/^\/(?:api|result|home|roll|build-info\.json)(?:\/|$)/.test(key)) throw new Error('Reserved route in static assets')

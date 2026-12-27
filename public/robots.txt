@@ -1,4 +1,7 @@
 User-agent: *
 Disallow: /home/
 Disallow: /result/
+Disallow: /roll/
 Disallow: /api/
+
+Sitemap: https://adieu2026.rhee.life/sitemap.xml

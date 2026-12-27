@@ -225,3 +225,14 @@ test('no private request is intercepted and only bare-home network errors return
   online = true
   assert.equal(await (await attempt('/'))!.text(), 'online')
 })
+
+test('only the sitemap can ship as XML and its MIME type survives deployment', t => {
+  const dir = fixture(t)
+  mkdirSync(join(dir, 'out/_next/static/chunks/app/sitemap.xml'), { recursive: true })
+  writeFileSync(join(dir, 'out/sitemap.xml'), '<urlset/>')
+  const mode = deploymentMode([], ci)
+  const { manifest, blobs } = prepareBuild(dir, mode, ci)
+  assert.equal(blobs.get(manifest['/sitemap.xml'].hash).type, 'application/xml; charset=utf-8')
+  writeFileSync(join(dir, 'out/other.xml'), '<data/>')
+  assert.throws(() => prepareBuild(dir, mode, ci), /Unexpected XML asset/)
+})

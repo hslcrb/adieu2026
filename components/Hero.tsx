@@ -1,4 +1,5 @@
 'use client'
+import PublicIntro from './PublicIntro'
 import { useRef, useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowDown, ArrowRight, Pause, Play, AudioLines, VolumeX } from 'lucide-react'
@@ -361,6 +362,7 @@ export default function Hero({ open, onLogin, overlay, message }: EntryProps) {
         </div>
         <div ref={anchor} id="post-office" className={s.anchor} aria-hidden="true" />
       </main>
+      <PublicIntro />
       <footer className={s.foot}>
         <small>© 2026 Adieu</small>
         <SiteLinks variant="footer" />

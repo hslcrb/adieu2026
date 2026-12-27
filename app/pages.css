@@ -368,6 +368,7 @@ html[data-entry] #top {
   background: var(--grain), var(--night);
 }
 .guide article {
+  padding: clamp(18px, 5vw, 52px);
   background: var(--grain), var(--paper);
   box-shadow: 0 14px 46px var(--shadow);
   border-radius: 8px;
@@ -380,4 +381,41 @@ html[data-entry] #top {
   .pageHead > a {
     justify-self: start;
   }
+}
+
+.guide article :is(h1, h2, h3) {
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.guide article [id] {
+  scroll-margin-top: 24px;
+}
+.publicIntro {
+  font-family: var(--font-ui);
+  padding: 32px max(5vw, 20px) 18px;
+  background: var(--grain), var(--paper);
+  color: var(--ink);
+  text-align: center;
+  word-break: keep-all;
+  line-height: 1.75;
+}
+.publicIntro p {
+  max-width: 34em;
+  margin: 0 auto 12px;
+  text-wrap: balance;
+}
+.publicIntro nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 22px;
+  font: 500 14px/1.6 var(--font-ui);
+}
+.publicIntro a {
+  padding: 11px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (scripting: none) {
+  .entryLoading:has(+ .publicIntro) { display: none; }
 }

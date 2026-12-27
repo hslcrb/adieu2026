@@ -1,14 +1,12 @@
-import type { Metadata } from 'next'
+import PublicSchema from '../../components/PublicSchema'
+import { publicMetadata } from '../../lib/public-pages'
 import { ArrowUpRight, ChevronDown, KeyRound, Link2, Mail, FolderDown } from 'lucide-react'
 import SecurityShell from './SecurityShell'
 import Postmark from './Postmark'
 import { topics } from './topics'
 import s from './security.module.css'
 
-export const metadata: Metadata = {
-  title: '내 기록은 누가 볼 수 있나요? · 아듀 2026',
-  description: '기억의 열쇠, 공유 링크, 예약 편지와 내려받은 파일이 어떻게 보호되는지 그림으로 살펴보세요.',
-}
+export const metadata = publicMetadata('/security')
 
 const icons = { vault: KeyRound, share: Link2, letter: Mail, export: FolderDown }
 const answers = [
@@ -81,6 +79,7 @@ function RouteLine() {
 export default function SecurityPage() {
   return (
     <SecurityShell>
+      <PublicSchema path="/security" />
       <div className={s.wrap}>
         <h1>내 기록은 누가 볼 수 있나요?</h1>
         <div className={s.book}>
