@@ -7,7 +7,6 @@
   overflow: hidden;
   --sky: #0d1622;
   --glow: #1d3648;
-  --star: #f9e7bd;
   --edge: #f2e9d6;
   --shadow: #02091188;
   background: var(--grain), radial-gradient(ellipse at 48% 55%, var(--glow), var(--sky) 76%);
@@ -15,7 +14,6 @@
 :global(html[data-theme='light']) .field {
   --sky: #f4f0e7;
   --glow: #fffcf5;
-  --star: #6a675c;
   --edge: #fefcf6;
   --shadow: #39271230;
 }
@@ -30,29 +28,11 @@
     color-mix(in srgb, var(--sky) 76%, transparent)
   );
 }
-.speck {
-  display: grid;
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  place-content: center;
-  color: var(--star);
-  background: currentColor;
-  opacity: 0.38;
-}
-.speck:nth-child(3n),
-.speck:nth-child(10n + 1) {
-  animation: blink 3.7s alternate infinite ease-in-out;
-  box-shadow: 0 0 7px currentColor;
-  opacity: 0.68;
-}
-
 /* ScrollTrigger owns this element's transform. Center and size by layout alone. */
 .memory {
   --left: var(--cx);
   --top: var(--cy);
-  --size: min(var(--width), 20svh, 310px);
+  --size: min(var(--width), 23svh, 310px);
   position: absolute;
   width: var(--size);
   height: var(--size);
@@ -61,11 +41,11 @@
 }
 .arrival {
   height: 100%;
-  translate: calc(var(--px, 0) * 16%) calc(var(--py, 0) * 16%);
+  translate: calc(var(--px, 0) * 9%) calc(var(--py, 0) * 9%);
   transition: translate 0.85s ease-out;
 }
 .field[data-skip='false'] .arrival {
-  animation: arrive 1.45s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) backwards;
+  animation: arrive 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay) backwards;
 }
 .print {
   height: 100%;
@@ -74,7 +54,7 @@
   background: var(--grain), var(--edge);
   box-shadow: 0 13px 25px -8px var(--shadow), 0 2px 4px var(--shadow);
   rotate: var(--tilt);
-  animation: drift 6s var(--shift) infinite ease-in-out alternate;
+  position: relative;
 }
 .print > div {
   position: relative;
@@ -90,62 +70,21 @@
   height: 100%;
   mix-blend-mode: screen;
 }
-.fly {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 11vmin;
-  margin: -5.5vmin;
-  aspect-ratio: 1;
-  opacity: 0;
-  animation: rush 1.15s var(--delay) cubic-bezier(0.19, 0.63, 0.22, 0.98) backwards;
-}
-.fly span {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.field[data-running='false'] :is(.arrival, .speck, .print, .fly) {
+.field[data-running='false'] .arrival {
   animation-play-state: paused;
 }
 
-@keyframes blink {
-  to {
-    opacity: 0.13;
-  }
-}
 @keyframes arrive {
   from {
-    transform: translate(calc((var(--left) - 50) * 0.9vw), calc((var(--top) - 50) * 0.9svh)) scale(1.8);
+    transform: translate(calc((var(--left) - 50) * 0.15vw), calc((var(--top) - 50) * 0.15svh)) scale(1.06);
     opacity: 0;
-  }
-}
-@keyframes drift {
-  from {
-    transform: translateY(-4px) rotate(-1.5deg);
-  }
-  to {
-    transform: translateY(6px) rotate(1.5deg);
-  }
-}
-@keyframes rush {
-  0% {
-    opacity: 1;
-    transform: rotate(var(--angle)) translateX(75vmax) scale(3);
-  }
-  65% {
-    opacity: 0.68;
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(var(--angle)) translateX(10vmin) scale(0.03);
   }
 }
 @media (max-aspect-ratio: 11/10), (max-width: 720px) {
   .memory {
     --left: var(--mx);
     --top: var(--my);
-    --size: min(var(--mw), 14svh);
+    --size: min(var(--mw), 13svh);
     top: max(76px, calc(var(--top) * 1% - var(--size) / 2));
   }
   .memory:not([data-mobile-x]) {
@@ -163,7 +102,30 @@
   .arrival {
     translate: none;
   }
-  .fly {
-    display: none;
+
+}
+
+
+.memory:is([data-photo='1'], [data-photo='8'], [data-photo='11']) .print::after {
+  content: '';
+  position: absolute;
+  width: 42%;
+  height: 12%;
+  top: -5%;
+  left: 29%;
+  rotate: -6deg;
+  background: var(--grain), #d4b885b5;
+  clip-path: polygon(2% 0,100% 0,98% 26%,100% 44%,98% 65%,100% 100%,0 100%,2% 70%,0 48%,2% 27%,0 14%);
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  .memory { --size: min(var(--mw), 10svh); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .memory {
+    --left: var(--cx);
+    --top: var(--cy);
+    --size: min(var(--width), 18svh);
+    top: calc(var(--top) * 1% - var(--size) / 2);
   }
+  .memory:is([data-photo='14'], [data-photo='6'], [data-photo='5']) { display: none; }
 }

@@ -12,19 +12,6 @@
   gap: 16px;
 }
 
-.eyebrow {
-  margin: 0 0 6px;
-  font-family: var(--font-ui);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: var(--dim);
-}
-
-.head h1 {
-  margin: 0;
-  font-size: clamp(26px, 3.6vw, 38px);
-}
-
 .sub {
   margin: 8px 0 0;
   max-width: 560px;
@@ -51,9 +38,9 @@
 }
 
 .months {
-  display: flex;
   gap: 6px;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   padding-bottom: 4px;
 }
 
@@ -61,8 +48,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: 999px;
+  padding: 5px 0;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: 4px;
   border: 1px solid var(--line);
   font-size: 13.5px;
   white-space: nowrap;
@@ -93,7 +82,10 @@
 
 @media (max-width: 920px) {
   .stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -106,7 +98,7 @@
 
 .weekdays {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 10px;
   text-align: center;
@@ -117,7 +109,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -200,7 +192,7 @@
   border-radius: 20px;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--paper) 92%, transparent);
-  min-height: 360px;
+  scroll-margin-block: 12px calc(88px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -256,8 +248,8 @@
 }
 
 .closeBtn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -376,10 +368,12 @@
 }
 
 .moodRow button {
-  padding: 3px 9px;
+  padding: 6px 9px;
+  min-height: 40px;
+  color: inherit;
   border-radius: 999px;
   border: 1px solid rgba(36, 30, 24, 0.25);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .moodRow button[aria-pressed='true'] {
@@ -410,7 +404,8 @@
   border-bottom: 1px dashed rgba(36, 30, 24, 0.2);
   padding: 10px 4px;
   background: transparent;
-  font-size: 14.5px;
+  font-size: 16px;
+  color: #241e18;
   line-height: 1.65;
 }
 
@@ -435,4 +430,37 @@
   background: rgba(190, 46, 46, 0.14);
   color: #e05353;
   font-size: 13.5px;
+}
+
+/* Let the writing side grow with the text and controls on narrow screens. */
+.postcard[data-flipped='true'] {
+  aspect-ratio: auto;
+}
+.postcard[data-flipped='true'] .back {
+  position: relative;
+}
+.cardActions, .backFoot {
+  flex-wrap: wrap;
+}
+@media (max-width: 540px) {
+  .months { gap: 3px; }
+  .monthBtn { flex-direction: column; gap: 1px; }
+  .monthBtn em { padding: 0 4px; }
+  .calendarPlate, .inspector { padding: 6px; border-radius: 8px; }
+  .grid, .weekdays { gap: 3px; }
+  .dayCell { padding: 3px; min-height: 44px; border-radius: 4px; }
+  .back { padding: 12px; }
+  .stampBox { display: none; }
+  .backFoot > button { min-height: 44px; }
+}
+
+/* The paper stays ivory in both themes. */
+.back {
+  color-scheme: light;
+  --accent: #24584c;
+  --blue: #24584c;
+  --danger: #a42c21;
+  --focus: #924233;
+  --ink: #382e28;
+  --muted: #70604e;
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Calendar, ImagePlus, RotateCw, Trash2, X } from 'lucide-react'
 import { shrinkPostcard, type DailyPostcard, type Diary } from '../lib/diary'
 import { Button } from './ui/Button'
@@ -26,6 +26,8 @@ type Props = {
 }
 
 export default function PostcardCalendar({ diary, change }: Props) {
+  const reduce = useReducedMotion()
+  const inspector = useRef<HTMLElement>(null)
   const postcards = diary.postcards ?? {}
   const [month, setMonth] = useState(() => {
     const now = new Date()
@@ -92,6 +94,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
   }
 
   function removeCard(dayKey: string) {
+    if (!window.confirm(dayKey + ' 엽서의 사진과 글을 지울까요?')) return
     const copy = { ...postcards }
     delete copy[dayKey]
     change({ postcards: copy })
@@ -100,6 +103,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
   }
 
   function handleCardMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (reduce || flipped || e.pointerType !== 'mouse') return
     const rect = e.currentTarget.getBoundingClientRect()
     if (!rect.width || !rect.height) return
     const px = (e.clientX - rect.left) / rect.width
@@ -113,13 +117,11 @@ export default function PostcardCalendar({ diary, change }: Props) {
   }
 
   return (
-    <section className={styles.wrap} aria-label="2026 인터랙티브 사진 엽서 달력">
+    <section className={styles.wrap} aria-label="2026 사진 엽서 달력">
       <header className={styles.head}>
         <div>
-          <p className={styles.eyebrow}>2026 INTERACTIVE PHOTO POSTCARD ARCHIVE</p>
-          <h1>2026 엽서 달력</h1>
           <p className={styles.sub}>
-            날짜 위에 사진을 끌어다 놓거나 클릭해 하루 한 장의 엽서를 만드세요. 엽서를 뒤집으면 그날의 짧은 문장을 적을 수 있어요.
+            날짜를 골라 사진을 한 장 넣으세요. 뒷면에는 짧은 글을 남길 수 있어요.
           </p>
         </div>
         <div className={styles.counter}>
@@ -180,6 +182,9 @@ export default function PostcardCalendar({ diary, change }: Props) {
                   type="button"
                   className={styles.dayCell}
                   data-has-photo={!!card}
+                  aria-label={`${month}월 ${d}일${card ? ', 사진 있음' : ''}`}
+                  aria-pressed={isSelected}
+                  aria-busy={isBusy}
                   data-selected={isSelected}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
@@ -189,6 +194,12 @@ export default function PostcardCalendar({ diary, change }: Props) {
                   }}
                   onClick={() => {
                     setSelectedDay(key)
+                    if (window.matchMedia('(max-width: 920px)').matches) {
+                      requestAnimationFrame(() => {
+                        inspector.current?.focus({ preventScroll: true })
+                        inspector.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'instant' : 'smooth' })
+                      })
+                    }
                     setFlipped(false)
                   }}
                 >
@@ -202,7 +213,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
           </div>
         </div>
 
-        <aside className={styles.inspector} aria-label="선택한 날짜 엽서">
+        <aside ref={inspector} tabIndex={-1} className={styles.inspector} aria-label="선택한 날짜 엽서">
           <input
             ref={fileRef}
             type="file"
@@ -218,13 +229,13 @@ export default function PostcardCalendar({ diary, change }: Props) {
             <div className={styles.placeholder}>
               <ImagePlus size={26} />
               <h3>날짜를 하나 골라 보세요</h3>
-              <p>사진을 넣은 날짜는 손으로 기울이고 앞뒤로 뒤집을 수 있는 인터랙티브 엽서가 됩니다.</p>
+              <p>사진을 달력에 바로 끌어다 놓아도 돼요.</p>
             </div>
           ) : !activeCard ? (
             <div className={styles.placeholder}>
               <p className={styles.dateBadge}>{selectedDay}</p>
-              <h3>이 날의 첫 사진 엽서</h3>
-              <p>사진은 브라우저에서 EXIF를 지우고 가볍게 압축한 뒤 암호화 금고에 안전하게 보관해요.</p>
+              <h3>이날의 사진</h3>
+              <p>사진 크기를 줄이고 촬영 위치 등 부가 정보를 지운 뒤 저장해요.</p>
               <Button variant="solid" disabled={busyDay === selectedDay} onClick={() => fileRef.current?.click()}>
                 <ImagePlus size={16} /> {busyDay === selectedDay ? '엽서 현상 중…' : '사진 올리기'}
               </Button>
@@ -235,7 +246,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
                 <span className={styles.dateBadge}>{selectedDay}</span>
                 <div className={styles.actionBtns}>
                   <Button variant="pill" onClick={() => setFlipped((f) => !f)}>
-                    <RotateCw size={14} /> {flipped ? '사진 앞면 보기' : '뒷면 뒤집기'}
+                    <RotateCw size={14} /> {flipped ? '앞면 보기' : '뒷면 보기'}
                   </Button>
                   <button
                     type="button"
@@ -255,14 +266,15 @@ export default function PostcardCalendar({ diary, change }: Props) {
               >
                 <motion.div
                   className={styles.postcard}
+                  data-flipped={flipped}
                   animate={{
                     rotateX: flipped ? 0 : tilt.rx,
                     rotateY: flipped ? 180 : tilt.ry,
                   }}
-                  transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+                  transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 22 }}
                 >
                   {/* Front: Full-bleed film photograph + vintage Korean postmark */}
-                  <div className={styles.front} onClick={() => setFlipped(true)}>
+                  <div inert={flipped} className={styles.front} onClick={() => setFlipped(true)}>
                     <img src={activeCard.photo} alt={`${selectedDay} 엽서 사진`} />
                     <div
                       className={styles.sheen}
@@ -278,7 +290,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
                   </div>
 
                   {/* Back: Archival postcard stationery for caption & mood */}
-                  <div className={styles.back}>
+                  <div inert={!flipped} className={styles.back}>
                     <div className={styles.backTop}>
                       <div>
                         <span className={styles.backEyebrow}>POST CARD · {selectedDay}</span>
@@ -304,7 +316,8 @@ export default function PostcardCalendar({ diary, change }: Props) {
                       className={styles.captionInput}
                       rows={4}
                       maxLength={200}
-                      placeholder="이 사진이 찍힌 날의 공기, 냄새, 혹은 한 문장을 남겨 보세요…"
+                      aria-label="엽서 뒷면 글"
+                      placeholder="이날 무슨 일이 있었나요?"
                       value={activeCard.caption}
                       onChange={(e) => updateCard(selectedDay, { caption: e.target.value })}
                     />
@@ -319,7 +332,7 @@ export default function PostcardCalendar({ diary, change }: Props) {
                   </div>
                 </motion.div>
               </div>
-              <p className={styles.flipTip}>사진을 클릭하거나 ‘뒷면 뒤집기’를 눌러 그날의 메모를 적을 수 있어요</p>
+              <p className={styles.flipTip}>{flipped ? '글은 200자까지 쓸 수 있어요.' : '사진을 누르면 뒷면에 글을 쓸 수 있어요.'}</p>
             </div>
           )}
         </aside>

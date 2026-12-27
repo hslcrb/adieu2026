@@ -13,9 +13,13 @@ import { Snowfall } from './Snowfall'
 import MemoryField from './MemoryField'
 import { navigate } from '../lib/use-page-query'
 import type { StationTarget } from './PostOfficeScene'
+import { Lettering } from './Lettering'
 import s from './Hero.module.css'
 
-const PostOfficeScene = dynamic(() => import('./PostOfficeScene'), { ssr: false })
+const PostOfficeScene = dynamic(() => import('./PostOfficeScene'), {
+  ssr: false,
+  loading: () => <div className={s.stationPrint} aria-hidden="true" />,
+})
 
 export type { Panel } from '../lib/routes'
 export { photoStyle } from './MemoryField'
@@ -128,13 +132,15 @@ type EntryProps = {
   open: (p: Panel) => void
   onLogin: () => void
   overlay: boolean
+  message: string
 }
 
-export default function Hero({ open, onLogin, overlay }: EntryProps) {
+export default function Hero({ open, onLogin, overlay, message }: EntryProps) {
   const reduce = useReducedMotion()
   const [choice, pick] = useState<Panel | null>(null)
   const [hoveredStop, setHoveredStop] = useState<StationTarget | null>(null)
   const [motionOn, toggle] = useState<boolean | null>(null)
+  const [approaching, prepare] = useState(false)
   const [atOffice, select] = useState(false)
   const paused = !(motionOn ?? !reduce) || overlay
   const journey = useRef<HTMLDivElement>(null)
@@ -159,10 +165,18 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
       { threshold: 0.5 },
     )
     observer.observe(marker)
+    // Fetch the 3D scene only once the user starts exploring the second screen.
+    const preload = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < 0.01) return
+      prepare(true)
+      preload.disconnect()
+    }, { threshold: 0.01 })
+    preload.observe(marker)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('hashchange', restore)
       observer.disconnect()
+      preload.disconnect()
       if (timer.current) clearTimeout(timer.current)
     }
   }, [])
@@ -209,7 +223,7 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
         timer.current = null
         open(panel)
       },
-      paused ? 0 : 620,
+      paused ? 0 : 280,
     )
   }
   return (
@@ -236,23 +250,17 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
           <section className={s.past} data-memories="" aria-label="올해의 추억">
             <MemoryField paused={paused || atOffice} />
             <div className={s.invitation} data-invitation="">
-              <h1 tabIndex={-1}>
-                2026년, 나에겐
-                <br />
-                <span aria-label="별">
-                  <Star />
-                </span>
-                이었다
+              <h1 tabIndex={-1} aria-label="Adieu 2026">
+                <Lettering />
               </h1>
-              <p>
-                당신에게 올해는 <span>어떤 의미였나요?</span>
-              </p>
+              <p>올해의 하루로 돌아간다면, 언제일까요?</p>
               <AppLink className={s.start} href="/review" go={() => open('review')}>
-                나의 2026 돌아보기 <ArrowRight size={18} />
+                2026년 돌아보기 <ArrowRight size={18} />
               </AppLink>
+              {message && <div className={s.message} role="alert">{message}</div>}
             </div>
             <AppLink className={s.down} data-down="" href="/#post-office" go={() => jump(true)}>
-              우체국으로 <ArrowDown size={17} />
+              겨울 우체국 둘러보기 <ArrowDown size={17} />
             </AppLink>
           </section>
           <section
@@ -268,16 +276,20 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
               <div data-fells="" className={s.far} />
             </div>
             <div data-village="" className={s.village}>
-              <PostOfficeScene
-                paused={paused}
-                active={atOffice}
-                choice={choice}
-                highlighted={hoveredStop}
-                onSelect={(panel) => visit(panel === 'home' ? 'rolling' : panel)}
-              />
+              {!approaching || (reduce && motionOn !== true) ? (
+                <div className={s.stationPrint} aria-hidden="true" />
+              ) : (
+                <PostOfficeScene
+                  paused={paused}
+                  active={atOffice}
+                  choice={choice}
+                  highlighted={hoveredStop}
+                  onSelect={(panel) => visit(panel === 'home' ? 'rolling' : panel)}
+                />
+              )}
             </div>
             <div className={s.veil} aria-hidden="true" />
-            <Snowfall paused={paused || !atOffice} parent={base} />
+            {!paused && atOffice && <Snowfall paused={false} parent={base} />}
             <div className={s.grain} aria-hidden="true" />
             <motion.div
               data-greeting=""
@@ -292,7 +304,7 @@ export default function Hero({ open, onLogin, overlay }: EntryProps) {
                 </span>
                 <Star />
               </h2>
-              <p>한 해의 끝에서, 마음을 부칩니다</p>
+              <p>오늘은 누구에게 편지를 쓸까요?</p>
             </motion.div>
             <nav data-stops="" aria-label="나의 2026" className={s.ticket}>
               {stops.map(({ panel, object, name }) => (

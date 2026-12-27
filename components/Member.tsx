@@ -29,14 +29,14 @@ function useAction() {
 }
 
 const invitations = {
-  rolling: ['함께 돌려쓰는 롤링페이퍼', 'house'],
-  review: ['다시 만난 나의 2026', 'book'],
+  rolling: ['친구들과 쓰는 롤링페이퍼', 'house'],
+  review: ['2026년 돌아보기', 'book'],
   inbox: ['편지와 산타 썰매', 'mail'],
   postcards: ['2026 사진 엽서 달력', 'book'],
   home: ['나의 미니홈피', 'house'],
   diary: ['한 해를 담은 연말결산', 'book'],
   key: ['내 계정', 'house'],
-  export: ['나의 2026 간직하기', 'book'],
+  export: ['내 기록 내보내기', 'book'],
 } as const
 
 export function Welcome({
@@ -70,12 +70,12 @@ export function Welcome({
         animate={{ y: 0, rotate: 0 }}
         transition={{ type: 'spring', stiffness: 210, damping: 17 }}
       >
-        <Keepsake kind={keepsake} interactive />
+        <Keepsake kind={keepsake} interactive={!reduce} />
       </motion.div>
       <h2>{title}</h2>
       <Notice>{message}</Notice>
       <GoogleLogin onClick={onLogin} busy={busy} />
-      <p>만 14세 이상이면 첫 로그인으로 가입돼요</p>
+      <p>만 14세부터 이용할 수 있어요. 처음 로그인하면 계정이 만들어져요.</p>
       <SiteLinks variant="account" />
     </section>
   )

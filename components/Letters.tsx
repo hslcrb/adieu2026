@@ -508,9 +508,9 @@ function Compose({
           )}
           <h3 ref={status} tabIndex={-1}>
             {preview
-              ? '마음을 담아 봉인했어요'
+              ? '편지를 봉했어요'
               : delivery && !due
-                ? '산타와 루돌프가 그날까지 간직하고 날아가요'
+                ? '예약한 날에 열 수 있어요'
                 : '편지가 도착했어요'}
           </h3>
           {preview ? (

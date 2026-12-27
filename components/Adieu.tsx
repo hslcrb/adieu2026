@@ -524,8 +524,8 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   if (!panel && !signedIn)
     return (
       <div id="top">
-        {banner}
-        <Hero open={open} onLogin={() => void login('/' + location.search)} overlay={starting} />
+        {warning}
+        <Hero message={warning ? '' : loginError} open={open} onLogin={() => void login('/' + location.search)} overlay={starting} />
       </div>
     )
   // A letter isn't a vault draft. Only advertise automatic saves where edits

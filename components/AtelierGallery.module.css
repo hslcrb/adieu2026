@@ -1,164 +1,69 @@
 .hall {
-  width: min(1080px, 100%);
-  margin: 0 auto;
-  padding: clamp(24px, 4vw, 48px) clamp(18px, 4vw, 32px) clamp(48px, 8vw, 84px);
-  display: flex;
-  flex-direction: column;
-  gap: clamp(28px, 4vw, 44px);
+  width: min(1080px, 100% - 2 * var(--margin));
+  margin: auto;
+  padding-block: clamp(24px, 6svh, 70px);
 }
-
-.intro {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 640px;
+.hall h1 {
+  font: var(--type-title);
+  letter-spacing: -0.045em;
+  margin: 0 0 clamp(18px, 4svh, 46px);
 }
-
-.kicker {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: 11.5px;
-  letter-spacing: 0.14em;
-  color: var(--dim);
-}
-
-.intro h1 {
-  margin: 0;
-  font-size: clamp(28px, 4.4vw, 46px);
-  line-height: 1.25;
-  letter-spacing: -0.03em;
-}
-
-.lead {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.7;
-  color: var(--dim);
-}
-
 .gallery {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(16px, 2.4vw, 26px);
+  column-gap: 5%;
 }
-
-@media (max-width: 760px) {
-  .gallery {
-    grid-template-columns: 1fr;
-  }
-}
-
 .plate {
-  position: relative;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: clamp(24px, 5svh, 60px) 0;
+  color: var(--ink);
   text-align: left;
-  padding: clamp(22px, 3vw, 32px);
-  border-radius: 18px;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  min-height: 240px;
-  overflow: hidden;
-  transition: border-color 0.22s, box-shadow 0.22s;
-}
-
-.plate:hover {
-  border-color: var(--accent);
-  box-shadow: 0 22px 46px -28px rgba(0, 0, 0, 0.35);
-}
-
-.plateTop {
-  display: flex;
+  display: grid;
+  grid-template-columns: 26% 1fr auto;
   align-items: center;
-  gap: 10px;
-  font-family: var(--font-ui);
-  font-size: 12px;
-  color: var(--dim);
+  gap: clamp(12px, 2vw, 26px);
 }
-
-.num {
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--accent);
+.art {
+  transition: transform 280ms ease;
 }
-
-.medium {
-  letter-spacing: 0.01em;
-}
-
-.arrow {
-  margin-left: auto;
-  opacity: 0.55;
-  transition: transform 0.2s, opacity 0.2s;
-}
-
-.plate:hover .arrow {
-  transform: translate(2px, -2px);
-  opacity: 1;
-  color: var(--accent);
-}
-
-.plateBody {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.icon {
-  color: var(--accent);
-  margin-bottom: 4px;
-}
-
-.plateBody h2 {
-  margin: 0;
-  font-size: clamp(22px, 2.5vw, 28px);
-  font-weight: 650;
-}
-
-.plateBody p {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.65;
-  color: var(--dim);
-  max-width: 44ch;
-}
-
-.miniPreview {
-  position: absolute;
-  right: 22px;
-  bottom: 54px;
-  width: 72px;
-  height: 56px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid var(--paper);
-  box-shadow: 0 10px 20px -10px rgba(0, 0, 0, 0.45);
-  transform: rotate(4deg);
-}
-
-.miniPreview img {
-  width: 100%;
-  height: 100%;
+.art > img, .art > :global(.film) {
+  --x: 0%;
+  --y: 0%;
+  width: 80%;
+  margin: auto;
+  aspect-ratio: 1;
+  display: block;
   object-fit: cover;
+  rotate: -7deg;
+  border: 4px solid ivory;
+  box-shadow: 0 4px 10px #19150d30;
 }
-
-.plateFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-top: 1px dashed var(--line);
-  font-family: var(--font-ui);
-  font-size: 12.5px;
+.copy {
+  display: grid;
+  gap: 6px;
+  word-break: keep-all;
+  font: var(--type-copy);
+  color: var(--dim);
 }
-
-.plateFoot span {
-  font-weight: 600;
+.copy strong {
+  font: 700 clamp(20px, 2vw, 27px)/1.4 var(--font-display);
   color: var(--ink);
 }
-
-.plateFoot small {
-  color: var(--dim);
+.copy small {
+  margin-top: 5px;
+  font: var(--type-caption);
+  color: var(--accent);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .plate:hover .art {
+    transform: rotate(-5deg) translateY(-4px);
+  }
+}
+@media (max-width: 860px) {
+  .gallery { grid-template-columns: 1fr; }
+  .plate { grid-template-columns: min(22vw, 110px) 1fr auto; padding-block: 18px; }
+  .copy { font-size: 14px; line-height: 1.55; }
 }

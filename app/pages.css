@@ -215,13 +215,10 @@
     right: 0;
     z-index: 60;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     background: var(--grain), var(--paper);
     border-top: 1px solid var(--line);
     padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
-  }
-  .pageHead[data-member='true'] nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .pageHead nav a {
     justify-content: center;
@@ -285,8 +282,8 @@
     display: none;
   }
 }
-@media (max-width: 420px) {
-  .pageHead[data-member='true'] nav a {
+@media (max-width: 480px) {
+  .pageHead nav a {
     flex-direction: column;
     gap: 4px;
     padding: 4px 0 9px;

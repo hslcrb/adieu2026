@@ -190,3 +190,14 @@ button.googleLogin:enabled:active {
     gap: 16px;
   }
 }
+
+.welcome > p {
+  max-width: 32ch;
+  line-height: 1.7;
+  text-wrap: balance;
+}
+@media (max-height: 700px) {
+  .welcome .keepsake { width: 104px; }
+  .welcome h2 { margin: 10px 0 16px; font-size: 24px; }
+  .welcome > p { margin-top: 12px; }
+}

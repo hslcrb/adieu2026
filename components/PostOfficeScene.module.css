@@ -105,11 +105,12 @@
   pointer-events: none;
 }
 
+.stage[data-ready='false'],
 .fallbackScene {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 50% 72%, rgba(255, 186, 102, 0.25), transparent 55%),
+    url('/atelier/station.webp') center bottom / max(100%, 151svh) 68% no-repeat,
     linear-gradient(180deg, transparent 58%, #9db2ca 100%);
 }
 

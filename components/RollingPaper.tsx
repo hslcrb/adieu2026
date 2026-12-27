@@ -312,7 +312,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
         <div className={styles.thread} aria-label="실시간 롤링페이퍼 대화">
           {room.notes.length === 0 ? (
             <div className={styles.blankSheet}>
-              <p>첫 인사를 건네며 2026년 이야기를 시작해 보세요.</p>
+              <p>아직 대화가 없어요.</p>
             </div>
           ) : (
             room.notes.map((note) => {
@@ -500,7 +500,7 @@ export default function RollingPaperStudio({ diary, change }: StudioProps) {
           </Button>
         </div>
         <p className={styles.railDesc}>
-          링크를 받은 친구들과 종이 한 장을 돌려쓰며 실시간으로 마음을 모아요. 모든 쪽지는 열쇠가 담긴 링크 안에서만 복호화됩니다.
+          링크가 있으면 누구나 쪽지를 읽고 쓸 수 있어요. 함께 쓸 친구에게만 보내 주세요.
         </p>
         {rooms.length > 0 && (
           <ul className={styles.roomList}>
@@ -530,12 +530,11 @@ export default function RollingPaperStudio({ diary, change }: StudioProps) {
             <div className={styles.clip} aria-hidden="true" />
             <div className={styles.creationIntro}>
               <div>
-                <p className={styles.eyebrow}>겨울 우체국의 롤링페이퍼</p>
-                <h3>올해의 마음을<br />한 장에 모아요.</h3>
-                <p>종이에 제목을 붙이고 친구들에게 돌려 보세요.</p>
+                <h3>누구와 함께 쓸까요?</h3>
+                <p>제목과 질문을 적으면 초대 링크가 생겨요.</p>
               </div>
               <div className={styles.paperSample} aria-hidden="true">
-                <span>올해도 함께라서<br />좋았어!</span><Heart size={22} />
+                <span>내년에도 같이<br />바다 보러 가자!</span><Heart size={22} />
               </div>
             </div>
             <label className={styles.field}>
