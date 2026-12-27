@@ -10,6 +10,7 @@ import { Keepsake } from './Keepsake'
 import { SiteLinks } from './ui/SiteLinks'
 import { pages, type Panel } from '../lib/routes'
 import { Snowfall } from './Snowfall'
+import { leanGraphics } from '../lib/visible-frames'
 import MemoryField from './MemoryField'
 import { navigate } from '../lib/use-page-query'
 import type { StationTarget } from './PostOfficeScene'
@@ -165,14 +166,34 @@ export default function Hero({ open, onLogin, overlay, message }: EntryProps) {
       { threshold: 0.5 },
     )
     observer.observe(marker)
-    // Fetch the 3D scene only once the user starts exploring the second screen.
-    const preload = new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio < 0.01) return
-      prepare(true)
+    // On slower phones, keep the printed village during the first swipe.
+    // Parsing Three.js while the photos move can stall the entire transition.
+    const lean = leanGraphics()
+    const threshold = lean ? 0.5 : 0.01
+    let pending: number | undefined
+    const stopWaiting = () => {
+      window.clearTimeout(pending)
+      window.removeEventListener('scroll', schedule)
+    }
+    const load = () => {
+      stopWaiting()
       preload.disconnect()
-    }, { threshold: 0.01 })
+      prepare(true)
+    }
+    const schedule = () => {
+      window.clearTimeout(pending)
+      pending = window.setTimeout(load, 180)
+    }
+    const preload = new IntersectionObserver(entries => {
+      stopWaiting()
+      if (entries[entries.length - 1].intersectionRatio < threshold) return
+      if (!lean) return load()
+      window.addEventListener('scroll', schedule, { passive: true })
+      schedule()
+    }, { threshold })
     preload.observe(marker)
     return () => {
+      stopWaiting()
       cancelAnimationFrame(frame)
       window.removeEventListener('hashchange', restore)
       observer.disconnect()
