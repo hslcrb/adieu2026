@@ -20,6 +20,13 @@ const descriptions = new Set()
 for (const path of paths) {
   const html = read(path === '/' ? '/index.html' : path + '.html')
   const body = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+  for (const provider of ['google', 'naver']) {
+    const tag = provider + '-site-verification'
+    const value = path === '/' && process.env[provider.toUpperCase() + '_SITE_VERIFICATION']?.trim()
+    const tags = body.split('name="' + tag + '"').length - 1
+    assert.equal(tags, value ? 1 : 0, path + ' ' + tag)
+    if (value) assert.ok(body.split('</head>')[0].includes('name="' + tag + '" content="' + value + '"'), tag)
+  }
   assert.equal(body.match(/<h1\b/g)?.length, 1, path)
   assert.ok(body.includes('rel="canonical" href="' + origin + path + '"'), path)
   assert.ok(body.includes('property="og:url" content="' + origin + path + '"'), path)
