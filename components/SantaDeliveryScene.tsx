@@ -1,10 +1,12 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -85,9 +87,7 @@ export default function SantaDeliveryScene({
     }
 
     let disposed = false
-    let raf = 0
     const renderer = createRenderer(canvas, true)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
     renderer.setClearColor(0x000000, 0)
 
     const scene = new THREE.Scene()
@@ -230,7 +230,7 @@ export default function SantaDeliveryScene({
     const resize = () => {
       const w = Math.max(1, container.clientWidth)
       const h = Math.max(1, container.clientHeight)
-      renderer.setSize(w, h, false)
+      resizeRenderer(renderer, w, h, 1.75)
       cam.aspect = w / h
       cam.fov = w / h < 1.25 ? 36 : 28
       cam.updateProjectionMatrix()
@@ -297,7 +297,6 @@ export default function SantaDeliveryScene({
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
       const t = (now - start) / 1000
@@ -386,11 +385,11 @@ export default function SantaDeliveryScene({
       renderer.render(scene, cam)
     }
 
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
 
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       ro.disconnect()
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('click', onClick)
@@ -399,7 +398,7 @@ export default function SantaDeliveryScene({
       disposeScene(scene)
       renderer.dispose()
     }
-  }, [])
+  }, [fallback])
 
   return (
     <div

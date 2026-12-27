@@ -1,10 +1,12 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Mail, Monitor, Power, Sparkles, SunMoon, X } from 'lucide-react'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -76,7 +78,6 @@ function ComputerBackdrop3D({ phase }: { phase: Phase }) {
     const canvas = canvasRef.current
     if (!canvas || !canUseWebGL()) return
     let disposed = false
-    let raf = 0
     const renderer = createRenderer(canvas, true)
     const scene = new THREE.Scene()
     const cam = new THREE.PerspectiveCamera(28, 16 / 9, 0.2, 40)
@@ -117,7 +118,7 @@ function ComputerBackdrop3D({ phase }: { phase: Phase }) {
       if (!parent) return
       const w = Math.max(1, parent.clientWidth)
       const h = Math.max(1, parent.clientHeight)
-      renderer.setSize(w, h, false)
+      resizeRenderer(renderer, w, h)
       cam.aspect = w / h
       cam.updateProjectionMatrix()
     }
@@ -127,7 +128,6 @@ function ComputerBackdrop3D({ phase }: { phase: Phase }) {
 
     const start = performance.now()
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const t = (now - start) / 1000
       const p = phaseRef.current
       const on = p === 'boot' || p === 'desktop'
@@ -147,10 +147,10 @@ function ComputerBackdrop3D({ phase }: { phase: Phase }) {
       }
       renderer.render(scene, cam)
     }
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       ro.disconnect()
       disposeScene(scene)
       renderer.dispose()

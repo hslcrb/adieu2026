@@ -1,9 +1,11 @@
 'use client'
+import { visibleFrames } from '../lib/visible-frames'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import * as THREE from 'three'
 import {
   canUseWebGL,
   createRenderer,
+  resizeRenderer,
   disposeScene,
   enhanceAtelierMaterials,
   loadAtelierModel,
@@ -66,7 +68,8 @@ export function Typewriter3D({
     }
 
     let disposed = false
-    let raf = 0
+    let dirty = true
+    let lastLight: boolean | undefined
     const renderer = createRenderer(canvas, true)
     const scene = new THREE.Scene()
 
@@ -117,6 +120,7 @@ export function Typewriter3D({
             })
           }
         })
+        dirty = true
         setReady(true)
       })
       .catch(() => {
@@ -128,7 +132,8 @@ export function Typewriter3D({
       if (!parent) return
       const w = Math.max(1, parent.clientWidth)
       const h = Math.max(1, parent.clientHeight)
-      renderer.setSize(w, h, false)
+      dirty = true
+      resizeRenderer(renderer, w, h)
       cam.aspect = w / h
       cam.updateProjectionMatrix()
     }
@@ -162,12 +167,19 @@ export function Typewriter3D({
     let curSpool = 0
     let last = performance.now()
     const animate = (now: number) => {
-      raf = requestAnimationFrame(animate)
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
       const a = animRef.current
       const isLight = themeRef.current === 'light'
 
+      if (
+        !dirty && lastLight === isLight && !a.keyPulses.size &&
+        a.returnPulse === 0 && a.hammerPulse === 0 &&
+        Math.abs(curSpool - a.spoolTarget) < 0.001 &&
+        (!carriage || Math.abs(carriage.position.x - a.carriageTarget) < 0.0001)
+      ) return
+      dirty = false
+      lastLight = isLight
       hemi.intensity = isLight ? 1.38 : 0.92
       keyLight.intensity = isLight ? 2.15 : 1.75
       deskWarm.intensity = isLight ? 1.1 : 2.8
@@ -178,7 +190,7 @@ export function Typewriter3D({
       }
 
       // Return lever sweep on Enter
-      if (a.returnPulse > 0.005) {
+      if (a.returnPulse > 0) {
         a.returnPulse = Math.max(0, a.returnPulse - dt * 3.8)
       }
       if (retLever) {
@@ -186,7 +198,7 @@ export function Typewriter3D({
       }
 
       // Typebar hammer strike arc
-      if (a.hammerPulse > 0.005) {
+      if (a.hammerPulse > 0) {
         a.hammerPulse = Math.max(0, a.hammerPulse - dt * 9.5)
       }
       if (hammer) {
@@ -212,11 +224,11 @@ export function Typewriter3D({
       renderer.render(scene, cam)
     }
 
-    raf = requestAnimationFrame(animate)
+    const stopFrames = visibleFrames(canvas, animate)
 
     return () => {
       disposed = true
-      cancelAnimationFrame(raf)
+      stopFrames()
       ro.disconnect()
       canvas.removeEventListener('click', onClick)
       disposeScene(scene)

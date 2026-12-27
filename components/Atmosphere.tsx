@@ -183,7 +183,9 @@ export function WinterSelection() {
       for (const [el, rows] of blocks) snowEdges(el, rows, ++index === blocks.size)
     }
     const redraw = () => {
-      if (!frame) frame = requestAnimationFrame(paint)
+      if (!frame && (blocks.size || document.getSelection()?.isCollapsed === false)) {
+        frame = requestAnimationFrame(paint)
+      }
     }
     media.addEventListener('change', sync)
     contrast.addEventListener('change', redraw)
