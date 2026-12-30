@@ -47,6 +47,8 @@ import {
 } from '../lib/vault'
 import { sanitizeGifticon } from '../lib/gifticon'
 import { GoogleLogin } from './member/AccountElements'
+import { LetterCopy } from './LetterCopy'
+import type { CopyAccount } from '../lib/letter-copy'
 import post from './Postal.module.css'
 import { checkedPage, type PageData } from '../lib/diary'
 import { PageCard } from './Diary'
@@ -859,7 +861,11 @@ export function Visitor({
   )
 }
 
-function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<void> }) {
+function Received({ item, account, remove }: {
+  item: InboxLetter
+  account: CopyAccount | null
+  remove: () => Promise<void>
+}) {
   const [deleting, setDeleting] = useState(false)
   const [ask, confirmDelete] = useState(false)
   const reduce = useReducedMotion()
@@ -883,6 +889,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
       >
         <p className={styles.message}>{item.body}</p>
       </LetterSheet>
+      {!ask && <LetterCopy item={item} account={account} className={styles.copy} />}
       {item.deliverAt ? (
         <p className={post.notice}>
           <LockKeyhole size={15} /> 예약으로 도착한 편지
@@ -895,7 +902,7 @@ function Received({ item, remove }: { item: InboxLetter; remove: () => Promise<v
           initial={reduce ? false : { opacity: 0, y: 7 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <p>삭제한 편지는 되돌릴 수 없어요</p>
+          <p>원본은 되돌릴 수 없어요. 통합 편지함에 저장한 사본은 남아요.</p>
           <Button variant="pill" disabled={deleting} onClick={() => confirmDelete(false)}>
             취소
           </Button>
@@ -1040,7 +1047,11 @@ function WaitingRoom({
   )
 }
 
-export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Promise<void> }) {
+export function Inbox({ onHome, flush, account }: {
+  onHome: () => void
+  flush: () => Promise<void>
+  account: CopyAccount | null
+}) {
   const [params, setQuery] = usePageQuery()
   const view = params.get('view')
   const composing = view === 'self' || view === 'write'
@@ -1136,6 +1147,9 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
             onSelect={(id) => show(id === 'scheduled' ? id : null)}
           />
           <div className={post.buttons}>
+            <Button variant="pill" onClick={() => document.dispatchEvent(new Event('mesh:open'))}>
+              통합 편지함
+            </Button>
             <Button variant="pill" onClick={() => show('self')}>
               <Clock3 /> 미래의 나에게
             </Button>
@@ -1193,6 +1207,7 @@ export function Inbox({ onHome, flush }: { onHome: () => void; flush: () => Prom
               <Received
                 key={selected.key}
                 item={selected}
+                account={account}
                 remove={async () => {
                   try {
                     await flush()

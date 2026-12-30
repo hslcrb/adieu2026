@@ -14,6 +14,9 @@ import { after, beforeEach, test } from "node:test";
 import type { SqlStorage } from "@cloudflare/workers-types";
 import { retryConfirmedRemoval, runAuth, type AuthCommand, type AuthEnv } from "../worker/auth";
 import { getAccount, signOut, deleteAccount } from "../lib/account";
+import { changeLetterCopy } from "../lib/letter-copy";
+import { handleMesh } from "../worker/mesh";
+import { runMesh, type MeshCommand } from "../worker/mesh-store";
 import { handleApi, initializeStorage, runStorage, type StorageCommand } from "../worker/api";
 import {
   suspendDraft,
@@ -53,6 +56,7 @@ const db = {
     stores.set(name, sqlite);
     storesSql.set(name, sql);
     return {
+      mesh: async (command: MeshCommand) => runMesh(sql, command),
       security: async (command: SecurityCommand) => {
         sqlite.exec("BEGIN");
         try {
@@ -190,7 +194,9 @@ globalThis.fetch = async (path, options) => {
       .join("; "),
   );
   requests.push(request.clone());
-  const response = await handleApi(request, db, undefined, authEnv);
+  const response = dest.startsWith("/api/mesh/")
+    ? await handleMesh(request, { ...authEnv, VAULT: db })
+    : await handleApi(request, db, undefined, authEnv);
   for (const cookie of response.headers.getSetCookie()) {
     assert.match(cookie, /; Path=\/; Secure; HttpOnly; SameSite=Lax/);
     const [key, value] = cookie.split(";")[0].split("=");
@@ -385,6 +391,59 @@ test("letters require the recipient keyring, deduplicate retries and isolate mal
   for (const l of after) await deleteLetter(l.id);
   assert.deepEqual(await listLetters(), []);
   await assert.rejects(sendLetter(publicKey, { from: "", body: " " }), /4000/);
+});
+
+test("only a selected delivered letter gets a separate encrypted copy, removed on account deletion", async (t) => {
+  installCredentials(t, origin);
+  const state = await enroll(await memoryState(), "migrate", nop);
+  const name = "member:" + state.vault;
+  const account = { mode: "sealed" as const, vault: state.vault };
+  await sendLetter("self", {
+    from: "연말의 나",
+    body: "다음 해에 다시 만나자",
+    gifticon: { image: "data:image/webp;base64,ZW5jb2RlZA==" },
+  });
+  await sendLetter("self", { from: "친구", body: "이곳에만 보관" });
+  await sendLetter("self", { from: "익명", body: "아직 도착하지 않음" }, Date.now() + 86_400_000);
+  const [item] = (await listLetters()).filter((letter) => letter.from === "연말의 나");
+  assert.ok(item.gifticon);
+  const copies = async () => {
+    const response = await fetch("/api/mesh/letters");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    return (await response.json()).letters;
+  };
+  assert.deepEqual(await copies(), []);
+  const save = (vault: string, proof: string) => fetch("/api/mesh/letters/" + item.id, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Adieu-Vault": vault, "X-Adieu-Unlock": proof },
+    body: JSON.stringify({ from: item.from, body: item.body }),
+  });
+  assert.equal((await save(token(), keySession()!.proof)).status, 403);
+  assert.equal((await save(state.vault, token())).status, 403);
+  assert.deepEqual(await copies(), []);
+  await changeLetterCopy(item, account, "save");
+  await changeLetterCopy(item, account, "save");
+  const stored = stores.get(name)!;
+  const rows = stored.prepare("SELECT * FROM mesh_mail").all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, item.id);
+  assert.ok(!JSON.stringify(rows).includes(item.body));
+  assert.ok(!JSON.stringify(rows).includes(item.gifticon.image));
+  const letters = await copies();
+  assert.equal(letters.length, 1);
+  assert.equal(letters[0].from, item.from);
+  assert.equal(letters[0].body, item.body);
+  assert.ok(!JSON.stringify(letters).includes(item.gifticon.image));
+  await changeLetterCopy(item, account, "remove");
+  assert.deepEqual(await copies(), []);
+  assert.equal((await listLetters()).length, 2);
+  await changeLetterCopy(item, account, "save");
+  await deleteLetter(item.id);
+  assert.equal((await copies()).length, 1);
+  await deleteAccount();
+  assert.equal(stored.prepare("SELECT name FROM sqlite_master WHERE name='mesh_mail'").get(), undefined);
+  assert.equal((await fetch("/api/mesh/letters")).status, 401);
 });
 
 test("in-memory retries and retries after a lost acknowledgement are idempotent", async () => {

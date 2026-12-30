@@ -33,6 +33,7 @@ export function SiteLinks({ variant }: { variant: keyof typeof sets }) {
   const account = variant === 'account'
   return (
     <nav aria-label="아듀 2026 안내" className={account ? 'policyLinks' : undefined}>
+      {variant !== 'guide' && <button type="button" className="textBtn" data-mesh-open="" aria-haspopup="dialog">통합 편지함</button>}
       {sets[variant].map((page) => (
         <SiteLink key={page} page={page} newTab={account} />
       ))}

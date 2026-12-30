@@ -3,7 +3,26 @@ import { protectResponse } from './web-security'
 import { handleApi } from './api'
 import { VaultStorage } from './storage'
 
+import { WorkerEntrypoint } from 'cloudflare:workers'
+import { exchange, perform, handleMesh } from './mesh'
+import type { Action } from '../mesh/edge.js'
+
 export { VaultStorage }
+export class MeshDirectory extends WorkerEntrypoint {
+  highlight() { return {id:'adieu', detail:'겨울 우체국 · 받은 편지와 예약 발송'} }
+}
+
+// The binding, never a request parameter, selects the audience.
+function mailbox(app: string) {
+  return class extends WorkerEntrypoint<Env> {
+    exchange(code:string, verifier:string) { return exchange(this.env,app,code,verifier) }
+    perform(token:string, action:Action) { return perform(this.env,app,token,action) }
+  }
+}
+export class SchoolMail extends mailbox('school') {}
+export class ClosetMail extends mailbox('closet') {}
+export class CountdownMail extends mailbox('countdown') {}
+export class ShoreMail extends mailbox('shore') {}
 
 type Env = {
   SHELL_CSP?: string
@@ -17,6 +36,7 @@ type Env = {
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
+  if (url.pathname.startsWith('/api/mesh/')) return handleMesh(request, env)
   if (url.pathname.startsWith('/api/')) return handleApi(request, env.VAULT, env.API_LIMIT, env)
   if (/^\/(result|home|roll)\/[a-zA-Z0-9_-]{43}\/?$/.test(url.pathname)) {
     const response = await env.ASSETS.fetch(new URL('/', url).href)

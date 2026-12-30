@@ -78,6 +78,10 @@ const denied = { ok: false };
 
 // A single SQLite row per pseudonymous identity. All updates run synchronously
 // inside a Durable Object. Only a legacy Google record can hold a wrapped key.
+function purgeMesh(sql: SqlStorage) {
+  for (const table of ["mesh_mail", "mesh_used", "mesh_limits"]) sql.exec("DROP TABLE IF EXISTS " + table);
+}
+
 export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
   sql.exec("CREATE TABLE IF NOT EXISTS identity_record (slot INTEGER PRIMARY KEY, payload TEXT NOT NULL) STRICT");
   const row = sql.exec<{ payload: string }>("SELECT payload FROM identity_record WHERE slot = 1").toArray()[0];
@@ -262,6 +266,7 @@ export function runAuth(sql: SqlStorage, command: AuthCommand): AuthReply {
     if (command.op === "finish") {
       if (!member.removing) return denied;
       purgeSecurity(sql);
+      purgeMesh(sql);
       return drop();
     }
     member.removalId = command.member;
@@ -363,7 +368,7 @@ async function googleTicket(request: Request, ns: Namespace) {
     : null;
 }
 
-async function start(url: URL, client: string) {
+export async function start(url: URL, client: string) {
   const verifier = random();
   const state = random();
   const nonce = random();
@@ -374,11 +379,13 @@ async function start(url: URL, client: string) {
 
 async function callback(request: Request, ns: Namespace, env: AuthEnv) {
   const url = new URL(request.url);
+  const resume = cookie(request, "__Host-202627-resume")?.split(".")[3];
   const redirect = (status: string) => {
+    const mesh = status === "ready" && resume && resume === url.searchParams.get("state");
     const response = new Response(null, {
       status: 303,
       headers: {
-        Location: url.origin + "/?adieu_google=" + status,
+        Location: url.origin + "/?adieu_google=" + status + (mesh ? "&mesh_resume=1" : ""),
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       },
@@ -576,6 +583,7 @@ export async function retryConfirmedRemoval(sql: SqlStorage, ns: Namespace) {
   const current = read();
   if (current?.removing && current.removalId === id) {
     purgeSecurity(sql);
+    purgeMesh(sql);
     sql.exec("DELETE FROM identity_record");
   }
 }

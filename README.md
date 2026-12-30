@@ -1,5 +1,7 @@
 # Adieu 2026 · 아듀 2026
 
+[다섯 앱의 Google 로그인과 사설 API 개발기](docs/mesh.md) · [선택한 편지 한 통을 다른 앱에서도 읽기](docs/letter-copy-devlog.md)
+
 [adieu2026.rhee.life](https://adieu2026.rhee.life)에서 한 해의 사진 사이를 지나 [겨울 우체국](https://adieu2026.rhee.life/#post-office)에 도착합니다. 로그인하고 보관함을 열면 첫 화면에서 내 사진, 회고와 받은 편지를 볼 수 있습니다. 친구에게 보여 줄 기록은 연말결산과 미니홈피에서 각각 고릅니다.
 
 ![눈 내린 아듀 우체국](public/atelier/station.webp)

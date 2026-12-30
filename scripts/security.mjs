@@ -218,6 +218,10 @@ export function prepareBuild(root, mode, env) {
   if (!mode.preview) {
     metadata.keep_bindings = ['secret_text', 'plain_text']
     metadata.bindings.push(
+      {"type": "service", "name": "PEER_SCHOOL", "service": "thehanbom-suwon", "entrypoint": "MeshDirectory"},
+      {"type": "service", "name": "PEER_CLOSET", "service": "hanbom-gyobok", "entrypoint": "MeshDirectory"},
+      {"type": "service", "name": "PEER_COUNTDOWN", "service": "years-counting", "entrypoint": "MeshDirectory"},
+      {"type": "service", "name": "PEER_SHORE", "service": "memorial-1229", "entrypoint": "MeshDirectory"},
       { type: 'plain_text', name: 'SHELL_CSP', text: shell },
       { type: 'durable_object_namespace', name: 'VAULT', class_name: 'VaultStorage' },
       { type: 'ratelimit', name: 'API_LIMIT', namespace_id: '26261215', simple: { limit: 60, period: 60 } },

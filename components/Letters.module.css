@@ -880,6 +880,39 @@
   margin-left: auto;
   min-height: 44px;
 }
+.copy {
+  color: var(--ink);
+  background: var(--fibre), var(--surface);
+  padding: 0 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font: 0.9rem / 1.7 var(--font-ui);
+  word-break: keep-all;
+}
+.copy summary {
+  font-weight: 700;
+  cursor: pointer;
+  padding-block: 12px;
+}
+.copy p {
+  margin: 0 0 12px;
+  padding: 0;
+}
+.copy a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.copy > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+.copy button {
+  min-height: 44px;
+}
 .received .summary {
   flex-wrap: wrap;
 }

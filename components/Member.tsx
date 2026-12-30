@@ -105,6 +105,9 @@ export function Settings({
           <Button variant="solid" onClick={onExport}>
             <Archive />내 기록 내보내기
           </Button>
+          <Button variant="pill" onClick={() => document.dispatchEvent(new Event('mesh:open'))}>
+            통합 편지함
+          </Button>
           {security}
           <SiteLinks variant="account" />
         </>
@@ -136,8 +139,8 @@ export function Settings({
         <div className="stack">
           <h2>회원 탈퇴</h2>
           <label>
-            기록과 받은 편지, 공유 링크를 지우면 복구할 수 없어요. 이미 전달한 편지와 사본은 상대방에게
-            남아요. 탈퇴하려면 ‘탈퇴’를 입력하세요
+            기록과 받은 편지, 통합 편지함에 저장한 글과 사본, 공유 링크를 지우면 복구할 수 없어요.
+            다른 사람에게 보낸 편지는 상대방에게 남아요. 탈퇴하려면 ‘탈퇴’를 입력하세요
             <input
               autoComplete="off"
               placeholder="탈퇴"

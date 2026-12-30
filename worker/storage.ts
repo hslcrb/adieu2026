@@ -1,3 +1,4 @@
+import { runMesh, type MeshCommand } from "./mesh-store";
 import { runSecurity, type SecurityCommand } from "./security-store";
 import { retryConfirmedRemoval, runAuth, type AuthCommand } from "./auth";
 import { DurableObject } from "cloudflare:workers";
@@ -15,6 +16,10 @@ export class VaultStorage extends DurableObject<unknown> {
     this.database = ctx.storage;
     this.sql = ctx.storage.sql;
     void ctx.blockConcurrencyWhile(async () => initializeStorage(this.sql));
+  }
+
+  mesh(command: MeshCommand) {
+    return this.database.transactionSync(() => runMesh(this.sql, command));
   }
 
   security(command: SecurityCommand) {

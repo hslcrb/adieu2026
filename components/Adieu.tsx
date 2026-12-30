@@ -178,6 +178,10 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     try {
       const state = await getAccount()
       if (epoch !== sessionEpoch.current) return
+      if (target && state.signedIn && new URLSearchParams(location.search).get('mesh_resume') === '1') {
+        location.replace('/api/mesh/resume')
+        return
+      }
       if (target) {
         navigate(state.destination || target.destination, true)
         if (state.friendWindow && state.signedIn) window.close()
@@ -674,7 +678,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       ) : panel === 'review' ? (
         <Review {...editor} finish={() => open('postcards')} />
       ) : panel === 'inbox' ? (
-        <Inbox onHome={() => open('home')} flush={flush} />
+        <Inbox key={account?.vault} account={account} onHome={() => open('home')} flush={flush} />
       ) : (
         <Diary key={panel} {...editor} open={open} home={panel === 'home'} flush={flush} avatar={avatarControls} />
       )}
