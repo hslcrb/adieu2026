@@ -14,12 +14,12 @@ export async function exerciseInboxes({page,local,apps,fixture,counters,early,ex
     await page.locator('mesh-inbox').waitFor({state:'attached'})
     if(app!=='adieu')await page.waitForFunction(()=>sessionStorage.getItem('mesh-checked')&&!sessionStorage.getItem('mesh-return')&&!location.search.includes('connect=')&&!location.search.includes('mesh='))
     if(app==='shore'){
-      await page.waitForFunction(()=>document.querySelector('#loading')?.style.opacity==='0',null,{timeout:60000})
+      await page.waitForFunction(()=>document.querySelector('#loading')?.style.opacity==='0',null,{timeout:120000})
       await page.keyboard.press('h')
       await page.locator('#sheet[open] #info summary').filter({hasText:'다른 공간과 내 편지'}).click()
     }
-    if(app==='school') await page.locator('#loading').waitFor({state:'detached',timeout:60000})
-    if(app!=='adieu')await selector.click({timeout:40000})
+    if(app==='school') await page.locator('#loading').waitFor({state:'detached',timeout:120000})
+    if(app!=='adieu')await selector.click({timeout:90000})
     await dialog.waitFor()
   }
   async function read(app){
@@ -27,7 +27,12 @@ export async function exerciseInboxes({page,local,apps,fixture,counters,early,ex
     assert.equal(await dialog.locator('article').innerText(),letter)
     assert.equal(await dialog.locator('article').count(),1)
     assert.equal(fixture.exchanges,1)
-    if(process.env.MESH_EVIDENCE_DIR)await dialog.screenshot({path:join(process.env.MESH_EVIDENCE_DIR,app+'.png')})
+    // The optional verification stays distinct from the four navigation
+    // links, and being visible must not submit mail or end the session.
+    const footer=dialog.locator('footer')
+    assert.equal(await footer.getByRole('button',{name:'다섯 공간 연결 확인',exact:true}).count(),1)
+    assert.match(await footer.innerText(),/임시 편지.*로그아웃/)
+    if(process.env.MESH_EVIDENCE_DIR)await dialog.screenshot({path:join(process.env.MESH_EVIDENCE_DIR,app+'.png'),scale:'css'})
     await dialog.locator('a').nth(3).waitFor()
     const links=await dialog.locator('a').evaluateAll(list=>list.map(a=>new URL(a.href).origin))
     assert.deepEqual(links.sort(),apps.filter(k=>k!==app).map(local).sort())

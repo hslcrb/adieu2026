@@ -132,10 +132,12 @@ try{
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   port=server.address().port
+  // SwiftShader is needed for the 3D scenes. Routing the 2D countdown
+  // through the same software GPU can starve completion of response bodies.
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,
-    args:ordinary ? ['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] : ['--disable-webgl']})
+    args:ordinary ? ['--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-accelerated-2d-canvas'] : ['--disable-webgl']})
   const ctx=await browser.newContext({ignoreHTTPSErrors:true,serviceWorkers:'block',reducedMotion:'reduce',
-    viewport:ordinary?{width:800,height:672}:{width:390,height:844},deviceScaleFactor:ordinary?0.6:1})
+    viewport:ordinary?{width:560,height:844}:{width:390,height:844},deviceScaleFactor:ordinary?0.5:1})
   await ctx.route('**/*',route=>{
     const url=new URL(route.request().url())
     return url.origin===identity()||apps.some(id=>local(id)===url.origin)?route.continue():route.abort()
@@ -143,7 +145,7 @@ try{
   await ctx.routeWebSocket('**/*',()=>{})
   const page=await ctx.newPage()
   page.on('pageerror',e=>errors.push(e.name))
-  page.setDefaultTimeout(30000)
+  page.setDefaultTimeout(ordinary ? 120000 : 30000)
   if(ordinary){
     const { exerciseInboxes }=await import('./mesh-inboxes.mjs')
     await exerciseInboxes({page,local,apps,fixture,counters,early,expired})
