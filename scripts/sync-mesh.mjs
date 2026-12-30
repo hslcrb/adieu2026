@@ -13,7 +13,7 @@ for (const repo of ['thehanbom','hanbom-gyobok','years-counting','memorial-12.29
   } else if (!worker.equals(readFileSync(join(privateFolder,'worker.mjs'))))
     throw Error(repo + ': outdated directory worker')
   const folder = join(root, '..', repo, 'mesh')
-  for (const file of ['edge.js','edge.d.ts','panel.js','panel.d.ts','check.js']) {
+  for (const file of ['edge.js','edge.d.ts','panel.js','panel.d.ts','check.js','radio.js']) {
     const source = readFileSync(join(root, 'mesh', file))
     const path = join(folder, file)
     if (process.argv.includes('--write')) {

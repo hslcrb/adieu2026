@@ -38,7 +38,8 @@ export function GoogleLogin({
   return (
     <Button
       className={'googleLogin ' + className}
-      aria-label="로그인"
+      data-mesh-account=""
+      aria-label="Google 계정으로 로그인"
       title="Google 계정으로 로그인"
       disabled={disabled}
       busy={busy}
@@ -51,7 +52,7 @@ export function GoogleLogin({
       onClick={onClick}
     >
       <GoogleSymbol />
-      <span>로그인</span>
+      <span><span className="googleName">Google </span>로그인</span>
     </Button>
   )
 }

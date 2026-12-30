@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { mountPanel } from '../mesh/panel.js'
 import { clearSignedOutAccount } from '../lib/account'
 import { MotionConfig } from 'framer-motion'
@@ -10,8 +10,11 @@ export function MotionProvider({ children }: { children: ReactNode }) {
 }
 
 export default function PublicShell() {
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Clear the optional remote-control fragment before authentication effects.
     mountPanel('adieu', clearSignedOutAccount)
+  }, [])
+  useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !window.isSecureContext || !('serviceWorker' in navigator))
       return
     // Never pass the current URL, which may include a share key or an OAuth response.

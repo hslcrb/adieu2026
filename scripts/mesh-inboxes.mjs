@@ -33,13 +33,14 @@ export async function exerciseInboxes({page,local,apps,fixture,counters,early,ex
     assert.equal(await footer.getByRole('button',{name:'다섯 공간 연결 확인',exact:true}).count(),1)
     assert.match(await footer.innerText(),/임시 편지.*로그아웃/)
     if(process.env.MESH_EVIDENCE_DIR)await dialog.screenshot({path:join(process.env.MESH_EVIDENCE_DIR,app+'.png'),scale:'css'})
-    await dialog.locator('a').nth(3).waitFor()
-    const links=await dialog.locator('a').evaluateAll(list=>list.map(a=>new URL(a.href).origin))
+    assert.equal(await dialog.locator('[data-mesh-rolling]').getAttribute('href'),local('countdown')+'/rolling/')
+    await dialog.locator('nav a').nth(3).waitFor()
+    const links=await dialog.locator('nav a').evaluateAll(list=>list.map(a=>new URL(a.href).origin))
     assert.deepEqual(links.sort(),apps.filter(k=>k!==app).map(local).sort())
     console.log('READ',app,'links',links.length,'authorizations',counters.authorizations)
   }
   async function next(app){
-    await dialog.locator('a[href^="'+local(app)+'/"]').click()
+    await dialog.locator('nav a[href^="'+local(app)+'/"]').click()
     if(expired && app==='closet'){
       await on(app)
       const retry=dialog.getByRole('button',{name:'다시 연결'})
@@ -61,7 +62,7 @@ export async function exerciseInboxes({page,local,apps,fixture,counters,early,ex
 
   // Open the envelope before releasing the first guest session response.
   early.hold=true
-  await dialog.locator('a[href^="'+local('countdown')+'/"]').click()
+  await dialog.locator('nav a[href^="'+local('countdown')+'/"]').click()
   await on('countdown')
   await selector.waitFor()
   await Promise.race([early.waiting.promise,page.waitForTimeout(4000)])

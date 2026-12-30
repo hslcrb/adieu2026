@@ -1,3 +1,4 @@
+import { listenAcrossSites } from './radio.js'
 // Canonical source in adieu2026/mesh. No credentials or letter text in web storage.
 import { sites, base } from './edge.js'
 const ui = `
@@ -48,13 +49,40 @@ async function api(path, method='GET', data, expected) {
   return response.json()
 }
 
+// Same static mark as Adieu's GoogleSymbol. No avatar or Google script is loaded.
+function googleMark() {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns,'svg')
+  svg.setAttribute('viewBox','0 0 18 18')
+  svg.setAttribute('width','20')
+  svg.setAttribute('height','20')
+  svg.setAttribute('aria-hidden','true')
+  svg.setAttribute('focusable','false')
+  for (const [fill,d] of [
+    ['#4285F4','M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.797 2.716v2.258h2.909c1.702-1.567 2.684-3.875 2.684-6.614Z'],
+    ['#34A853','M9 18c2.43 0 4.467-.806 5.956-2.181l-2.91-2.258c-.805.54-1.835.859-3.046.859-2.344 0-4.328-1.583-5.036-3.711H.957v2.332A9 9 0 0 0 9 18Z'],
+    ['#FBBC05','M3.964 10.709A5.41 5.41 0 0 1 3.68 9c0-.594.103-1.17.284-1.709V4.959H.957A9 9 0 0 0 0 9c0 1.45.346 2.824.957 4.041Z'],
+    ['#EA4335','M9 3.58c1.321 0 2.507.454 3.44 1.346l2.582-2.582C13.463.89 11.426 0 9 0A9 9 0 0 0 .957 4.959l3.007 2.332C4.672 5.163 6.656 3.58 9 3.58Z'],
+  ]) {
+    const path = document.createElementNS(ns,'path')
+    path.setAttribute('fill',fill)
+    path.setAttribute('d',d)
+    path.setAttribute('stroke','none')
+    svg.append(path)
+  }
+  return svg
+}
+
 export function mountPanel(app, onLogout) {
   if (document.querySelector('mesh-inbox')) return
   const origin = sites[app][1]
   const available = location.origin === origin
   const trigger = document.querySelector('[data-mesh-open]')
+  // Adieu already manages its own React Google button and local vault state.
+  const account = app === 'adieu' ? null : document.querySelector('[data-mesh-account]')
   if (/^(file:|data:)$/.test(location.protocol)) {
     if (trigger) trigger.hidden = true
+    if (account) account.hidden = true
     return
   }
   const host = el('mesh-inbox')
@@ -77,9 +105,15 @@ export function mountPanel(app, onLogout) {
   verification.append(button('다섯 공간 연결 확인',()=>{
     window.open(new URL(base+'check',sites.closet[1]).href,'_blank','noopener,noreferrer')
   },'quiet'),el('small','새 탭에서 검사를 시작하면 임시 편지를 쓰고 연결된 모든 공간에서 로그아웃합니다.'))
+  const paper = el('a','함께 쓰는 롤링페이퍼')
+  paper.setAttribute('data-mesh-rolling','')
+  paper.href = new URL('/rolling/',sites.countdown[1]).href
+  paper.referrerPolicy = 'no-referrer'
+  verification.prepend(paper)
   dialog.append(header,main,error,links,verification)
   shadow.append(el('style',ui),dialog)
   document.body.append(host)
+  listenAcrossSites()
   let epoch = 0, lockTimer, monitor, revision, checking = false
   // An early click must not start a second guest read or cancel silent SSO.
   let connecting = false, reconnect = false, returnPath
@@ -120,7 +154,7 @@ export function mountPanel(app, onLogout) {
           if (val && /^[a-z]{1,24}$/.test(val)) safe.searchParams.set(name,val)
         }
         returnPath = safe.pathname + safe.search + safe.hash
-        sessionStorage.setItem('mesh-return',JSON.stringify([returnPath,!silent || dialog.open]))
+        sessionStorage.setItem('mesh-return',JSON.stringify([returnPath,dialog.open]))
       }
     } catch { if (silent) return false }
     location.replace(base + 'login' + (silent ? '?prompt=none':''))
@@ -170,6 +204,7 @@ export function mountPanel(app, onLogout) {
     try {
       const {signedIn,enabled,revision:active} = await api('session')
       if (epoch !== current) return
+      accountState(signedIn)
       if (!signedIn) {
         main.replaceChildren(el('h3','다섯 곳에서 여는 내 편지함'),
           el('p','나에게 쓴 글과 아듀에서 직접 고른 편지만 보여요. 원본 편지와 금고 열쇠는 아듀에 남아요.'),
@@ -242,6 +277,7 @@ export function mountPanel(app, onLogout) {
     dialog.close()
   }
   function changed() {
+    accountState(false)
     closePanel()
     if (app === 'adieu') window.dispatchEvent(new Event('adieu:session-ended'))
   }
@@ -272,7 +308,53 @@ export function mountPanel(app, onLogout) {
   document.addEventListener('mesh:open', show)
   document.addEventListener('mesh:refresh', refresh)
 
-  if (!available || app === 'adieu' || self !== top) return
+  function accountState(signedIn) {
+    if (!account) return
+    account.toggleAttribute('data-signed-in',!!signedIn)
+    account.querySelector('span').textContent = signedIn ? '내 계정' : '로그인'
+    account.title = signedIn ? '내 계정 · 통합 편지함과 로그아웃' : 'Google 계정으로 로그인'
+    account.setAttribute('aria-label',account.title)
+    if (signedIn) account.setAttribute('aria-haspopup','dialog')
+    else account.removeAttribute('aria-haspopup')
+  }
+  if (account) {
+    account.replaceChildren(googleMark(),el('span'))
+    accountState(false)
+    account.setAttribute('aria-description','만 14세부터 이용할 수 있어요. 처음 로그인하면 아듀 계정이 만들어집니다.')
+  }
+  if (!available || app === 'adieu' || self !== top) {
+    account?.addEventListener('click',show)
+    return
+  }
+
+  // Updating the small account indicator never reads the inbox. Reuse the
+  // first-visit session check below. Never poll while a memorial is being viewed.
+  let reading
+  async function readAccount() {
+    if (!reading) reading = api('session').finally(()=>{ reading = null })
+    const state = await reading
+    accountState(state.signedIn)
+    return state
+  }
+  function updateAccount() {
+    if (!account || document.hidden || connecting || dialog.open || reconnect) return
+    if (app === 'shore' && !account.hasAttribute('data-signed-in')) return
+    void readAccount().catch(()=>accountState(false))
+  }
+  if (account) {
+    window.addEventListener('pageshow',e=>{ if (e.persisted) updateAccount() })
+    document.addEventListener('visibilitychange',updateAccount)
+    account.addEventListener('click',async()=>{
+      if (connecting || reconnect) return show()
+      account.disabled = true
+      try {
+        const state = await readAccount()
+        if (state.signedIn || !state.enabled) show()
+        else signIn(false)
+      } catch { show() }
+      finally { account.disabled = false }
+    })
+  }
   const url = new URL(location.href)
   const result = url.searchParams.get('mesh')
   const linked = url.searchParams.get('connect') === '1'
@@ -289,6 +371,8 @@ export function mountPanel(app, onLogout) {
       }
       history.replaceState(history.state,'','/')
       if (reopen || reconnect) show()
+      else if (result === 'ready') void readAccount().catch(()=>accountState(false))
+      else updateAccount()
       return
     }
     const pending = sessionStorage.getItem('mesh-open')
@@ -299,11 +383,14 @@ export function mountPanel(app, onLogout) {
       return
     }
     // A visit to the memorial by itself must never contact the identity service.
-    if (!linked && (app === 'shore' || sessionStorage.getItem('mesh-checked') || (app === 'countdown' && (url.hash || url.search)))) return
+    if (!linked && (app === 'shore' || sessionStorage.getItem('mesh-checked') || (app === 'countdown' && (url.hash || url.search)))) {
+      updateAccount()
+      return
+    }
     connecting = true
     void (async()=>{
       try {
-        const {signedIn,enabled} = await api('session')
+        const {signedIn,enabled} = await readAccount()
         if (enabled && (!signedIn || linked) && signIn(true)) return
         sessionStorage.setItem('mesh-checked','1')
       } catch {

@@ -102,7 +102,7 @@ export function generateHeaders(template, files, preview) {
   const [defaults, immutable, ...extra] = template.trim().split(/\r?\n(?=\/)/)
   const base = defaults.match(/^ +Content-Security-Policy: (.+)$/m)?.[1]
   const required = [
-    "default-src 'none'", "script-src 'self'", "script-src-attr 'none'", "connect-src 'self'",
+    "default-src 'none'", "script-src 'self'", "script-src-attr 'none'", "connect-src 'self' wss://newyear.rhee.life/api/playlist/control",
     "base-uri 'none'", "object-src 'none'", "frame-ancestors 'none'", "worker-src 'self'",
     "form-action 'self'", "manifest-src 'self'",
   ]

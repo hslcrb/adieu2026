@@ -7,3 +7,4 @@ export function fail(status: number): Response
 export function valid(value: unknown): value is string
 export type Action = {op:'list'|'write'|'delete'|'copy'|'logout'|'status'; id?:string; data?:unknown; expected?:string}
 export function meshApi(req:Request, env:unknown, app:string, local?:(action:Action)=>Promise<unknown>): Promise<Response>
+export function subject(req:Request, env:unknown, expected?:string): Promise<string|null>

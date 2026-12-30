@@ -95,12 +95,22 @@ async function exercise(mode) {
       assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true)
     }
 
+    await goto('/')
+    const heroLogin = page.locator('header [data-mesh-account]')
+    await heroLogin.waitFor()
+    assert.equal(await heroLogin.getAttribute('aria-label'), 'Google 계정으로 로그인')
+    assert.ok(await heroLogin.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      return rect.left >= 0 && rect.right <= innerWidth
+    }))
+    assert.equal(reads, 0)
     await goto('/letters?connect=1')
     await login.waitFor()
     assert.equal(await dialog.isVisible(), false)
     assert.equal(reads, 0)
     await login.click()
     await assertInbox()
+    assert.equal(await dialog.locator('[data-mesh-rolling]').getAttribute('href'), 'https://newyear.rhee.life/rolling/')
     await page.waitForURL(origin + '/letters')
     await close.click()
     await launcher.waitFor()

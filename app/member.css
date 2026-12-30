@@ -31,6 +31,9 @@ button.googleLogin:enabled:active {
   flex-shrink: 0;
 }
 @media (max-width: 490px) {
+  header .googleLogin .googleName {
+    display: none;
+  }
   :where(header nav) button.googleLogin {
     font-size: 13px;
     padding: 6px 9px;

@@ -34,6 +34,7 @@ export const digest = async s => as64(await crypto.subtle.digest('SHA-256', new 
 const session = '__Host-202627'
 const flow = '__Host-202627-flow'
 const checkFlow = '__Host-202627-check-flow'
+const rollingFlow = '__Host-202627-rolling-flow'
 const previousFlow = '__Host-202627-previous-flow'
 export const valid = s => typeof s === 'string' && /^[\w-]{43}$/.test(s)
 const token = s => typeof s === 'string' && /^[\w-]{40,1200}$/.test(s)
@@ -51,22 +52,30 @@ async function login(url,req) {
   to.search = new URLSearchParams({app, state, challenge: await digest(verifier),
     prompt: url.searchParams.get('prompt') === 'none' ? 'none' : 'login'}).toString()
   const checking = url.searchParams.get('check') === '1'
-  const res = setCookie(redirect(to), checking ? checkFlow : flow, state + '.' + verifier, 600)
+  // Return routes are literals selected on the initiating origin. No caller URL
+  // is copied to the provider, the callback or the Location header.
+  const rolling = url.searchParams.has('return')
+  if (rolling && (app !== 'countdown' || url.searchParams.get('return') !== 'rolling'
+      || url.searchParams.getAll('return').length !== 1 || url.searchParams.has('check'))) return fail(400)
+  const current = rolling ? rollingFlow : checking ? checkFlow : flow
+  const res = setCookie(redirect(to), current, state + '.' + verifier, 600)
   const prior = cookie(req,flow)
-  if (!checking && /^[\w-]{43}\.[\w-]{43}$/.test(prior) && !cookie(req,previousFlow))
+  if (current === flow && /^[\w-]{43}\.[\w-]{43}$/.test(prior) && !cookie(req,previousFlow))
     setCookie(res,previousFlow,prior,600)
   return res
 }
 
 async function finish(req, rpc) {
   const params = new URL(req.url).searchParams
-  const active = [flow,previousFlow,checkFlow].find(name => cookie(req,name).split('.')[0] === params.get('state'))
+  const candidates = [flow,previousFlow,checkFlow]
+  if (new URL(req.url).origin === sites.countdown[1]) candidates.push(rollingFlow)
+  const active = candidates.find(name => cookie(req,name).split('.')[0] === params.get('state'))
   if (!active) return fail(403)
   const [state, verifier] = cookie(req, active).split('.')
   if (!valid(state) || !valid(verifier) || state !== params.get('state') || params.size !== 2) return fail(403)
   const code = params.get('code')
   const back = status => {
-    const destination = active === checkFlow ? base+'check?mesh=' : '/?mesh='
+    const destination = active === checkFlow ? base+'check?mesh=' : active === rollingFlow ? '/rolling/?mesh=' : '/?mesh='
     return setCookie(redirect(destination + status), active)
   }
   if (!code && params.get('error') === 'login_required') return back('guest')
@@ -122,10 +131,11 @@ async function directory(app, env) {
   return json({entries,directory:{version:valid?1:0,live:entries.filter(item=>item.detail).length}})
 }
 
-export async function subject(req, env) {
+export async function subject(req, env, expected) {
+  if (expected !== undefined && !valid(expected)) return null
   const credential = cookie(req, session)
   if (!token(credential)) return null
-  return (await env.MAIL.perform(credential, {op:'status'}))?.subject || null
+  return (await env.MAIL.perform(credential, expected === undefined ? {op:'status'} : {op:'status',expected}))?.subject || null
 }
 
 export async function meshApi(req, env, app, local) {

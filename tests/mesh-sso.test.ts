@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import type { SqlStorage } from '@cloudflare/workers-types'
-import { base, meshApi, sites, type Action } from '../mesh/edge.js'
+import { base, meshApi, sites, subject, type Action } from '../mesh/edge.js'
 import { handleApi } from '../worker/api'
 import { digest, random, runAuth, type AuthCommand } from '../worker/auth'
 import { exchange, handleMesh, perform, type MeshEnv } from '../worker/mesh'
@@ -368,4 +368,54 @@ test('consented check reads return the matching synthetic letter only, leaving o
   assert.equal(denied.status,401)
   assert.equal(denied.headers.has('Set-Cookie'),false)
   assert.equal((await (await b.request('adieu','session')).json()).signedIn,true)
+})
+
+test('rolling paper returns only to its fixed page with a flow independent of other tabs', async t => {
+  const { browser, env } = fixture(t)
+  const b = browser()
+  const app = 'countdown'
+  const resume = async () => {
+    const auth = new URL(redirect(await b.request(app, 'login?return=rolling&prompt=none')))
+    assert.equal(auth.origin, origin('adieu'))
+    assert.equal(auth.searchParams.get('app'), app)
+    assert.equal(auth.searchParams.has('return'), false)
+    return redirect(await b.request('adieu', auth.href))
+  }
+  const guest = await resume()
+  assert.equal(redirect(await b.request(app, guest)), '/rolling/?mesh=guest')
+  assert.equal(b.jar(app).has(session), false)
+  await b.login()
+  const paperCallback = await resume()
+  const normal = await b.codeFor(app)
+  const check = redirect(await b.request(app, 'login?prompt=none&check=1'))
+  const checkCallback = redirect(await b.request('adieu', check))
+  assert.equal(redirect(await b.request(app, paperCallback)), '/rolling/?mesh=ready')
+  assert.equal((await b.request(app, paperCallback)).status, 403)
+  assert.equal(redirect(await b.request(app, checkCallback)), base + 'check?mesh=ready')
+  await b.finish(app, normal.callback.href)
+  const {revision} = await (await b.request(app, 'session')).json() as {revision: string}
+  const req = new Request(origin(app) + '/api/rolling', {
+    headers: {Cookie: session + '=' + b.jar(app).get(session)},
+  })
+  const rpc = {MAIL: {perform: (token:string, cmd:Action) => perform(env, app, token, cmd)}}
+  const id = await subject(req, rpc, revision)
+  assert.ok(id && id.length === 43)
+  assert.equal(await subject(req, rpc), id)
+  assert.equal(await subject(req, rpc, ''), null)
+  assert.equal(await subject(req, rpc, random()), null)
+  await b.request(app, 'logout', { method: 'POST' })
+  assert.equal(await subject(req, rpc, revision), null)
+})
+
+test('return selectors cannot cross apps, replace a URL or combine with consent checks', async t => {
+  const b = fixture(t).browser()
+  for (const query of ['return=//example.org', 'return=', 'return=rolling&check=1',
+    'return=rolling&return=rolling', 'return=%2Frolling%2F', 'return=rolling%3Fnext%3Dother']) {
+    const res = await b.request('countdown', 'login?' + query)
+    assert.equal(res.status, 400)
+    assert.equal(res.headers.get('Location'), null)
+    assert.equal(res.headers.get('Set-Cookie'), null)
+  }
+  for (const client of ['school', 'shore', 'closet'])
+    assert.equal((await b.request(client, 'login?return=rolling')).status, 400)
 })
