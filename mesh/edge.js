@@ -94,24 +94,32 @@ async function payload(req) {
   try { return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0,n))) }
   catch { return null }
 }
+// Only the typed, zero-argument RPC crosses the public directory boundary.
+// The app owns navigation. No peer supplies a URL or a private mailbox route.
 async function directory(app, env) {
-  const entries = await Promise.all(Object.entries(sites).filter(([id]) => id !== app).map(async ([id,[title,host,path]]) => {
-    const link = new URL(path, host)
-    link.searchParams.set('connect', '1')
-    let detail = null, timer
-    try {
-      const result = await Promise.race([
-        env['PEER_' + id.toUpperCase()].highlight(),
-        new Promise(resolve => { timer = setTimeout(() => resolve(null), 1500) }),
-      ])
-      if (result?.id === id && typeof result.detail === 'string' && result.detail.length <= 90) detail = result.detail
-      if (id === 'closet' && detail && typeof result.outfit === 'string' && /^[a-z]{1,24}$/.test(result.outfit))
-        link.searchParams.set('outfit',result.outfit)
-    } catch { /* The other three services and local mailbox remain usable. */ }
-    finally { clearTimeout(timer) }
-    return {id, title, href: link.href, detail}
-  }))
-  return json({entries})
+  let timer, reply
+  try {
+    reply = await Promise.race([
+      env.DIRECTORY.list(),
+      new Promise(resolve=>{ timer = setTimeout(()=>resolve(null),2000) }),
+    ])
+  } catch {
+    // Fail only the summaries. Static links and the separate MAIL binding stay usable.
+  } finally { clearTimeout(timer) }
+  const valid = reply?.version===1 && reply.site===app && Array.isArray(reply.items) && reply.items.length<=4
+  const data = valid ? reply.items : []
+  const entries = Object.entries(sites).filter(([id])=>id!==app).map(([id,[title,host,path]])=>{
+    const link = new URL(path,host)
+    link.searchParams.set('connect','1')
+    const matches = data.filter(entry=>entry?.id===id)
+    const item = matches.length===1 ? matches[0] : null
+    const detail = typeof item?.detail==='string' && item.detail.trim() && item.detail.length<=90
+      && !/[\u0000-\u001f\u007f]/.test(item.detail) ? item.detail : null
+    if (id==='closet' && detail && typeof item.outfit==='string' && /^[a-z]{1,24}$/.test(item.outfit))
+      link.searchParams.set('outfit',item.outfit)
+    return {id,title,href:link.href,detail}
+  })
+  return json({entries,directory:{version:valid?1:0,live:entries.filter(item=>item.detail).length}})
 }
 
 export async function subject(req, env) {

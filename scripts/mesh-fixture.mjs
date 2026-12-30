@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { readFileSync } from 'node:fs'
 
 const requireLocal = createRequire(import.meta.url)
 const { oidcKeys, signIdentity } = requireLocal('../tests/oidc-fixture.ts')
@@ -43,6 +44,24 @@ export async function makeFixture() {
     throw new Error('Unexpected outbound request in offline test')
   }
 
+  function directory(name) {
+    const folder = new URL('../../'+entries[name].path.split('/')[0]+'/directory/', import.meta.url)
+    const config = JSON.parse(readFileSync(new URL('metadata.json',folder),'utf8'))
+    const production = {adieu:'adieu2026',school:'thehanbom-suwon',closet:'hanbom-gyobok',countdown:'years-counting',shore:'memorial-1229'}
+    const serviceBindings = {}
+    assert.equal(config.bindings.length,5)
+    assert.deepEqual(config.bindings.find(item=>item.name==='SITE'),{type:'plain_text',name:'SITE',text:name})
+    for (const peer of apps.filter(app=>app!==name)) {
+      const key='PEER_'+peer.toUpperCase()
+      const binding=config.bindings.find(item=>item.name===key)
+      assert.deepEqual(binding,{name:key,type:'service',service:production[peer],entrypoint:'MeshDirectory'})
+      serviceBindings[key]={name:peer,entrypoint:binding.entrypoint}
+    }
+    return {name:name+'-directory', modules:true, compatibilityDate:config.compatibility_date,
+      script:readFileSync(new URL('worker.mjs',folder),'utf8'),serviceBindings,bindings:{SITE:name},
+      outboundService:()=>{throw Error('A private directory cannot use external URLs')}}
+  }
+
   async function worker(name) {
     const { path, date, mail, objects = {} } = entries[name]
     const entry = fileURLToPath(new URL('../../' + path, import.meta.url))
@@ -50,10 +69,8 @@ export async function makeFixture() {
       entryPoints: [entry], bundle: true, format: 'esm', write: false, platform: 'browser',
       external: ['cloudflare:*'], loader: { '.sql': 'text' },
     })
-    const serviceBindings = {}
-    for (const peer of apps) {
-      if (peer !== name) serviceBindings['PEER_' + peer.toUpperCase()] = { name: peer, entrypoint: 'MeshDirectory' }
-    }
+    const serviceBindings = {DIRECTORY:{name:name+'-directory',entrypoint:'PublicDirectory'}}
+    if (mail) serviceBindings.PEER_ADIEU = {name:'adieu',entrypoint:'MeshDirectory'}
     if (mail) serviceBindings.MAIL = { name: 'adieu', entrypoint: mail }
     return {
       name, routes: [new URL(origin(name)).hostname + '/*'], modules: true,
@@ -69,6 +86,7 @@ export async function makeFixture() {
   }
 
   const workers = await Promise.all(apps.map(worker))
+  workers.push(...apps.map(directory))
   const runtime = new Miniflare(convertV4MiniflareOptions({ cf: false, workers }))
   return {runtime,apps,base,origin, setNonce(value){nonce=value}, get exchanges(){return googleCalls}}
 }

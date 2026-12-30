@@ -279,7 +279,7 @@ test('during a rolling deployment a missing Adieu entrypoint disables login and 
   const env = {
     MAIL: {},
     PEER_ADIEU: { highlight() { throw new Error('entrypoint unavailable') } },
-    PEER_CLOSET: { highlight() { return { id: 'closet', detail: '교복실' } } },
+    DIRECTORY: { list() { return { version: 1, site: 'school', items: [{ id: 'closet', detail: '교복실' }] } } },
   }
   const api = (path: string) => meshApi(new Request(origin('school') + base + path), env, 'school')
   assert.deepEqual(await (await api('session')).json(), { signedIn: false, enabled: false })

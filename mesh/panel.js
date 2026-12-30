@@ -11,7 +11,7 @@ header{background:#123d43;color:white;padding:22px 24px 19px;border-top:5px soli
  border-image:repeating-linear-gradient(-45deg,#d87c60 0 13px,#fffaf0 13px 26px,#77b8ba 26px 39px,#fffaf0 39px 52px) 5}
 h2,h3,p{margin:0}h2{font-size:23px;font-weight:720}h3{font-size:14px;margin:0 0 8px}
 small{font-size:12px;display:block;color:#567077}header small{color:#b9e0dd;letter-spacing:.075em}
-section,nav{padding:20px 24px}nav{background:#f1f2ea}
+footer{padding:12px 24px 18px}section,nav{padding:20px 24px}nav{background:#f1f2ea}
 button,a,textarea{font:inherit;letter-spacing:inherit;color:inherit}
 button,a{cursor:pointer}button{background:#175957;color:white;border:0;border-radius:11px;padding:9px 14px;font-weight:650;font-size:14px}
 button:disabled{opacity:.54;cursor:wait}button:hover{filter:brightness(1.15)}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #c7794c;outline-offset:2px}
@@ -72,7 +72,12 @@ export function mountPanel(app, onLogout) {
   error.setAttribute('role','alert')
   main.setAttribute('aria-live','polite')
   links.setAttribute('aria-label','다른 공간')
-  dialog.append(header,main,error,links)
+  // Open the existing explicit check in its own tab. Visiting it cannot write mail.
+  const verification = el('footer')
+  verification.append(button('다섯 공간 연결 확인',()=>{
+    window.open(new URL(base+'check',sites.closet[1]).href,'_blank','noopener,noreferrer')
+  },'quiet'),el('small','새 탭에서 검사를 시작하면 임시 편지를 쓰고 연결된 모든 공간에서 로그아웃합니다.'))
+  dialog.append(header,main,error,links,verification)
   shadow.append(el('style',ui),dialog)
   document.body.append(host)
   let epoch = 0, lockTimer, monitor, revision, checking = false

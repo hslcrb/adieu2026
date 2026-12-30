@@ -1,0 +1,47 @@
+{
+  "main_module": "worker.mjs",
+  "compatibility_date": "2026-12-30",
+  "bindings": [
+    {
+      "type": "plain_text",
+      "name": "SITE",
+      "text": "adieu"
+    },
+    {
+      "type": "service",
+      "name": "PEER_SCHOOL",
+      "service": "thehanbom-suwon",
+      "entrypoint": "MeshDirectory"
+    },
+    {
+      "type": "service",
+      "name": "PEER_CLOSET",
+      "service": "hanbom-gyobok",
+      "entrypoint": "MeshDirectory"
+    },
+    {
+      "type": "service",
+      "name": "PEER_COUNTDOWN",
+      "service": "years-counting",
+      "entrypoint": "MeshDirectory"
+    },
+    {
+      "type": "service",
+      "name": "PEER_SHORE",
+      "service": "memorial-1229",
+      "entrypoint": "MeshDirectory"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.02,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.02
+    }
+  }
+}

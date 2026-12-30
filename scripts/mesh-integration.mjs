@@ -34,7 +34,10 @@ try {
     const guest = await send(app, 'session')
     assert.equal(guest.signedIn, false)
     assert.equal(guest.enabled, true)
-    const { entries: cards } = await send(app, 'services')
+    const { entries: cards,directory } = await send(app, 'services')
+    assert.deepEqual(directory,{version:1,live:4})
+    const internal = await runtime.getWorker(app+'-directory')
+    assert.equal((await internal.fetch('https://unrouted.invalid/')).status,404)
     assert.deepEqual(cards.map(c => c.id).sort(), apps.filter(id => id !== app).sort())
     for (const card of cards) {
       assert.equal(new URL(card.href).origin, origin(card.id))
