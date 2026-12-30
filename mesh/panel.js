@@ -76,6 +76,8 @@ export function mountPanel(app, onLogout) {
   shadow.append(el('style',ui),dialog)
   document.body.append(host)
   let epoch = 0, lockTimer, monitor, revision, checking = false
+  // An early click must not start a second guest read or cancel silent SSO.
+  let connecting = false, reconnect = false, returnPath
   function lockSoon() {
     clearTimeout(lockTimer)
     lockTimer = setTimeout(()=>dialog.close(), 15 * 60 * 1000)
@@ -112,10 +114,12 @@ export function mountPanel(app, onLogout) {
           const val = url.searchParams.get(name)
           if (val && /^[a-z]{1,24}$/.test(val)) safe.searchParams.set(name,val)
         }
-        sessionStorage.setItem('mesh-return',JSON.stringify([safe.pathname + safe.search + safe.hash,!silent]))
+        returnPath = safe.pathname + safe.search + safe.hash
+        sessionStorage.setItem('mesh-return',JSON.stringify([returnPath,!silent || dialog.open]))
       }
-    } catch { if (silent) return }
+    } catch { if (silent) return false }
     location.replace(base + 'login' + (silent ? '?prompt=none':''))
+    return true
   }
   async function directory() {
     links.replaceChildren(el('h3','다른 공간으로'))
@@ -152,6 +156,12 @@ export function mountPanel(app, onLogout) {
     const current = ++epoch
     main.replaceChildren(el('p','편지함을 확인하고 있어요…'))
     error.textContent = ''
+    if (connecting) return
+    if (reconnect) {
+      main.replaceChildren(el('p','계정 연결을 확인하지 못했어요. 다시 연결해 주세요.'),
+        button('다시 연결',()=>signIn(false)))
+      return
+    }
     try {
       const {signedIn,enabled,revision:active} = await api('session')
       if (epoch !== current) return
@@ -208,6 +218,10 @@ export function mountPanel(app, onLogout) {
   }
   function show() {
     if (!dialog.open) dialog.showModal()
+    // A tap can also arrive after location.replace but before the page unloads.
+    if (connecting && returnPath) {
+      try { sessionStorage.setItem('mesh-return',JSON.stringify([returnPath,true])) } catch {}
+    }
     host.setAttribute('open','')
     lockSoon()
     void refresh()
@@ -262,24 +276,37 @@ export function mountPanel(app, onLogout) {
       const [path,reopen] = JSON.parse(sessionStorage.getItem('mesh-return') || '[]')
       sessionStorage.removeItem('mesh-return')
       sessionStorage.setItem('mesh-checked','1')
+      reconnect = result === 'expired'
       if (path && new URL(path,origin).origin === origin && path !== '/') {
-        if (reopen) sessionStorage.setItem('mesh-open','1')
+        if (reopen || reconnect) sessionStorage.setItem('mesh-open',reconnect ? 'retry' : '1')
         location.replace(path)
         return
       }
       history.replaceState(history.state,'','/')
-      if (reopen || result === 'expired') show()
+      if (reopen || reconnect) show()
       return
     }
-    if (sessionStorage.getItem('mesh-open')) {
+    const pending = sessionStorage.getItem('mesh-open')
+    if (pending) {
       sessionStorage.removeItem('mesh-open')
+      reconnect = pending === 'retry'
       show()
+      return
     }
     // A visit to the memorial by itself must never contact the identity service.
     if (!linked && (app === 'shore' || sessionStorage.getItem('mesh-checked') || (app === 'countdown' && (url.hash || url.search)))) return
-    sessionStorage.setItem('mesh-checked','1')
-    void api('session').then(({signedIn,enabled})=>{
-      if (enabled && !dialog.open && (!signedIn || linked)) signIn(true)
-    }).catch(()=>{})
+    connecting = true
+    void (async()=>{
+      try {
+        const {signedIn,enabled} = await api('session')
+        if (enabled && (!signedIn || linked) && signIn(true)) return
+        sessionStorage.setItem('mesh-checked','1')
+      } catch {
+        // On a linked visit don't show a previous account after a failed check.
+        reconnect = linked
+      }
+      connecting = false
+      if (dialog.open) void refresh()
+    })()
   } catch { /* Disabled storage does not prevent interactive login. */ }
 }
