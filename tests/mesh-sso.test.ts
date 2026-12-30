@@ -343,3 +343,29 @@ test('verification redirects are fixed, bound to the initiating flow and use a f
     assert.notEqual(csp,(await b.request(app,'check')).headers.get('Content-Security-Policy'))
   }
 })
+
+test('consented check reads return the matching synthetic letter only, leaving ordinary mail private',async t=>{
+  const b=fixture(t).browser()
+  await b.login()
+  await b.connect('closet')
+  await b.connect('shore')
+  const body='연결 확인용 임시 편지 · '+crypto.randomUUID()
+  await b.request('closet','letters',post({body:'private fixture'}))
+  await b.request('closet','letters',post({body}))
+  await b.request('shore','letters',post({body}))
+  async function filtered(text:string) {
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))
+    return (await b.request('shore','letters',{headers:{'X-Mesh-Check':Buffer.from(bytes).toString('hex')}})).json()
+  }
+  assert.equal((await filtered(body)).letters.length,1)
+  assert.equal((await filtered(body)).letters[0].source,'closet')
+  assert.deepEqual(await filtered('private fixture'),{letters:[]})
+  assert.equal((await (await b.request('shore','letters')).json()).letters.length,3)
+  assert.equal((await b.request('closet','letters',{headers:{'X-Mesh-Check':'bad'}})).status,400)
+  const revision=(await (await b.request('adieu','session')).json()).revision
+  await b.login()
+  const denied=await b.request('adieu','logout',{method:'POST', headers:{'X-Mesh-Revision':revision}})
+  assert.equal(denied.status,401)
+  assert.equal(denied.headers.has('Set-Cookie'),false)
+  assert.equal((await (await b.request('adieu','session')).json()).signedIn,true)
+})

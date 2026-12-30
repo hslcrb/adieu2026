@@ -169,8 +169,9 @@ export function mountPanel(app, onLogout) {
       monitor = setInterval(checkSession, 15000)
       const bar = el('div',undefined,'row')
       bar.append(el('h3','내 편지 '+letters.length+' / 60'), action('모든 공간에서 로그아웃',async()=>{
+        await api('logout','POST',undefined,active)
+        // Let Adieu clear vault state only after the displayed session was revoked.
         if (onLogout) await onLogout()
-        else await api('logout','POST',undefined,active)
         location.reload()
       },'quiet'))
       const text = el('textarea')

@@ -106,6 +106,18 @@ async function operate(env:MeshEnv, app:string, ref:Ref, cmd:Action) {
     const letters = await Promise.all((result.items || []).map(async item => ({
       ...await open(k,item.id,item.box),id:item.id,saved:item.saved
     })))
+    if (cmd.data !== undefined) {
+      const proof = (cmd.data as { proof?:string })?.proof
+      if (!proof || !/^[0-9a-f]{64}$/.test(proof)) return {error:400}
+      // Nothing from the rest of the inbox crosses the RPC boundary for a check.
+      for (const item of letters) {
+        if (item.source !== 'closet' || item.copy || !item.body.startsWith('연결 확인용 임시 편지 · ')) continue
+        const bytes = await crypto.subtle.digest('SHA-256',encoder.encode(item.body))
+        const hex = Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+        if (hex === proof) return {letters:[item],checked:true}
+      }
+      return {letters:[],checked:true}
+    }
     return {letters}
   }
   if (cmd.op === 'write' || (cmd.op === 'copy' && app === 'adieu' && validId && itemId.length === 22)) {
@@ -143,7 +155,9 @@ export async function handleMesh(req:Request, env:MeshEnv) {
       }
       return operate(env,'adieu',ref,cmd)
     })
-    if (path === 'logout' && res.ok) setCookie(res,'__Host-adieu')
+    if (path === 'logout' && res.ok) {
+      for (const name of ['__Host-adieu','__Host-adieu-oauth','__Host-adieu-google',continuation]) setCookie(res,name)
+    }
     return res
   } catch { return fail(503) }
 }

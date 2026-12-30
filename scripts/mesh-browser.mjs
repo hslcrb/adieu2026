@@ -20,6 +20,8 @@ const {origin,apps,runtime}=fixture
 const dir=mkdtempSync(join(tmpdir(),'adieu-integration-'))
 const cert=join(dir,'cert.pem'), key=join(dir,'temp.pem')
 const counters={writes:0,deletes:0,logout:0,denied:0,authorizations:0}
+// Negative control: a valid old cookie must not hide a failed return.
+const expired=process.argv.includes('--expired-return')
 const errors=[]
 let server,browser,port
 const local=app=>'https://'+(app==='shore'?'shore.coast.localhost':app+'.winter.localhost')+':'+port
@@ -42,7 +44,7 @@ async function serve(req,res) {
     return res.end(readFileSync(file))
   }
   const headers={}
-  for(const name of ['origin','cookie','sec-fetch-site','sec-fetch-dest','content-type','x-mesh-revision']){
+  for(const name of ['origin','cookie','sec-fetch-site','sec-fetch-dest','content-type','x-mesh-revision','x-mesh-check']){
     if(req.headers[name])headers[name]=req.headers[name]
   }
   if(headers.origin===local(app))headers.origin=origin(app)
@@ -65,6 +67,8 @@ async function serve(req,res) {
     fixture.setNonce(q.get('nonce'))
     output.location='/api/auth/google/callback?code=fixture&state='+q.get('state')
   } else if(output.location) output.location=rewrite(output.location)
+  if(expired && app==='school' && path.endsWith('/callback') && output.location==='/api/mesh/check?mesh=ready')
+    output.location='/api/mesh/check?mesh=expired'
   if(path.endsWith('/authorize'))counters.authorizations++
   if(path.endsWith('/letters')&&req.method==='POST'&&r.ok)counters.writes++
   if(path.includes('/letters/')&&req.method==='DELETE'&&r.ok)counters.deletes++
@@ -107,12 +111,18 @@ try{
   await page.getByText(/전체 확인 완료|일부 항목 실패|확인을 중단했습니다/).waitFor({timeout:55000})
   const result=await page.locator('#result').innerText()
   console.log(result)
-  assert.match(result,/전체 확인 완료/)
-  assert.equal(result.match(/5\/5/g)?.length,3)
+  if(expired){
+    assert.match(result,/일부 항목 실패/)
+    assert.equal(result.match(/4\/5 · 미확인 한봄 3D 탐방/g)?.length,2)
+    assert.match(result,/로그아웃 후 접근 차단 5\/5/)
+  } else {
+    assert.match(result,/전체 확인 완료/)
+    assert.equal(result.match(/5\/5/g)?.length,3)
+  }
   assert.equal(fixture.exchanges,1)
   assert.deepEqual(counters,{writes:1,deletes:1,logout:1,denied:5,authorizations:4})
   assert.deepEqual(errors,[])
-  console.log('PASS. Native cookies, one simulated OIDC exchange, two inbox passes, one cleanup and five revocations.')
+  console.log(expired?'PASS. Stale cookie could not mask a failed callback.':'PASS. Native cookies, one simulated OIDC exchange, two inbox passes, one cleanup and five revocations.')
   if(process.env.MESH_CHECK_SCREENSHOT)await page.screenshot({path:process.env.MESH_CHECK_SCREENSHOT})
 } finally {
   if(errors.length)console.error(errors)

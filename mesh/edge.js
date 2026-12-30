@@ -142,6 +142,11 @@ export async function meshApi(req, env, app, local) {
     else if (match && method === 'DELETE') command = {op:'delete', id:match[1]}
     else if (match && match[1].length === 22 && method === 'PUT' && local) command = {op:'copy', id:match[1], data:await payload(req)}
     else return fail(404)
+    const proof = req.headers.get('X-Mesh-Check')
+    if (proof !== null) {
+      if (command.op !== 'list' || !/^[0-9a-f]{64}$/.test(proof)) return fail(400)
+      command.data = { proof }
+    }
     const expected = req.headers.get('X-Mesh-Revision')
     if (expected !== null) {
       if (!valid(expected)) return fail(400)
@@ -163,6 +168,8 @@ export async function meshApi(req, env, app, local) {
       return json({signedIn:!!reply?.subject, enabled, revision:reply?.revision})
     }
     if (!reply) return fail(401)
+    // A previous provider release might not yet support filtered reads.
+    if (proof !== null && reply.checked !== true) return fail(503)
     return json(command.op === 'list' ? {letters:reply.letters} : {ok:true})
   } catch { return fail(503) }
 }

@@ -230,13 +230,16 @@ export function sessionChannel() {
 export function notifyTabs(message: SessionNotice = 'changed') {
   sessionChannel()?.postMessage(message)
 }
-export async function signOut() {
+export async function clearSignedOutAccount() {
   invalidateAccountInspection()
   void clearLocalVault()
   notifyTabs('signed-out')
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('adieu:session-ended', { detail: 'signed-out' }))
   }
+}
+export async function signOut() {
+  await clearSignedOutAccount()
   try {
     await auth('logout', {})
   } catch (error) {

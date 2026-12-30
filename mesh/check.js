@@ -41,15 +41,15 @@ function button(label,fn) {
   box.append(b)
 }
 function fail() {
-  view.textContent='확인을 중단했습니다. 현재 공간과 연결 상태를 확인해 주세요.'
+  view.textContent='확인이 중단됐습니다. 10분 안에 이 탭에서 교복실 검사로 돌아와 시험 편지를 정리하세요. 이후에는 통합 편지함에서 직접 지울 수 있습니다.'
   box.replaceChildren()
   if(here===0) button('교복실에서 다시 확인',()=>location.replace(path))
   else button('교복실로 돌아가기',()=>location.replace(origins[0]+path))
 }
-async function request(route,method='GET',data,revision) {
+async function request(route,method='GET',data,revision,proof) {
   const res=await fetch(base+route,{method,credentials:'same-origin',mode:'same-origin',
     redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000),
-    headers:{...(data?{'Content-Type':'application/json'}:{}),...(revision?{'X-Mesh-Revision':revision}:{})},
+    headers:{...(data?{'Content-Type':'application/json'}:{}),...(revision?{'X-Mesh-Revision':revision}:{}),...(proof?{'X-Mesh-Check':proof}:{})},
     body:data?JSON.stringify(data):undefined})
   if(!res.ok) throw new Error(String(res.status))
   return res.json()
@@ -59,7 +59,7 @@ async function digest(value) {
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
 }
 async function find(rev,proof) {
-  const {letters}=await request('letters','GET',undefined,rev)
+  const {letters}=await request('letters','GET',undefined,rev,proof)
   for(const item of letters) {
     if(item.source==='closet' && !item.copy && /^[a-zA-Z0-9_-]{24}$/.test(item.id) &&
         item.body.startsWith('연결 확인용 임시 편지 · ') && await digest(item.body)===proof) return item.id
@@ -71,7 +71,7 @@ function go(i,round,proof,mask) {
 }
 function begin(session) {
   view.textContent='교복실에서 나에게 임시 편지 한 통을 쓴 뒤 다섯 곳에서 같은 글이 보이는지 두 번 확인합니다. 시험 편지만 지우고 다섯 곳에서 로그아웃한 뒤 다시 접근이 막히는지 검사합니다.'
-  tip.textContent='만 14세부터 이용할 수 있습니다. 첫 로그인 시 아듀 계정이 생성됩니다. 브라우저를 도중에 닫으면 시험 편지가 남을 수 있습니다.'
+  tip.textContent='만 14세부터 이용할 수 있습니다. 첫 로그인 시 아듀 계정이 생성됩니다. 같은 계정의 다른 탭에서도 로그아웃되니 먼저 작업을 저장하세요. 도중에 닫으면 시험 편지가 남을 수 있습니다.'
   if(!session.signedIn) {
     button('Google 계정으로 로그인',()=>location.assign(base+'login?check=1'))
     return
@@ -174,14 +174,16 @@ async function main() {
     if(round===3) ok=await revoked()
     else {
       const s=await request('session')
-      if(s.signedIn && s.revision && (round===1 || (fresh(prev)&&prev.proof===proof&&prev.rev===s.revision))) {
+      const confirmed = round===1 ? (here===1 || returned==='ready')
+        : (fresh(prev)&&prev.proof===proof&&prev.rev===s.revision)
+      if(s.signedIn && s.revision && confirmed) {
         ok=!!await find(s.revision,proof)
         if(round===1 && ok) save({rev:s.revision,proof,until:Date.now()+600000})
       }
     }
   } catch { /* a transport error cannot count as a pass */ }
   if(round===3) clear()
-  go((here+1)%5,round,proof,ok?mask|(1<<here):mask)
+  go((here+1)%5,round,proof,(mask & ~(1<<here)) | (ok?1<<here:0))
 }
 main().catch(fail)
 </script></html>`
