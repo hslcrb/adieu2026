@@ -27,6 +27,7 @@ import { memoryCall, MemoryError } from '../lib/memory-session'
 import { passkeyAvailable, PasskeyError } from '../lib/webauthn'
 import type { MemoryState, Operation } from '../lib/memory-types'
 import { Button } from './ui/Button'
+import { MeshInboxButton } from './ui/MeshInboxButton'
 import { Notice } from './ui/Notice'
 import { SiteLink } from './ui/SiteLinks'
 import Art from './Art'
@@ -50,10 +51,13 @@ export type MemoryProps = {
   onLock?: () => Promise<void>
   manage?: boolean
   allowSwitch?: boolean
+  allowInbox?: boolean
   continueLogin?: { current: boolean }
   flush?: () => Promise<void>
 }
-export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin, allowSwitch }: MemoryProps) {
+export function MemoryKey({
+  onOpen, onLock, manage = false, flush, continueLogin, allowSwitch, allowInbox,
+}: MemoryProps) {
   const [state, set] = useState<MemoryState>()
   const [params, query] = usePageQuery()
   const reduce = useReducedMotion()
@@ -260,6 +264,12 @@ export function MemoryKey({ onOpen, onLock, manage = false, flush, continueLogin
           {setup && <p>같은 패스키로 두 번 확인하면 준비가 끝나요</p>}
         </div>
       </div>
+      {allowInbox && !manage && !busy && !recovery && !lost && !abandon && !print && (
+        <div className={style.inbox}>
+          <MeshInboxButton />
+          <small>나에게 쓴 편지와 저장한 사본은 패스키 없이 읽을 수 있어요. 원본은 금고에 있어요.</small>
+        </div>
+      )}
       {state?.cleaning && (
         <Notice>
           전환 후 정리 중이에요 <Button onClick={refresh}>다시 확인</Button>

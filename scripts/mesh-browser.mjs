@@ -1,0 +1,124 @@
+// Run after building Adieu. Isolated Chromium profile, loopback TLS and
+// disposable .localhost hostnames. Browser handles every Set-Cookie and 303.
+// No real DNS, Google session, production secrets or deployed data.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:https'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join, resolve, sep, extname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { makeFixture } from './mesh-fixture.mjs'
+
+const {chromium}=createRequire(new URL('../../years-counting/package.json',import.meta.url))('playwright')
+const out=fileURLToPath(new URL('../out/',import.meta.url))
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'}
+const fixture=await makeFixture()
+const {origin,apps,runtime}=fixture
+const dir=mkdtempSync(join(tmpdir(),'adieu-integration-'))
+const cert=join(dir,'cert.pem'), key=join(dir,'temp.pem')
+const counters={writes:0,deletes:0,logout:0,denied:0,authorizations:0}
+const errors=[]
+let server,browser,port
+const local=app=>'https://'+(app==='shore'?'shore.coast.localhost':app+'.winter.localhost')+':'+port
+function rewrite(value) {
+  for (const app of apps) value=value.replaceAll(origin(app),local(app))
+  return value
+}
+async function serve(req,res) {
+  const bad=()=>{res.writeHead(404);res.end()}
+  const app=apps.find(app=>local(app)==='https://'+req.headers.host)
+  if(!app)return bad()
+  const url=new URL(req.url,origin(app))
+  if(url.origin!==origin(app))return bad()
+  const path=url.pathname
+  if(!path.startsWith('/api/')){
+    if(app!=='adieu')return bad()
+    const file=resolve(out,path==='/'?'index.html':'.'+decodeURIComponent(path))
+    if(!file.startsWith(resolve(out)+sep)||!statSync(file,{throwIfNoEntry:false})?.isFile()) return bad()
+    res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'})
+    return res.end(readFileSync(file))
+  }
+  const headers={}
+  for(const name of ['origin','cookie','sec-fetch-site','sec-fetch-dest','content-type','x-mesh-revision']){
+    if(req.headers[name])headers[name]=req.headers[name]
+  }
+  if(headers.origin===local(app))headers.origin=origin(app)
+  const chunks=[]
+  for await(const chunk of req)chunks.push(chunk)
+  const r=await runtime.dispatchFetch(url.href,{
+    method:req.method,headers,body:chunks.length?Buffer.concat(chunks):undefined,redirect:'manual'
+  })
+  const output=Object.fromEntries(r.headers)
+  delete output['content-length']
+  const setCookies=r.headers.getSetCookie()
+  if(setCookies.length)output['set-cookie']=setCookies
+  if(output.location?.startsWith('https://accounts.google.com/')){
+    // No requests to the provider. The local fixture returns one signed
+    // OIDC identity and the Worker verifies the ID token using its test JWKS.
+    const q=new URL(output.location).searchParams
+    assert.equal(q.get('client_id'),'fixture')
+    assert.equal(q.get('code_challenge_method'),'S256')
+    assert.equal(q.get('redirect_uri'),origin('adieu')+'/api/auth/google/callback')
+    fixture.setNonce(q.get('nonce'))
+    output.location='/api/auth/google/callback?code=fixture&state='+q.get('state')
+  } else if(output.location) output.location=rewrite(output.location)
+  if(path.endsWith('/authorize'))counters.authorizations++
+  if(path.endsWith('/letters')&&req.method==='POST'&&r.ok)counters.writes++
+  if(path.includes('/letters/')&&req.method==='DELETE'&&r.ok)counters.deletes++
+  if(path.endsWith('/logout')&&r.ok)counters.logout++
+  if(path.endsWith('/letters')&&r.status===401)counters.denied++
+  if(path.endsWith('/check')) {
+    assert.match(output['content-security-policy'],/script-src 'nonce-/)
+    assert.match(output['cache-control'],/no-store/)
+  }
+  res.writeHead(r.status,output)
+  if(path.endsWith('/check')) return res.end(rewrite(await r.text()))
+  res.end(Buffer.from(await r.arrayBuffer()))
+}
+try{
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
+    '-addext','subjectAltName=DNS:*.winter.localhost,DNS:shore.coast.localhost','-keyout',key,'-out',cert],{stdio:'ignore'})
+  server=createServer({cert:readFileSync(cert),key:readFileSync(key)},(req,res)=>serve(req,res).catch(e=>{
+    errors.push(e.name+' at '+req.url.split('?')[0]);res.writeHead(500);res.end()
+  }))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  port=server.address().port
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,
+    args:['--disable-webgl']})
+  const ctx=await browser.newContext({ignoreHTTPSErrors:true,serviceWorkers:'block',viewport:{width:390,height:844}})
+  await ctx.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    return apps.some(id=>local(id)===url.origin)?route.continue():route.abort()
+  })
+  const page=await ctx.newPage()
+  page.on('pageerror',e=>errors.push(e.name))
+  page.setDefaultTimeout(30000)
+  await page.goto(local('closet')+'/api/mesh/check')
+  assert.equal(counters.writes,0)
+  await page.getByRole('button',{name:'Google 계정으로 로그인'}).click()
+  const start=page.getByRole('button',{name:'임시 편지로 확인하고 로그아웃'})
+  await start.waitFor()
+  assert.equal(counters.writes,0)
+  await start.click()
+  await page.getByText(/전체 확인 완료|일부 항목 실패|확인을 중단했습니다/).waitFor({timeout:55000})
+  const result=await page.locator('#result').innerText()
+  console.log(result)
+  assert.match(result,/전체 확인 완료/)
+  assert.equal(result.match(/5\/5/g)?.length,3)
+  assert.equal(fixture.exchanges,1)
+  assert.deepEqual(counters,{writes:1,deletes:1,logout:1,denied:5,authorizations:4})
+  assert.deepEqual(errors,[])
+  console.log('PASS. Native cookies, one simulated OIDC exchange, two inbox passes, one cleanup and five revocations.')
+  if(process.env.MESH_CHECK_SCREENSHOT)await page.screenshot({path:process.env.MESH_CHECK_SCREENSHOT})
+} finally {
+  if(errors.length)console.error(errors)
+  await browser?.close()
+  server?.closeAllConnections()
+  server?.close()
+  await runtime.dispose()
+  rmSync(dir,{recursive:true,force:true})
+}

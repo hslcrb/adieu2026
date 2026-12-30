@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { usePageQuery } from '../lib/use-page-query'
+import { MeshInboxButton } from './ui/MeshInboxButton'
 import {
   defaultDeliveryTime,
   deliveryTime,
@@ -1147,9 +1148,7 @@ export function Inbox({ onHome, flush, account }: {
             onSelect={(id) => show(id === 'scheduled' ? id : null)}
           />
           <div className={post.buttons}>
-            <Button variant="pill" onClick={() => document.dispatchEvent(new Event('mesh:open'))}>
-              통합 편지함
-            </Button>
+            <MeshInboxButton />
             <Button variant="pill" onClick={() => show('self')}>
               <Clock3 /> 미래의 나에게
             </Button>

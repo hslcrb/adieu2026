@@ -25,7 +25,7 @@ const views: Record<Panel, Record<string, RegExp>> = {
   rolling: { mode: /^(board|thread)$/ },
   review: { view: /^recap$/, step: /^[1-7]$/ },
   postcards: { month: /^(0?[1-9]|1[0-2])$/, day: /^2026-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/ },
-  inbox: { view: /^(scheduled|self|write|sleigh)$/, letter: /^[0-9a-f]{32}$/ },
+  inbox: { view: /^(scheduled|self|write|sleigh)$/, letter: /^[0-9a-f]{32}$/, connect: /^1$/ },
   diary: { tab: /^(edit|share)$/, preview: /^full$/ },
   home: {
     room: /^(room|album|year|profile|decorate|share)$/,

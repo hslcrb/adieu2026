@@ -6,7 +6,7 @@ import { join } from 'node:path'
 const root = fileURLToPath(new URL('../', import.meta.url))
 for (const repo of ['thehanbom','hanbom-gyobok','years-counting','memorial-12.29']) {
   const folder = join(root, '..', repo, 'mesh')
-  for (const file of ['edge.js','edge.d.ts','panel.js','panel.d.ts']) {
+  for (const file of ['edge.js','edge.d.ts','panel.js','panel.d.ts','check.js']) {
     const source = readFileSync(join(root, 'mesh', file))
     const path = join(folder, file)
     if (process.argv.includes('--write')) {

@@ -3,11 +3,23 @@ import assert from 'node:assert/strict'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { Button, IconButton } from '../components/ui/Button'
+import { MeshInboxButton } from '../components/ui/MeshInboxButton'
+import { SiteLinks } from '../components/ui/SiteLinks'
 import { ChoiceGroup } from '../components/ui/ChoiceGroup'
 import { CharacterCount, CheckField } from '../components/ui/Fields'
 import { CopyButton } from '../components/ui/CopyButton'
 import { FileButton } from '../components/ui/FileButton'
 import { PaperSwatches, StickerPalette } from '../components/ui/DiaryControls'
+
+test('the inbox launcher uses a native non-submit dialog trigger', () => {
+  const button = render(h(MeshInboxButton))
+  assert.match(button, /type="button"/)
+  assert.match(button, /aria-haspopup="dialog"/)
+  assert.match(button, /data-mesh-open=""/)
+  assert.match(button, /통합 편지함/)
+  assert.match(render(h(SiteLinks, { variant: 'account' })), /data-mesh-open/)
+  assert.doesNotMatch(render(h(SiteLinks, { variant: 'account', showInbox: false })), /data-mesh-open/)
+})
 
 test('button variants keep native submit and disabled semantics', () => {
   const save = render(

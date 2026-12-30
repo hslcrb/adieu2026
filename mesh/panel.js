@@ -37,11 +37,11 @@ function button(text, handler, cls) {
   node.addEventListener('click',handler)
   return node
 }
-async function api(path, method='GET', data) {
+async function api(path, method='GET', data, expected) {
   const response = await fetch(base + path, {
     method, mode:'same-origin', credentials:'same-origin', cache:'no-store', redirect:'error',
     referrerPolicy:'strict-origin', signal:AbortSignal.timeout(9000),
-    headers:data ? {'Content-Type':'application/json'} : {},
+    headers:{...(data ? {'Content-Type':'application/json'} : {}), ...(expected ? {'X-Mesh-Revision':expected} : {})},
     body:data ? JSON.stringify(data) : undefined,
   })
   if (!response.ok) throw new Error(String(response.status))
@@ -75,7 +75,7 @@ export function mountPanel(app, onLogout) {
   dialog.append(header,main,error,links)
   shadow.append(el('style',ui),dialog)
   document.body.append(host)
-  let epoch = 0, lockTimer
+  let epoch = 0, lockTimer, monitor, revision, checking = false
   function lockSoon() {
     clearTimeout(lockTimer)
     lockTimer = setTimeout(()=>dialog.close(), 15 * 60 * 1000)
@@ -136,18 +136,24 @@ export function mountPanel(app, onLogout) {
     const b = button(label, async ()=>{
       b.disabled = true
       error.textContent = ''
-      try { await handler() } catch (e) { notice(e) }
+      const current = epoch
+      try { await handler() } catch (e) {
+        if (current !== epoch) return
+        if (e.message === '401') changed()
+        else notice(e)
+      }
       finally { b.disabled = false }
     },style)
     return b
   }
   async function refresh() {
     if (!dialog.open) return
+    stopWatch()
     const current = ++epoch
     main.replaceChildren(el('p','편지함을 확인하고 있어요…'))
     error.textContent = ''
     try {
-      const {signedIn,enabled} = await api('session')
+      const {signedIn,enabled,revision:active} = await api('session')
       if (epoch !== current) return
       if (!signedIn) {
         main.replaceChildren(el('h3','다섯 곳에서 여는 내 편지함'),
@@ -157,12 +163,14 @@ export function mountPanel(app, onLogout) {
         else main.append(el('small','로그인 서비스 연결 준비 중입니다.'))
         return
       }
-      const {letters} = await api('letters')
+      const {letters} = await api('letters','GET',undefined,active)
       if (epoch !== current) return
+      revision = active
+      monitor = setInterval(checkSession, 15000)
       const bar = el('div',undefined,'row')
       bar.append(el('h3','내 편지 '+letters.length+' / 60'), action('모든 공간에서 로그아웃',async()=>{
         if (onLogout) await onLogout()
-        else await api('logout','POST')
+        else await api('logout','POST',undefined,active)
         location.reload()
       },'quiet'))
       const text = el('textarea')
@@ -171,7 +179,7 @@ export function mountPanel(app, onLogout) {
       text.maxLength = 4000
       const controls = el('div',undefined,'row')
       const save = action('보관',async()=>{
-        await api('letters','POST',{body:text.value})
+        await api('letters','POST',{body:text.value},active)
         await refresh()
       })
       save.disabled = true
@@ -185,13 +193,14 @@ export function mountPanel(app, onLogout) {
         entry.append(summary,el('article',item.body),
           action(item.copy?'사본 삭제':'편지 삭제', async()=>{
             if (!confirm('통합 편지함에서 삭제할까요? 이 작업은 되돌릴 수 없어요.')) return
-            await api('letters/'+item.id,'DELETE')
+            await api('letters/'+item.id,'DELETE',undefined,active)
             await refresh()
           },'quiet'))
         main.append(entry)
       }
     } catch (e) {
       if (current !== epoch) return
+      if (e.message === '401') return changed()
       main.replaceChildren(button('다시 시도',refresh))
       notice(e)
     }
@@ -203,10 +212,36 @@ export function mountPanel(app, onLogout) {
     void refresh()
     void directory()
   }
-  const clear = ()=>{ epoch++; main.replaceChildren(); error.textContent = '' }
+  function stopWatch() {
+    clearInterval(monitor)
+    revision = undefined
+  }
+  const clear = ()=>{ epoch++; stopWatch(); main.replaceChildren(); error.textContent = '' }
+  function closePanel() {
+    clear()
+    dialog.close()
+  }
+  function changed() {
+    closePanel()
+    if (app === 'adieu') window.dispatchEvent(new Event('adieu:session-ended'))
+  }
+  async function checkSession() {
+    if (checking || !dialog.open || document.hidden || !monitor || !main.querySelector('textarea')) return
+    const current = epoch
+    checking = true
+    try {
+      const next = await api('session')
+      if (current === epoch && (!next.signedIn || next.revision !== revision)) changed()
+    } catch {
+      // Hide private content if session freshness cannot be established.
+      if (current === epoch) closePanel()
+    } finally { checking = false }
+  }
+  for (const event of ['focus','online','pageshow']) window.addEventListener(event,checkSession)
+  document.addEventListener('mesh:clear',closePanel)
   dialog.addEventListener('close',()=>{ clearTimeout(lockTimer); host.removeAttribute('open'); clear() })
-  window.addEventListener('pagehide',()=>dialog.close())
-  window.addEventListener('adieu:session-ended',()=>dialog.close())
+  window.addEventListener('pagehide',closePanel)
+  window.addEventListener('adieu:session-ended',closePanel)
   document.addEventListener('visibilitychange',()=>{
     if (dialog.open) {
       if (document.hidden) clear()
@@ -243,7 +278,7 @@ export function mountPanel(app, onLogout) {
     if (!linked && (app === 'shore' || sessionStorage.getItem('mesh-checked') || (app === 'countdown' && (url.hash || url.search)))) return
     sessionStorage.setItem('mesh-checked','1')
     void api('session').then(({signedIn,enabled})=>{
-      if (enabled && !signedIn && !dialog.open) signIn(true)
+      if (enabled && !dialog.open && (!signedIn || linked)) signIn(true)
     }).catch(()=>{})
   } catch { /* Disabled storage does not prevent interactive login. */ }
 }

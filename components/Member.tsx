@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Archive, LogOut } from 'lucide-react'
 import { deleteAccount, signOut } from '../lib/account'
 import { Button } from './ui/Button'
+import { MeshInboxButton } from './ui/MeshInboxButton'
 import { Notice } from './ui/Notice'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { Panel } from '../lib/routes'
@@ -105,11 +106,9 @@ export function Settings({
           <Button variant="solid" onClick={onExport}>
             <Archive />내 기록 내보내기
           </Button>
-          <Button variant="pill" onClick={() => document.dispatchEvent(new Event('mesh:open'))}>
-            통합 편지함
-          </Button>
+          <MeshInboxButton />
           {security}
-          <SiteLinks variant="account" />
+          <SiteLinks variant="account" showInbox={false} />
         </>
       )}
       <div className="spread">

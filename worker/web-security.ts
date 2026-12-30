@@ -19,7 +19,11 @@ export function protectResponse(response: Response, request: Request, shellCsp?:
   headers.set('Origin-Agent-Cluster', '?1')
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self)')
   if (api || share) headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
-  if (api) {
+  if (api && path === '/api/mesh/check' && response.ok && headers.get('Content-Type') === 'text/html; charset=utf-8' &&
+      headers.get('Content-Security-Policy')?.startsWith("default-src 'none'; script-src 'nonce-")) {
+    // Only the fixed first-party check document has a fresh per-response nonce.
+    // Keep its deny-by-default policy. JSON and redirects retain the API policy.
+  } else if (api) {
     headers.set('Content-Security-Policy', denied)
   } else if (shellCsp && (share || path === '/') && response.ok) {
     // Fixed at build time. Never authorize scripts by hashing a request or a dynamic response.

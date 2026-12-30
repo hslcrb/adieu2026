@@ -288,3 +288,58 @@ test('during a rolling deployment a missing Adieu entrypoint disables login and 
   assert.equal(entries.find((item: { id: string }) => item.id === 'adieu').detail, null)
   assert.equal(entries.find((item: { id: string }) => item.id === 'closet').detail, '교복실')
 })
+
+test('silent checks in other tabs do not cancel the pending login, and overlapping states stay distinct', async t => {
+  const b=fixture(t).browser()
+  await b.request('adieu',(await b.authorize('closet','login')).href)
+  const resume=b.jar('adieu').get('__Host-202627-resume')
+  assert.ok(resume)
+  const first=await b.authorize('school')
+  const second=await b.authorize('school')
+  for(const auth of [first,second]){
+    const dest=redirect(await b.request('adieu',auth.href))
+    assert.equal(redirect(await b.request('school',dest)),'/?mesh=guest')
+  }
+  assert.equal(b.jar('adieu').get('__Host-202627-resume'),resume)
+  assert.equal(b.jar('school').size,0)
+})
+
+test('stale panels cannot read, write or revoke a replacement session', async t => {
+  const b=fixture(t).browser()
+  await b.login()
+  await b.connect('school')
+  const state=async(app:string)=>(await b.request(app,'session')).json()
+  const rev=(await state('school')).revision
+  assert.match(rev,/^[a-zA-Z0-9_-]{43}$/)
+  assert.notEqual(rev,(await state('adieu')).revision)
+  const headers={'Content-Type':'application/json','X-Mesh-Revision':rev}
+  assert.equal((await b.request('school','letters',{headers})).status,200)
+  await b.login()
+  await b.connect('school')
+  assert.notEqual(rev,(await state('school')).revision)
+  assert.equal((await b.request('school','letters',{headers})).status,401)
+  assert.equal((await b.request('school','letters',{...post({body:'no'}),headers})).status,401)
+  assert.equal((await b.request('school','logout',{method:'POST',headers})).status,401)
+  assert.equal((await state('school')).signedIn,true)
+  assert.deepEqual(await (await b.request('school','letters')).json(),{letters:[]})
+})
+
+test('verification redirects are fixed, bound to the initiating flow and use a fresh document policy', async t => {
+  const b=fixture(t).browser()
+  await b.login()
+  const normal=await b.authorize('closet')
+  const check=redirect(await b.request('closet','login?check=1&prompt=none'))
+  const dest=redirect(await b.request('adieu',check))
+  assert.equal(redirect(await b.request('closet',dest)),base+'check?mesh=ready')
+  await b.finish('closet',redirect(await b.request('adieu',normal.href)))
+  for (const app of Object.keys(sites)){
+    const res=await b.request(app,'check?ignored=outside.invalid')
+    const csp=res.headers.get('Content-Security-Policy')!
+    assert.match(csp,/^default-src 'none'; script-src 'nonce-/)
+    assert.match(csp,/frame-ancestors 'none'/)
+    const text=await res.text()
+    assert.ok(!text.includes('outside.invalid'))
+    assert.ok(text.includes('nonce="'+csp.split("'nonce-")[1].split("'")[0]+'"'))
+    assert.notEqual(csp,(await b.request(app,'check')).headers.get('Content-Security-Policy'))
+  }
+})

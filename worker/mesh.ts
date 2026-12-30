@@ -78,19 +78,23 @@ async function authorize(req:Request, env:MeshEnv, resume:boolean) {
     const {id, hash} = session
     target.searchParams.set('code',await seal(await key(env,'code'), app, {id,hash,challenge,nonce:random(),expires:Date.now()+60000}))
   } else target.searchParams.set('error','login_required')
-  return setCookie(redirect(target),continuation)
+  // A silent visit in a second tab must not cancel an interactive Google login.
+  return resume ? setCookie(redirect(target),continuation) : redirect(target)
 }
 
 async function operate(env:MeshEnv, app:string, ref:Ref, cmd:Action) {
   const {id,hash} = ref
+  // A short, app-scoped change detector, never a bearer credential or a stable user ID.
+  const revision = await digest('mesh/revision/'+app+'/'+hash)
+  if (cmd.expected !== undefined && cmd.expected !== revision) return {error:401}
   const member = env.VAULT.getByName('member:'+id)
   if (cmd.op === 'logout') {
-    await member.auth({op:'logout',hash})
-    return {ok:true}
+    const revoked = await member.auth({op:'logout',hash})
+    return revoked.ok ? {ok:true} : {error:401}
   }
   if (cmd.op === 'status') {
     const result = await member.mesh({op:'status',hash})
-    return result.ok ? {subject:await digest('mesh/subject/'+app+'/'+id)} : null
+    return result.ok ? {subject:await digest('mesh/subject/'+app+'/'+id), revision} : null
   }
   const itemId = cmd.id || ''
   const validId = /^[\w-]{22}([\w-]{2})?$/.test(itemId)

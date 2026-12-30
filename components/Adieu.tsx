@@ -62,6 +62,11 @@ const statusText = {
   error: '저장 확인',
 }
 
+function linkedInbox() {
+  const flags = new URLSearchParams(location.search).getAll('connect')
+  return pageOf(location.pathname) === 'inbox' && flags.length === 1 && flags[0] === '1'
+}
+
 export default function Adieu({ initial = null }: { initial?: Panel | null }) {
   const [account, setAccount] = useState<AccountState | null>(null)
   const [failure, fail] = useState('')
@@ -185,7 +190,8 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       if (target) {
         navigate(state.destination || target.destination, true)
         if (state.friendWindow && state.signedIn) window.close()
-        continueLogin.current = !!state.continueWithPasskey
+        // A shared inbox link should never trigger the original vault's passkey prompt.
+        continueLogin.current = !!state.continueWithPasskey && !linkedInbox()
       }
       visit(/^\/(home|result|roll)\//.test(location.pathname))
       set(pageOf(location.pathname))
@@ -204,6 +210,19 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       visit(/^\/(home|result|roll)\//.test(location.pathname))
     }
   }, [initialize])
+  useEffect(() => {
+    if (!signedIn || panel !== 'inbox' || !params.has('connect')) return
+    const openLinkedInbox = () => {
+      if (document.hidden || !linkedInbox()) return
+      // Consume the public selector before opening, even under a repeated React effect.
+      queryPage({ connect: null }, { replace: true })
+      document.dispatchEvent(new Event('mesh:open'))
+    }
+    openLinkedInbox()
+    document.addEventListener('visibilitychange', openLinkedInbox)
+    return () => document.removeEventListener('visibilitychange', openLinkedInbox)
+  }, [signedIn, panel, params, queryPage])
+
   useEffect(() => {
     const navigated = () => {
       continueLogin.current = false
@@ -294,6 +313,8 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
 
   const expire = useCallback(
     (signedOut = false) => {
+      // The dialog lives outside React. Invalidate it on a remote account change too.
+      document.dispatchEvent(new Event('mesh:clear'))
       invalidateAccountInspection()
       resetEditor()
       void clearLocalVault()
@@ -375,8 +396,12 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
     window.addEventListener('focus', recheck)
     window.addEventListener('online', recheck)
     document.addEventListener('visibilitychange', recheck)
+    // A logout on another origin cannot send our BroadcastChannel a message.
+    // Visible side-by-side windows may never receive focus or visibility events.
+    const timer = account.signedIn ? window.setInterval(recheck, 20_000) : undefined
     return () => {
       active = false
+      window.clearInterval(timer)
       window.removeEventListener('focus', recheck)
       window.removeEventListener('online', recheck)
       document.removeEventListener('visibilitychange', recheck)
@@ -646,7 +671,7 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
           onLogin={() => void login(location.pathname + location.search)}
         />
       ) : needsKey ? (
-        <MemoryKey onOpen={opened} continueLogin={continueLogin} allowSwitch={!panel} />
+        <MemoryKey onOpen={opened} continueLogin={continueLogin} allowSwitch={!panel} allowInbox />
       ) : status === 'loading' ? (
         <div className="entryWait" role="status" aria-label="기록 여는 중" />
       ) : status === 'conflict' ? (

@@ -1,4 +1,5 @@
 // Canonical source in adieu2026/mesh. Sync with scripts/sync-mesh.mjs.
+import { checkPage } from './check.js'
 export const sites = Object.freeze({
   adieu: ['아듀 2026', 'https://adieu2026.rhee.life', '/letters'],
   school: ['한봄 3D 탐방', 'https://twin.thehanbom.rhee.life', '/#ribbons'],
@@ -32,6 +33,8 @@ export const random = () => as64(crypto.getRandomValues(new Uint8Array(32)))
 export const digest = async s => as64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
 const session = '__Host-202627'
 const flow = '__Host-202627-flow'
+const checkFlow = '__Host-202627-check-flow'
+const previousFlow = '__Host-202627-previous-flow'
 export const valid = s => typeof s === 'string' && /^[\w-]{43}$/.test(s)
 const token = s => typeof s === 'string' && /^[\w-]{40,1200}$/.test(s)
 export function sameOrigin(req) {
@@ -41,21 +44,31 @@ export function sameOrigin(req) {
     && (!site || site === 'same-origin') && (!dest || dest === 'empty')
 }
 
-async function login(url) {
+async function login(url,req) {
   const verifier = random(), state = random()
   const to = new URL(base + 'authorize', sites.adieu[1])
   const app = Object.keys(sites).find(key => sites[key][1] === url.origin)
   to.search = new URLSearchParams({app, state, challenge: await digest(verifier),
     prompt: url.searchParams.get('prompt') === 'none' ? 'none' : 'login'}).toString()
-  return setCookie(redirect(to), flow, state + '.' + verifier, 600)
+  const checking = url.searchParams.get('check') === '1'
+  const res = setCookie(redirect(to), checking ? checkFlow : flow, state + '.' + verifier, 600)
+  const prior = cookie(req,flow)
+  if (!checking && /^[\w-]{43}\.[\w-]{43}$/.test(prior) && !cookie(req,previousFlow))
+    setCookie(res,previousFlow,prior,600)
+  return res
 }
 
 async function finish(req, rpc) {
   const params = new URL(req.url).searchParams
-  const [state, verifier] = cookie(req, flow).split('.')
+  const active = [flow,previousFlow,checkFlow].find(name => cookie(req,name).split('.')[0] === params.get('state'))
+  if (!active) return fail(403)
+  const [state, verifier] = cookie(req, active).split('.')
   if (!valid(state) || !valid(verifier) || state !== params.get('state') || params.size !== 2) return fail(403)
   const code = params.get('code')
-  const back = status => setCookie(redirect('/?mesh=' + status), flow)
+  const back = status => {
+    const destination = active === checkFlow ? base+'check?mesh=' : '/?mesh='
+    return setCookie(redirect(destination + status), active)
+  }
   if (!code && params.get('error') === 'login_required') return back('guest')
   if (!token(code)) return fail(400)
   const credential = await rpc.exchange(code, verifier)
@@ -112,9 +125,10 @@ export async function meshApi(req, env, app, local) {
     const url = new URL(req.url), { method } = req
     const path = url.pathname.slice(base.length)
     if (url.origin !== sites[app][1]) return fail(403)
+    if (path === 'check' && method === 'GET') return checkPage(sites, app, security, random())
     if (path === 'login' && method === 'GET') {
       if (app === 'adieu') return redirect('/account')
-      return await login(url)
+      return await login(url,req)
     }
     if (path === 'callback' && method === 'GET' && !local) return await finish(req, env.MAIL)
     if (url.search || !sameOrigin(req)) return fail(403)
@@ -128,10 +142,15 @@ export async function meshApi(req, env, app, local) {
     else if (match && method === 'DELETE') command = {op:'delete', id:match[1]}
     else if (match && match[1].length === 22 && method === 'PUT' && local) command = {op:'copy', id:match[1], data:await payload(req)}
     else return fail(404)
+    const expected = req.headers.get('X-Mesh-Revision')
+    if (expected !== null) {
+      if (!valid(expected)) return fail(400)
+      command.expected = expected
+    }
     const credential = cookie(req, session)
     const reply = local ? await local(command) : token(credential) ? await env.MAIL.perform(credential, command) : null
-    if (command.op === 'logout') return setCookie(json({ok:true}), session)
     if (reply?.error) return fail(reply.error)
+    if (command.op === 'logout') return reply?.ok ? setCookie(json({ok:true}), session) : setCookie(fail(401),session)
     if (command.op === 'status') {
       // A service may already exist during a rolling deployment while its
       // named entrypoints have not been published yet. Never redirect a
@@ -141,7 +160,7 @@ export async function meshApi(req, env, app, local) {
         try { enabled = enabled && (await env.PEER_ADIEU.highlight()).id === 'adieu' }
         catch { enabled = false }
       }
-      return json({signedIn:!!reply?.subject, enabled})
+      return json({signedIn:!!reply?.subject, enabled, revision:reply?.revision})
     }
     if (!reply) return fail(401)
     return json(command.op === 'list' ? {letters:reply.letters} : {ok:true})
