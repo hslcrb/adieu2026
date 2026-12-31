@@ -19,6 +19,7 @@ test('가장 큰 손글씨와 800자 설명도 기존 Worker 요청 한도 안�
   const note: RollingNotePayload = {
     author: '\u0000'.repeat(32),
     body: '\u0000'.repeat(800),
+    font: 'gowun',
     paper: 5,
     tilt: 17.123456789012345,
     x: 99.12345678901234,

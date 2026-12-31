@@ -100,6 +100,9 @@ test('upload manifest has reproducible digests and excludes runtime credentials 
   assert.ok(!JSON.stringify(info).includes('build-info.json'))
   assert.deepEqual(prepareBuild(dir, deploymentMode([], ci), ci).info, info)
   assert.ok(JSON.stringify(built.metadata).includes('SHELL_CSP'))
+  assert.deepEqual(built.metadata.bindings.find((b: { name: string }) => b.name === 'ROLLING_PUBLIC'), {
+    type: 'service', name: 'ROLLING_PUBLIC', service: 'years-counting', entrypoint: 'RollingDirectory',
+  })
   assert.match(built.config._headers, /script-src 'self' 'sha256-/)
   const safe = prepareBuild(dir, deploymentMode(['--preview'], preview), preview)
   assert.deepEqual(safe.metadata.bindings, [{ type: 'assets', name: 'ASSETS' }])

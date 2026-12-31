@@ -41,6 +41,7 @@ const MemoryKey = dynamic(() => import('./MemoryKey').then(m => m.MemoryKey), { 
 const AtelierGallery = dynamic(() => import('./AtelierGallery'), { loading })
 const Review = dynamic(() => import('./Review'), { loading })
 const Diary = dynamic(() => import('./Diary'), { loading })
+const SharedRolling = dynamic(() => import('./SharedRolling'))
 const RollingPaperStudio = dynamic(() => import('./RollingPaper'), { loading })
 const RollingRoomCanvas = dynamic(() => import('./RollingPaper').then(m => m.RollingRoomCanvas), { loading })
 const PostcardCalendar = dynamic(() => import('./PostcardCalendar'), { loading })
@@ -661,6 +662,9 @@ export default function Adieu({ initial = null }: { initial?: Panel | null }) {
       alert={syncAlert}
     >
       {notices}
+      {panel === 'rolling' && (account || failure) && (
+        <SharedRolling key={account?.vault ?? 'visitor'} />
+      )}
       {!account && !failure ? (
         <div className="entryWait" role="status" aria-label="로그인 확인 중" />
       ) : !signedIn && panel ? (

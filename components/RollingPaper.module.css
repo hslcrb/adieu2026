@@ -766,3 +766,30 @@
   padding-inline: 8px;
   font-size: 16px;
 }
+
+.fonts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 14px var(--font-ui);
+}
+
+.fonts span { flex-basis: 100%; }
+.fonts button {
+  border-radius: 9px;
+  padding: 4px 8px;
+  min-height: 40px;
+  font: 21px var(--hand);
+  border: 1px solid #81769766;
+}
+.fonts button[aria-pressed='true'] {
+  background: #413451;
+  color: #fff;
+}
+.winterDesk [data-note-font='gowun'] {
+  font: 400 18px / 1.55 var(--font-body);
+}
+.winterDesk [data-note-font='sans'] {
+  font: 450 17px / 1.65 var(--font-ui);
+}

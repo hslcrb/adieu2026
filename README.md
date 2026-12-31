@@ -6,7 +6,7 @@
 
 ![눈 내린 아듀 우체국](public/atelier/station.webp)
 
-- [롤링페이퍼](https://adieu2026.rhee.life/rolling)에서 링크 한 장으로 친구들과 종이를 돌려쓰며 실시간으로 마음을 나눠요.
+- [롤링페이퍼](https://adieu2026.rhee.life/rolling)에서 새해 종이를 만들거나 친구의 16자리 코드와 링크로 참여해요. 아듀의 암호화 방에서는 글꼴을 고르고 손으로도 적을 수 있어요. [저장 방식과 개발기](docs/rolling-paper-design.md)
 - [편지와 썰매](https://adieu2026.rhee.life/letters)에서 나나 친구에게 편지를 예약하고, 카카오 기프티콘 선물을 3D 산타·루돌프 썰매에 실어 보내요.
 - [2026 회고](https://adieu2026.rhee.life/review)에서 Google·Apple 캘린더와 메모 기록을 불러와 일곱 질문으로 한 해를 엮어요.
 - [2026 엽서 달력](https://adieu2026.rhee.life/postcards)에서 날마다 사진 한 장을 올려 앞뒤로 뒤집는 인터랙티브 엽서를 모아요.

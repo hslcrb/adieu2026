@@ -4,7 +4,7 @@ import { handleApi } from './api'
 import { VaultStorage } from './storage'
 
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import { exchange, perform, handleMesh } from './mesh'
+import { exchange, perform, handleMesh, type MeshEnv } from './mesh'
 import type { Action } from '../mesh/edge.js'
 
 export { VaultStorage }
@@ -26,6 +26,7 @@ export class ShoreMail extends mailbox('shore') {}
 
 type Env = {
   SHELL_CSP?: string
+  ROLLING_PUBLIC?: MeshEnv['ROLLING_PUBLIC']
   VAULT_WRAPPING_KEY?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string

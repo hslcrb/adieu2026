@@ -304,6 +304,9 @@
   align-items: center;
   padding-block: clamp(26px, 5svh, 65px);
 }
+[data-page='rolling'][data-gated='true'] .pageBody {
+  grid-template-columns: minmax(0, 1fr);
+}
 [data-gated='true'] .pageTitle {
   position: absolute;
   width: 1px;

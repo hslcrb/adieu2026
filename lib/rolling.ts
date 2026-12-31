@@ -12,7 +12,11 @@ export type RollingRoomMeta = {
   createdAt: number
 }
 
+export const rollingFonts = { gaegu: '개구', gowun: '고운바탕', sans: '고딕' } as const
+export type RollingFont = keyof typeof rollingFonts
+
 export type RollingNotePayload = {
+  font?: RollingFont
   author: string
   body: string
   paper: number
@@ -164,6 +168,7 @@ function validNote(n: unknown): n is RollingNotePayload {
     o.y <= 100 &&
     (o.sticker === undefined || (typeof o.sticker === 'string' && o.sticker.length <= 24)) &&
     (o.replyTo === undefined || (typeof o.replyTo === 'string' && o.replyTo.length <= 32)) &&
+    (o.font === undefined || (typeof o.font === 'string' && Object.hasOwn(rollingFonts, o.font))) &&
     (o.ink === undefined || validRollingInk(o.ink))
   )
 }

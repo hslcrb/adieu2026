@@ -6,7 +6,7 @@ export const metadata = publicMetadata('/help')
 
 const answers = [
   { question: '아듀 2026은 무료인가요?', answer: '네. 만 14세 이상이라면 무료로 이용할 수 있어요. 회고 질문과 사용 안내는 로그인 없이 읽을 수 있어요.', href: '/guides/review', label: '연말 회고 질문과 예시' },
-  { question: '롤링페이퍼를 쓰는 친구도 가입해야 하나요?', answer: '초대 링크를 받은 친구는 가입하지 않고 쪽지를 읽고 쓸 수 있어요. 종이를 만드는 사람은 Google 계정으로 로그인해야 해요.', href: '/guides/rolling-paper', label: '종이 만들기와 초대 방법' },
+  { question: '롤링페이퍼를 쓰는 친구도 가입해야 하나요?', answer: '아듀 초대 링크를 받은 친구는 가입하지 않고 쪽지를 읽고 쓸 수 있어요. 새해 롤링페이퍼에서 친구 코드로 참여하거나 직접 종이를 만들려면 Google 계정으로 로그인하세요.', href: '/guides/rolling-paper', label: '종이 만들기와 초대 방법' },
   { question: '내 생일에 맞춰 편지를 받을 수 있나요?', answer: '편지함에서 미래의 나에게 편지를 쓰고 생일 날짜와 시각을 한국 시간으로 예약하세요. 예약을 마치면 수정하거나 취소할 수 없어요.', href: '/guides/letters', label: '편지 예약 방법과 예시' },
 ]
 

@@ -1,0 +1,106 @@
+.root {
+  margin: 0 auto clamp(20px, 3.5vh, 40px);
+  padding: clamp(14px, 2.1vw, 22px);
+  color: var(--ink);
+  font: var(--type-action);
+  background: var(--grain), var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+:global(.notebook[data-gated='true']) .root {
+  max-width: 675px;
+}
+.bar,
+.info,
+.actions,
+.entry > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.info > svg {
+  flex-shrink: 0;
+  color: var(--persimmon);
+}
+.root a, .root button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.info a {
+  font: 700 19px/1.4 var(--font-body);
+}
+.public {
+  font: var(--type-caption);
+  color: var(--blue);
+  margin-top: 10px;
+}
+.info a:hover, .public:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.info p, .entry p {
+  font: var(--type-caption);
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.actions a,
+.root button {
+  padding: 9px 15px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.root button {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--action-label);
+  white-space: nowrap;
+}
+.actions a:hover {
+  background: var(--wash);
+}
+.root button:hover {
+  background: var(--action-hover);
+}
+.entry {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.entry > div {
+  margin-top: 8px;
+}
+.entry input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  background: var(--paper);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  padding: 11px 12px;
+}
+.entry input::placeholder {
+  color: var(--muted);
+  font-size: 14px;
+}
+.entry p {
+  margin-top: 10px;
+  color: var(--danger);
+}
+@media (max-width: 720px) {
+  .actions { width: 100%; gap: 6px; }
+  .root .actions > * { flex: 1; padding-inline: 6px; font-size: 14px; }
+  .entry > div { flex-wrap: wrap; }
+  .entry input { flex-basis: min(230px, 100%); }
+  .entry button { flex: 1; }
+}
+@media (max-width: 410px) {
+  .entry input { flex-basis: 100%; }
+}

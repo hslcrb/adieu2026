@@ -1172,11 +1172,18 @@ test("a passkey owner saves a rolling invitation, reads a guest note and closes 
   cookies.clear();
   try {
     assert.equal((await readRollingRoom(room.id, room.key)).meta.title, "동창회");
-    await postRollingNote(room.id, room.key, { author: "손님", body: "봄 소풍", x: 25, y: 40, tilt: 2, paper: 0 });
+    const original = { author: "손님", body: "봄 소풍", x: 25, y: 40, tilt: 2, paper: 0 };
+    await postRollingNote(room.id, room.key, original);
+    await postRollingNote(room.id, room.key, { ...original, body: "겨울 모임", font: "gowun", ink: [[[4, 5], [8, 10]]] });
   } finally {
     for (const [k, v] of session) cookies.set(k, v);
   }
-  assert.equal((await readRollingRoom(room.id, room.key)).notes[0].body, "봄 소풍");
+  const notes = (await readRollingRoom(room.id, room.key)).notes;
+  assert.equal(notes.find(note => note.body === "봄 소풍")?.font, undefined);
+  assert.ok(notes.some(note => note.body === "봄 소풍"));
+  const styled = notes.find(note => note.body === "겨울 모임");
+  assert.equal(styled?.font, "gowun");
+  assert.deepEqual(styled?.ink, [[[4, 5], [8, 10]]]);
   await revokeRollingRoom(room.id, room.key);
   await assert.rejects(readRollingRoom(room.id, room.key), ClosedRollingRoomError);
 });

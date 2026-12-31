@@ -219,6 +219,7 @@ export function prepareBuild(root, mode, env) {
     metadata.keep_bindings = ['secret_text', 'plain_text']
     metadata.bindings.push(
       {"type": "service", "name": "DIRECTORY", "service": "adieu2026-directory", "entrypoint": "PublicDirectory"},
+      { type: 'service', name: 'ROLLING_PUBLIC', service: 'years-counting', entrypoint: 'RollingDirectory' },
       { type: 'plain_text', name: 'SHELL_CSP', text: shell },
       { type: 'durable_object_namespace', name: 'VAULT', class_name: 'VaultStorage' },
       { type: 'ratelimit', name: 'API_LIMIT', namespace_id: '26261215', simple: { limit: 60, period: 60 } },

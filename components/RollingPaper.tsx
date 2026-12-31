@@ -24,6 +24,8 @@ import {
   readRollingRoom,
   revokeRollingRoom,
   rollingUrl,
+  rollingFonts,
+  type RollingFont,
   type RollingNote,
   type RollingPaperTheme,
   type RollingRoomState,
@@ -57,7 +59,7 @@ function NoteMessage({ note }: { note: RollingNote }) {
   return (
     <>
       {note.ink && <RollingInkImage ink={note.ink} label={`${note.author}의 손글씨`} />}
-      {(!note.ink || note.body !== inkOnlyBody) && <p className={styles.noteBody}>{note.body}</p>}
+      {(!note.ink || note.body !== inkOnlyBody) && <p className={styles.noteBody} data-note-font={note.font}>{note.body}</p>}
     </>
   )
 }
@@ -94,6 +96,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
   const [body, setBody] = useState('')
   const [writingMode, setWritingMode] = useState<'text' | 'ink'>('text')
   const [ink, setInk] = useState<RollingInk>([])
+  const [font, setFont] = useState<RollingFont>('gaegu')
   const [paper, setPaper] = useState(0)
   const [sticker, setSticker] = useState<string>('별')
   const [replyTo, setReplyTo] = useState<RollingNote | null>(null)
@@ -188,6 +191,7 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
       await postRollingNote(roomId, roomKey, {
         author: author.trim(),
         body: body.trim() || inkOnlyBody,
+        ...(font !== 'gaegu' ? { font } : {}),
         ...(writingMode === 'ink' ? { ink } : {}),
         paper,
         tilt,
@@ -444,9 +448,25 @@ export function RollingRoomCanvas({ roomId, roomKey, defaultAuthor = '', isOwner
           </div>
         </div>
         {writingMode === 'ink' && <RollingInkPad ink={ink} onChange={setInk} disabled={sending} />}
+        <div className={styles.fonts} role="group" aria-label="쪽지 글꼴">
+          <span>글꼴</span>
+          {(Object.keys(rollingFonts) as RollingFont[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              data-note-font={key}
+              aria-pressed={font === key}
+              onClick={() => setFont(key)}
+              disabled={sending}
+            >
+              {rollingFonts[key]}
+            </button>
+          ))}
+        </div>
         <div className={styles.composerRow}>
           <textarea
             className={styles.bodyInput}
+            data-note-font={font}
             rows={2}
             maxLength={800}
             aria-label={writingMode === 'ink' ? '손글씨 내용을 글로 덧붙이기' : '쪽지 내용'}
@@ -534,7 +554,7 @@ export default function RollingPaperStudio({ diary, change }: StudioProps) {
           </Button>
         </div>
         <p className={styles.railDesc}>
-          링크가 있으면 누구나 쪽지를 읽고 쓸 수 있어요. 함께 쓸 친구에게만 보내 주세요.
+          아듀 초대 링크가 있으면 로그인 없이 쪽지를 읽고 쓸 수 있어요. 함께 쓸 친구에게만 보내 주세요.
         </p>
         {rooms.length > 0 && (
           <ul className={styles.roomList}>

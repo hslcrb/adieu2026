@@ -6,6 +6,7 @@ import { base, cookie, fail, meshApi, redirect, setCookie, sites, valid, type Ac
 
 export type MeshEnv = AuthEnv & {
   VAULT: DurableObjectNamespace<VaultStorage>
+  ROLLING_PUBLIC?: { overview(): Promise<{version:number; publicSheets:number; latestCount:number; capacity:number}> }
   API_LIMIT?: {limit(input:{key:string}):Promise<{success:boolean}>}
 }
 type Ref = { id:string; hash:string }
@@ -145,6 +146,20 @@ export async function handleMesh(req:Request, env:MeshEnv) {
     const path = url.pathname.slice(base.length)
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({key:'mesh:' + (req.headers.get('CF-Connecting-IP') || 'unknown')})).success)
       return fail(429)
+    if (path === 'rolling') {
+      if (req.method !== 'GET') return fail(405)
+      if (url.search || (req.headers.get('Origin') ?? url.origin) !== url.origin ||
+          (req.headers.get('Sec-Fetch-Site') ?? 'same-origin') !== 'same-origin' ||
+          (req.headers.get('Sec-Fetch-Dest') ?? 'empty') !== 'empty') return fail(403)
+      // No args. This binding only has authority to read public counters.
+      if (!env.ROLLING_PUBLIC) return fail(503)
+      const { version, publicSheets, latestCount, capacity } = await env.ROLLING_PUBLIC.overview()
+      if (version !== 1 || capacity !== 12 || !Number.isSafeInteger(publicSheets) || publicSheets < 1 ||
+          !Number.isSafeInteger(latestCount) || latestCount < 0 || latestCount > capacity) return fail(503)
+      return Response.json({ version, publicSheets, latestCount, capacity }, {
+        headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
+      })
+    }
     if (path === 'authorize' || path === 'resume') return await authorize(req,env,path === 'resume')
     const res = await meshApi(req,env,'adieu',async cmd=>{
       const ref = await activeSession(req,env.VAULT)

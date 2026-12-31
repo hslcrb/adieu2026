@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import { sharedRolling } from '../../../lib/shared-rolling'
 import Guide from '../../../components/Guide'
 import PublicSchema from '../../../components/PublicSchema'
 import { questions } from '../../../lib/diary'
@@ -10,7 +11,7 @@ const guides = {
     content: Review,
   },
   'rolling-paper': {
-    lead: '아듀 2026에서 한 사람이 종이를 만들고 초대 링크를 보내면, 링크를 받은 친구들은 로그인 없이 같은 종이에 쪽지를 붙일 수 있어요.',
+    lead: 'Google 계정으로 친구끼리 쓰는 새해 종이와 링크만 있으면 쓸 수 있는 아듀 종이 중에서 골라 보세요.',
     content: RollingPaper,
   },
   letters: {
@@ -79,10 +80,13 @@ function Review() {
 
 function RollingPaper() {
   return <>
-    <h2 id="create">초대 링크는 어떻게 만드나요?</h2>
+    <h2 id="friends">새해 롤링페이퍼에 친구를 초대하려면?</h2>
+    <p><a href={sharedRolling + '#create'}>내 종이 만들기</a>를 열고 Google 계정으로 로그인하세요. 친구에게 16자리 초대 코드나 초대 링크를 보내세요. 초대는 함께 쓸 사람에게만 보내 주세요.</p>
+    <p>초대를 받았다면 <a href={sharedRolling + '#join'}>초대 코드로 참여</a>를 열거나 받은 링크를 누르세요. 같은 Google 계정으로 <a href={sharedRolling + '#boards'}>내 종이 목록</a>에서 다시 열 수 있어요. 아듀의 기억의 열쇠는 필요 없어요.</p>
+    <h2 id="create">아듀의 초대 링크는 어떻게 만드나요?</h2>
     <ol>
       <li><a href="/rolling">롤링페이퍼</a>를 열고 Google 계정으로 로그인하세요. 처음이라면 <a href="/help#start">보관함 설정</a>을 마치세요.</li>
-      <li>종이 제목과 친구들에게 건넬 질문을 적고 종이 질감을 고르세요.</li>
+      <li>아듀 작업실에서 종이 제목과 친구들에게 건넬 질문을 적고 종이 질감을 고르세요.</li>
       <li>‘새 롤링페이퍼 만들기’를 누른 뒤 ‘초대 링크 복사’를 선택하세요. 주소창에는 방을 만든 사람의 작업 주소가 보일 수 있어요.</li>
     </ol>
     <h2 id="examples">어떤 질문을 적으면 좋을까요?</h2>
@@ -92,9 +96,9 @@ function RollingPaper() {
       <li><strong>오랜 친구들에게</strong> 올해 같이 갔던 곳 중 한 군데만 다시 간다면 어디로 갈래?</li>
     </ul>
     <h2 id="join">로그인 없이 쪽지를 쓰려면?</h2>
-    <p>받은 링크를 열고 이름이나 별명과 쪽지 내용을 적은 뒤 ‘종이에 붙이기’를 누르세요. 링크가 열리지 않으면 보낸 사람에게 # 뒤까지 포함된 주소를 다시 요청하세요.</p>
+    <p>아듀 초대 링크를 열고 이름이나 별명을 적으세요. 글꼴을 골라 타이핑하거나 손으로 쓰고 ‘종이에 붙이기’를 누르세요. 링크가 열리지 않으면 보낸 사람에게 # 뒤까지 포함된 주소를 다시 요청하세요.</p>
     <h2 id="close">누가 읽을 수 있나요?</h2>
-    <p>주소를 전달받은 사람은 누구나 쪽지를 읽고 쓸 수 있어요. 초대 링크는 함께 쓸 사람에게만 보내세요. 만든 사람이 휴지통 모양의 ‘롤링페이퍼 닫기’를 누르고 확인하면 모든 쪽지가 영구 삭제됩니다.</p>
+    <p>아듀 초대 주소를 전달받은 사람은 누구나 쪽지를 읽고 쓸 수 있어요. 초대 링크는 함께 쓸 사람에게만 보내세요. 만든 사람이 휴지통 모양의 ‘롤링페이퍼 닫기’를 누르고 확인하면 모든 쪽지가 영구 삭제됩니다.</p>
   </>
 }
 
